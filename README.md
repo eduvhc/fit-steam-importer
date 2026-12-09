@@ -102,4 +102,8 @@ Details are in [For developers](docs/developers.md#icon-credits).
 
 ## Trademarks
 
-Steam and Steam Deck are trademarks of Valve Corporation. Fit is not affiliated with or endorsed by Valve. Vibepollo, Sunshine, Apollo, Moonlight and SteamGridDB belong to their respective owners. Game covers in the screenshots and video belong to their publishers and are shown only to illustrate the app.
+Steam and Steam Deck are trademarks of Valve Corporation. Fit is not affiliated with or endorsed by Valve. Vibepollo, Sunshine, Apollo, Moonlight and SteamGridDB belong to their respective owners. Game covers in the screenshots belong to their publishers and are shown only to illustrate the app.
+
+## License
+
+Fit is released under the [MIT License](LICENSE). The bundled icons keep their own licenses, listed above.
