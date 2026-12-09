@@ -133,6 +133,24 @@ pub fn shortcut(wanted: &Wanted, host: &str, stream: &Stream, collection: &str) 
 #[derive(Debug, Default, PartialEq)]
 pub struct Merge { pub entries: Vec<Fields>, pub added: usize, pub updated: usize, pub removed: Vec<u32> }
 
+/// Fields Steam on the Deck maintains itself (it adds `sortas` and updates `LastPlayTime` when it rewrites shortcuts.vdf).
+/// They are not Fit's to compare or overwrite, otherwise every shortcut looks changed after Steam touches the file.
+const STEAM_FIELDS: [&str; 2] = ["LastPlayTime", "sortas"];
+
+fn managed(fields: &[(String, Node)]) -> Vec<&(String, Node)> {
+    fields.iter().filter(|(key, _)| !STEAM_FIELDS.iter().any(|steam| key.eq_ignore_ascii_case(steam))).collect()
+}
+
+fn keep_steam_fields(old: &[(String, Node)], mut fields: Fields) -> Fields {
+    for steam in STEAM_FIELDS {
+        let Some((key, value)) = old.iter().find(|(key, _)| key.eq_ignore_ascii_case(steam)) else { continue };
+        match fields.iter_mut().find(|(field, _)| field.eq_ignore_ascii_case(steam)) {
+            Some(slot) => slot.1 = value.clone(),
+            None => fields.push((key.clone(), value.clone())),
+        }
+    }
+    fields
+}
 pub fn merge(existing: Vec<Fields>, wanted: Vec<Fields>) -> Merge {
     let wanted_ids: Vec<u32> = wanted.iter().filter_map(|fields| appid_of(fields)).collect();
     let mut result = Merge::default();
@@ -149,11 +167,10 @@ pub fn merge(existing: Vec<Fields>, wanted: Vec<Fields>) -> Merge {
         let id = appid_of(&fields);
         if result.entries.iter().any(|kept| appid_of(kept) == id) { continue; }
         match previous.iter().find(|old| appid_of(old) == id) {
-            None => result.added += 1,
-            Some(old) if *old != fields => result.updated += 1,
-            Some(_) => {}
+            None => { result.added += 1; result.entries.push(fields); }
+            Some(old) if managed(old) == managed(&fields) => result.entries.push(old.clone()),
+            Some(old) => { result.updated += 1; result.entries.push(keep_steam_fields(old, fields)); }
         }
-        result.entries.push(fields);
     }
     result
 }
@@ -515,6 +532,43 @@ mod tests {
         assert_eq!(plain, "run com.moonlight_stream.Moonlight stream \"GAMING-PC\" \"Assassin's \\\"Creed\\\"\" --quit-after");
         let tuned = launch_options("PC", "Hades", &Stream { resolution: "1280x800".into(), fps: "60".into(), bitrate: "20000".into() });
         assert!(tuned.ends_with("--resolution 1280x800 --fps 60 --bitrate 20000 --quit-after"));
+    }
+
+    #[test]
+    fn fields_steam_maintains_do_not_count_as_changes() {
+        let stream = Stream::default();
+        let fresh = vec![shortcut(&wanted("Hades", false), "PC", &stream, "PC · Non-Steam")];
+        let mut on_deck = fresh[0].clone();
+        on_deck.insert(on_deck.len() - 1, ("sortas".into(), Node::Str(String::new())));
+        if let Some(slot) = on_deck.iter_mut().find(|(key, _)| key == "LastPlayTime") { slot.1 = Node::Int(1_700_000_000); }
+        let merged = merge(vec![on_deck.clone()], fresh.clone());
+        assert_eq!((merged.added, merged.updated, merged.removed.len()), (0, 0, 0));
+        assert_eq!(merged.entries, vec![on_deck.clone()], "Steam's own fields are kept as they are");
+        let mut renamed_host = vec![shortcut(&wanted("Hades", false), "Other PC", &stream, "PC · Non-Steam")];
+        let merged = merge(vec![on_deck], std::mem::take(&mut renamed_host));
+        assert_eq!(merged.updated, 1);
+        assert!(merged.entries[0].iter().any(|(key, value)| key == "LastPlayTime" && *value == Node::Int(1_700_000_000)), "play time survives an update");
+    }
+
+    #[test]
+    fn a_sync_followed_by_a_plan_has_nothing_to_do_even_after_steam_rewrites_the_file() {
+        let fake = Fake::default();
+        let base = ".local/share/Steam/userdata/4242/config";
+        fake.write(MOONLIGHT_CONF, b"[hosts]\n1\\hostname=GAMING-PC\n").unwrap();
+        fake.write(&format!("{base}/shortcuts.vdf"), &write_shortcuts(&[user_shortcut()])).unwrap();
+        let games = [wanted("Hades", true), wanted("Stellar Blade", false)];
+        sync(&fake, &games, &config(), 7).unwrap();
+        let plan = preview(&fake, &games, &config()).unwrap();
+        assert_eq!((plan.added, plan.updated, plan.removed), (0, 0, 0), "right after a sync");
+        let path = format!("{base}/shortcuts.vdf");
+        let mut entries = parse_shortcuts(&fake.files.borrow()[&path]).unwrap();
+        for entry in &mut entries {
+            entry.insert(entry.len() - 1, ("sortas".into(), Node::Str(String::new())));
+            if let Some(slot) = entry.iter_mut().find(|(key, _)| key == "LastPlayTime") { slot.1 = Node::Int(1_796_000_000); }
+        }
+        fake.write(&path, &write_shortcuts(&entries)).unwrap();
+        let plan = preview(&fake, &games, &config()).unwrap();
+        assert_eq!((plan.added, plan.updated, plan.removed), (0, 0, 0), "after Steam on the Deck rewrote shortcuts.vdf");
     }
 
     #[test]

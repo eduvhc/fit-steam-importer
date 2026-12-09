@@ -167,6 +167,18 @@ fn pending_deck_changes_count_adds_and_removals() {
 }
 
 #[test]
+fn a_game_the_skip_rules_keep_off_the_deck_is_not_a_pending_change_after_a_sync() {
+    let mut synced = game("Portal");
+    synced.vibepollo = Some("synced");
+    let mut skipped = game("OBS");
+    skipped.vibepollo = Some("synced");
+    let mut running = fit::Running { deck: [synced.key()].into(), deck_skipped: [skipped.key()].into(), ..Default::default() };
+    running.view.games = vec![synced, skipped];
+    let shown = view(&running);
+    assert!(shown.games[1].deck_excluded, "skipped by the Deck rules, so shown as excluded");
+    assert_eq!(pending_deck_changes(&shown.games), 0, "nothing waits right after a sync");
+}
+#[test]
 fn auto_sync_follows_the_setting_and_the_test_switch() {
     let mut settings = fit::settings::Settings { deck_enabled: true, deck_auto_sync: true, ..Default::default() };
     assert!(auto_sync_allowed(&settings));

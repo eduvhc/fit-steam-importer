@@ -89,6 +89,7 @@ pub fn run() {
             settings::load(&dir);
             running.view.log = activity::load(&dir.join("activity.json"));
             running.deck = fs::read(dir.join("deck.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+            running.deck_skipped = fs::read(dir.join("deck-skipped.json")).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
             running.data_dir = Some(dir);
             drop(running);
             live::start(app.handle().clone());

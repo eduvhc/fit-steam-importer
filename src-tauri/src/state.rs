@@ -122,6 +122,7 @@ pub struct Running {
     pub data_dir: Option<PathBuf>,
     pub grid: Option<PathBuf>,
     pub deck: std::collections::BTreeSet<String>,
+    pub deck_skipped: std::collections::BTreeSet<String>,
     pub stash: crate::undo::Stash,
     pub held: Option<Vec<Game>>,
 }

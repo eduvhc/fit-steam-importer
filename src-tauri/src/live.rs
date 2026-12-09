@@ -116,7 +116,7 @@ pub fn view(running: &Running) -> Snapshot {
     let excluded = settings::current().deck_excluded_games;
     for game in &mut view.games {
         game.deck = on_deck(&running.deck, &game.key());
-        game.deck_excluded = excluded.contains(&game.key());
+        game.deck_excluded = excluded.contains(&game.key()) || running.deck_skipped.contains(&game.key());
     }
     view
 }
@@ -292,6 +292,7 @@ pub fn start(app: tauri::AppHandle) {
                     if let Ok(mut running) = shared.lock() { running.view.deck_online = Some(online); }
                     let _ = app.emit("fit://deck", json!({ "online": online }));
                 }
+                if !online { note(&shared, None); }
                 if auto.observe(online, changed) {
                     auto.deferred = try_auto_sync(&app, &shared);
                 }
@@ -338,7 +339,7 @@ fn try_auto_sync(app: &tauri::AppHandle, shared: &Shared) -> bool {
         Err(_) => return false,
     };
     if busy { return true; }
-    if pending == 0 { return false; }
+    if pending == 0 { note(shared, None); return false; }
     let running = Backend::real().and_then(|backend| deck_files(&backend)).and_then(|files| deck::game_running(files.as_ref()));
     match running {
         Ok(true) => {

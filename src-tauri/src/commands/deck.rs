@@ -170,6 +170,8 @@ pub(crate) fn deck_art(game: Option<&Game>, app: &serde_json::Value, grid: Optio
 pub struct DeckPlan {
     pub wanted: Vec<deck::Wanted>,
     pub keys: std::collections::BTreeSet<String>,
+    /// Games streamed through Vibepollo that the skip rules keep off the Deck.
+    pub skipped: std::collections::BTreeSet<String>,
     pub config: deck::Config,
 }
 
@@ -184,7 +186,7 @@ pub fn deck_plan(backend: &Backend, games: &[Game], root: &Path, dir: Option<&Pa
             config.removed = collections::load::<collections::Store>(&dir.join("collections.json")).synced_deck;
             config.kind_collections = false;
         }
-        return Ok(DeckPlan { wanted, keys, config });
+        return Ok(DeckPlan { wanted, keys, skipped: Default::default(), config });
     }
     let apps = backend.apps()?;
     let catalog = backend.catalog();
@@ -194,14 +196,18 @@ pub fn deck_plan(backend: &Backend, games: &[Game], root: &Path, dir: Option<&Pa
         Some(dir) => collections::load(&dir.join("meta.json")),
         None => collections::MetaCache::default(),
     };
+    let skipped = std::cell::RefCell::new(std::collections::BTreeSet::new());
     let list: Vec<&serde_json::Value> = apps["apps"].as_array().into_iter().flatten()
         .filter(|app| app["name"].as_str().is_some_and(|name| !name.trim().is_empty()))
         .filter(|app| {
             let game = vibepollo::matching_game(app, games, root);
             let kind = app_store_id(game, app, &meta).and_then(|id| meta.apps.get(&id)).map(collections::kind_of);
-            collections::excluded(app["name"].as_str().unwrap_or_default(), kind.as_deref(), game.map(Game::key).as_deref(), &settings).is_none()
+            let keep = collections::excluded(app["name"].as_str().unwrap_or_default(), kind.as_deref(), game.map(Game::key).as_deref(), &settings).is_none();
+            if !keep { if let Some(game) = game { skipped.borrow_mut().insert(game.key()); } }
+            keep
         })
         .collect();
+    let skipped = skipped.into_inner();
     for (index, app) in list.iter().enumerate() {
         let game = vibepollo::matching_game(app, games, root);
         progress(game, index, list.len());
@@ -221,7 +227,7 @@ pub fn deck_plan(backend: &Backend, games: &[Game], root: &Path, dir: Option<&Pa
         }
         config.removed = store.synced_deck.iter().filter(|id| !config.extra.iter().any(|(extra, _, _)| extra == *id)).cloned().collect();
     }
-    Ok(DeckPlan { wanted, keys, config })
+    Ok(DeckPlan { wanted, keys, skipped, config })
 }
 
 pub fn deck_files(backend: &Backend) -> Result<Box<dyn deck::Files + Send>> {
@@ -249,7 +255,7 @@ pub(crate) fn start_deck_sync(shared: Shared, app: tauri::AppHandle, remove: boo
         let _active = active;
         let sink = TauriSink::new(app);
         let mut tracker = steps::Tracker::new(if remove { "remove" } else { "sync" }, &deck_target_label(), &steps::StepId::SYNC, &sink, Some(steps::cancel_flag()));
-        let result = (|| -> Result<(deck::Report, std::collections::BTreeSet<String>)> {
+        let result = (|| -> Result<(deck::Report, std::collections::BTreeSet<String>, std::collections::BTreeSet<String>)> {
             set_progress(&shared, "Connecting to the Steam Deck", None, 0, 1);
             let settings = settings::current();
             let files = deck::connect(&mut tracker, backend.deck.as_ref(), &settings.deck_user, &settings.deck_host)?;
@@ -264,7 +270,7 @@ pub(crate) fn start_deck_sync(shared: Shared, app: tauri::AppHandle, remove: boo
                 store.synced_deck = plan.config.extra.iter().map(|(id, _, _)| id.clone()).collect();
                 collections::save(&file, &store)?;
             }
-            Ok((report, plan.keys))
+            Ok((report, plan.keys, plan.skipped))
         })();
         let run = tracker.finish(&result);
         if let Some(dir) = &dir { steps::save_last(dir, &run); }
@@ -279,11 +285,14 @@ pub(crate) fn start_deck_sync(shared: Shared, app: tauri::AppHandle, remove: boo
     Ok(())
 }
 
-fn report_sync(shared: &Shared, run: &steps::Run, result: Result<(deck::Report, std::collections::BTreeSet<String>)>, remove: bool, auto: bool, dir: Option<&Path>) {
+fn report_sync(shared: &Shared, run: &steps::Run, result: Result<(deck::Report, std::collections::BTreeSet<String>, std::collections::BTreeSet<String>)>, remove: bool, auto: bool, dir: Option<&Path>) {
     match result {
-        Ok((report, keys)) => {
-            if let Some(dir) = &dir { let _ = system::write_atomic(&dir.join("deck.json"), &serde_json::to_vec(&keys).unwrap_or_default()); }
-            if let Ok(mut running) = shared.lock() { running.deck = keys; }
+        Ok((report, keys, skipped)) => {
+            if let Some(dir) = &dir {
+                let _ = system::write_atomic(&dir.join("deck.json"), &serde_json::to_vec(&keys).unwrap_or_default());
+                let _ = system::write_atomic(&dir.join("deck-skipped.json"), &serde_json::to_vec(&skipped).unwrap_or_default());
+            }
+            if let Ok(mut running) = shared.lock() { running.deck = keys; running.deck_skipped = skipped; }
             if auto && report.added + report.updated + report.removed == 0 { log(shared, "Deck updated automatically · nothing changed"); return; }
             let title = if remove { "Removed from Steam Deck" } else if auto { "Deck updated automatically" } else { "Synced to Steam Deck" };
             event(shared, "deck", None, title, format!("{} added, {} updated, {} removed, {} artwork files. Steam account {} on {}.{} Steam on the Deck was closed so it reloads the library.",
