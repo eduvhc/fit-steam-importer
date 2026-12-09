@@ -486,10 +486,10 @@ System things (Steam, the Deck, Vibepollo, Moonlight, collections, covers, setti
 | Icon | Source | License |
 | --- | --- | --- |
 | steam.svg, steamdeck.svg | [Simple Icons](https://simpleicons.org) | CC0 1.0 |
-| vibepollo.svg | Apollo's web UI logo (`assets/web/images/logo-apollo.svg`), [ClassicOldSong/Apollo](https://github.com/ClassicOldSong/Apollo) | GPL-3.0 |
-| moonlight.svg | Moonlight logo from [moonlight-stream/moonlight-qt](https://github.com/moonlight-stream/moonlight-qt) (`app/res`), redrawn as a single-colour ring and star so it can be tinted | GPL-3.0 |
+| stream-host.svg (Vibepollo, the streaming host) | Drawn for Fit: Fluent "Desktop" with broadcast waves in the Fluent "Live" style, 20 px grid, 1 px strokes | MIT |
+| stream-client.svg (Moonlight, the streaming client) | Drawn for Fit: Fluent "Games" with its buttons replaced by a play triangle in the Fluent "Play" style | MIT |
 | fluent-*.svg (title bar, sidebar, menus, sheets, status cards, devices) | [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), Regular 20 px | MIT |
 
-Steam and Steam Deck are trademarks of Valve Corporation; the marks are used only to label those integrations.
+Steam and Steam Deck are trademarks of Valve Corporation; the marks are used only to label those integrations. Every bundled icon is MIT or CC0; no GPL artwork ships with Fit.
 
 Fit's own app icon is an original mark: a white F beside a blue arrow dropping into a shelf, on a navy rounded square. The master is **ui/icons/app.svg**. `node scripts/make-icons.mjs` renders it with Playwright's Chromium into **src-tauri/icons** (icon.ico with 16 to 256 px, 32x32.png, 128x128.png, 128x128@2x.png, icon.png) and **ui/assets/app.png** for the title bar. The exe, window and taskbar use icon.ico.

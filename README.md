@@ -95,8 +95,7 @@ Fit checks for a new version once a day and updates with one click.
 | --- | --- | --- |
 | Title bar, sidebar, menus, sheets, status cards and devices | [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) | MIT |
 | Steam and Steam Deck | [Simple Icons](https://simpleicons.org) | CC0 1.0 |
-| Vibepollo | Apollo's web UI logo, [ClassicOldSong/Apollo](https://github.com/ClassicOldSong/Apollo) | GPL-3.0 |
-| Moonlight | [moonlight-stream/moonlight-qt](https://github.com/moonlight-stream/moonlight-qt), redrawn in one colour | GPL-3.0 |
+| Streaming host (Vibepollo) and client (Moonlight) | Drawn for Fit from Fluent UI System Icons shapes (Desktop with broadcast waves, Games with a play triangle) | MIT |
 
 Details are in [For developers](docs/developers.md#icon-credits).
 
@@ -106,4 +105,4 @@ Steam and Steam Deck are trademarks of Valve Corporation. Fit is not affiliated 
 
 ## License
 
-Fit is released under the [MIT License](LICENSE). The bundled icons keep their own licenses, listed above.
+Fit is released under the [MIT License](LICENSE). All bundled icons are MIT (Fluent UI System Icons and Fit's own) or CC0 (Simple Icons).

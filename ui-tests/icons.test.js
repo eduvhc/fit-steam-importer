@@ -45,7 +45,9 @@ test("every bundled SVG is clean, and the generic UI icons are Fluent", () => {
     assert.doesNotMatch(text, /<script|foreignObject|\son[a-z]+=|javascript:|xlink|<!--|href=|<style|url\((?!#)/i, name);
   }
   for (const name of ["sidebar", "search", "history", "system", "minimize", "maximize", "close", "library", "collections", "game", "check", "stream"]) assert.match(ICON_FILES[name], /^fluent-/, name);
-  assert.equal(ICON_FILES.vibepollo, "vibepollo");
+  assert.equal(ICON_FILES.vibepollo, "stream-host");
+  assert.equal(ICON_FILES.moonlight, "stream-client");
+  for (const name of fs.readdirSync(dir)) assert.doesNotMatch(name, /^(vibepollo|moonlight)\.svg$/, "GPL icons are gone");
   const css = fs.readFileSync(new URL("../ui/style.css", import.meta.url), "utf8");
   for (const [, file] of css.matchAll(/url\("icons\/([^"]+)"\)/g)) assert.ok(fs.existsSync(new URL(file, dir)), file);
 });
