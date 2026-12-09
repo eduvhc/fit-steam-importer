@@ -87,6 +87,8 @@ pub struct Settings {
     pub deck_included: Vec<String>,
     pub deck_kind_collections: bool,
     pub deck_auto_sync: bool,
+    /// The SSH Toggle tip on the Deck page was closed; it stays closed.
+    pub ssh_tip_dismissed: bool,
     pub extra_game_folders: Vec<String>,
 }
 
@@ -131,6 +133,7 @@ impl Default for Settings {
             deck_included: Vec::new(),
             deck_kind_collections: true,
             deck_auto_sync: true,
+            ssh_tip_dismissed: false,
             extra_game_folders: Vec::new(),
         }
     }

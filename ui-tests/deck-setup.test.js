@@ -26,3 +26,16 @@ test("the steps give the exact commands to type on the Deck", () => {
   assert.deepEqual(SETUP_STEPS.map((step) => step.code), ["passwd", "sudo systemctl enable --now sshd"]);
   assert.equal(SETUP_STEPS[1].link?.url, "https://github.com/eduvhc/decky-ssh-toggle", "the SSH step links SSH Toggle");
 });
+
+test("the SSH Toggle tip shows only with a Deck, stays closed once closed, and speaks up when the Deck is silent", async () => {
+  const { sshTip } = await import("../ui/deck-setup-model.js");
+  const deck = { deckEnabled: true, deckHost: "steamdeck.local", sshTipDismissed: false };
+  assert.equal(sshTip({ ...deck, deckEnabled: false }, true), null);
+  assert.equal(sshTip({ ...deck, deckHost: " " }, false), null);
+  assert.equal(sshTip(null, false), null);
+  assert.equal(sshTip({ ...deck, sshTipDismissed: true }, false), null);
+  assert.equal(sshTip(deck, true)?.urgent, false);
+  assert.match(sshTip(deck, true)?.text ?? "", /^Tip: .*SSH Toggle for Decky/);
+  assert.equal(sshTip(deck, false)?.urgent, true);
+  assert.equal(sshTip(deck, null)?.urgent, false);
+});

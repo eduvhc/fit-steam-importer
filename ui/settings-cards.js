@@ -6,7 +6,8 @@ import { relativeTime } from "./activity-model.js";
 import { signIn, signOut } from "./account.js";
 import { openLastRun } from "./deck-run.js";
 import { invoke, byId } from "./common.js";
-import { settings, goToSetting } from "./settings.js";
+import { settings, goToSetting, updateSettings } from "./settings.js";
+import { sshTip, SSH_TOGGLE } from "./deck-setup-model.js";
 
 const deckOnline = async () => (await import("./live.js")).store.get().deckOnline;
 
@@ -49,8 +50,40 @@ export async function runCardAction(id) {
   if (byId("settings-dialog")?.open) renderCards();
 }
 
+/** @param {boolean | null | undefined} online */
+export function renderSshTip(online) {
+  const box = byId("ssh-tip");
+  const tip = sshTip(settings(), online);
+  box.hidden = !tip;
+  if (!tip) return box.replaceChildren();
+  box.dataset.tone = tip.urgent ? "warn" : "info";
+  const icon = document.createElement("span");
+  icon.className = "callout-icon";
+  icon.setAttribute("aria-hidden", "true");
+  const text = document.createElement("span");
+  text.textContent = tip.text;
+  const get = document.createElement("button");
+  get.type = "button";
+  get.className = "callout-action";
+  get.textContent = "Get it";
+  get.onclick = () => invoke("support_open_link", { url: SSH_TOGGLE }).catch((error) => toast(String(error), "warn"));
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "callout-dismiss";
+  close.id = "ssh-tip-dismiss";
+  close.setAttribute("aria-label", "Don't show this tip again");
+  close.title = "Don't show again";
+  close.textContent = "×";
+  close.onclick = () => {
+    box.hidden = true;
+    updateSettings({ sshTipDismissed: true }).catch((error) => toast(String(error), "warn"));
+  };
+  box.replaceChildren(icon, text, get, close);
+}
+
 export async function renderCards() {
   const [info, online, last] = await Promise.all([invoke("settings_integrations").catch(() => ({})), deckOnline(), lastRunLine()]);
+  renderSshTip(online);
   const refresh = () => renderCards();
   byId("streaming-card").replaceChildren(
     statusCard({

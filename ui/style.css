@@ -2654,3 +2654,4 @@ h1 { font-size: var(--t-2xl); font-weight: 650; line-height: 1.08; letter-spacin
   .tile:hover .art, .tile:hover .art:is(*), .tile:focus-visible .art { transform: none; box-shadow: 0 10px 24px #000b; }
   .art::after { display: none; }
 }
+.ssh-tip.callout { border-radius: var(--r); margin: var(--s-2) 0 var(--s-3); }

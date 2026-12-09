@@ -449,6 +449,8 @@ export type Settings = {
 	deckIncluded?: string[],
 	deckKindCollections?: boolean,
 	deckAutoSync?: boolean,
+	/**  The SSH Toggle tip on the Deck page was closed; it stays closed. */
+	sshTipDismissed?: boolean,
 	extraGameFolders?: string[],
 };
 

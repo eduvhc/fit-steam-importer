@@ -6,7 +6,7 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ### Added
 
-- Links to [SSH Toggle for Decky](https://github.com/eduvhc/decky-ssh-toggle), the easiest way to switch the Deck's SSH on and off, from **Set up connection**, the troubleshooter and the Steam Deck guide.
+- Links to [SSH Toggle for Decky](https://github.com/eduvhc/decky-ssh-toggle), the easiest way to switch the Deck's SSH on and off, from **Set up connection**, the troubleshooter and the Steam Deck guide, plus a tip on the Steam Deck settings page that stays closed once you close it.
 - One search box for games and settings, grouped, with the keyboard.
 - Sign in to the Deck with its password, kept only in Windows Credential Manager, or with Fit's own key. **Set up connection** guides you, finds the Deck, and asks before trusting a Deck whose key changed.
 - **Troubleshoot**: checks Steam, collections, Vibepollo, the network and the Deck one by one, with a one-click fix where it is safe and a link to the right help section.
