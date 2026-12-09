@@ -1,7 +1,10 @@
-// README screenshots from a made-up sample library: `npm run readme-shots`.
-// Everything comes from this file and ui/: invented games, collections and hosts, and covers drawn by Fit
-// itself (the tinted-letter placeholders). It never reads the real app, its data folder or real-app shots.
+// README screenshots: `npm run readme-shots` (well-known games with their official Steam library art) or
+// `npm run readme-shots -- --sample` (invented games with the tinted-letter covers Fit draws itself).
+// Only the art is real: it is downloaded once from Steam's public CDN into a temp cache outside the repo.
+// The account, paths, collections and Deck are always sample data. It never reads the real app, its data
+// folder or real-app shots.
 import http from "node:http";
+import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,10 +13,26 @@ import { chromium } from "playwright";
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ui = path.join(repo, "ui");
 const media = path.join(repo, "docs/media");
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".jpg": "image/jpeg" };
+const sample = process.argv.includes("--sample");
+const cache = path.join(os.tmpdir(), "fit-readme-art");
+const CDN = "https://cdn.cloudflare.steamstatic.com/steam/apps/";
+const REAL = [[620, "Portal 2"], [1145360, "Hades"], [413150, "Stardew Valley"], [367520, "Hollow Knight"], [1086940, "Baldur's Gate 3"], [292030, "The Witcher 3: Wild Hunt"], [1091500, "Cyberpunk 2077"], [105600, "Terraria"], [504230, "Celeste"], [646570, "Slay the Spire"], [1245620, "ELDEN RING"], [814380, "Sekiro: Shadows Die Twice"], [252950, "Rocket League"], [268910, "Cuphead"], [588650, "Dead Cells"], [1794680, "Vampire Survivors"]];
+if (!sample) {
+  fs.mkdirSync(cache, { recursive: true });
+  for (const [id] of REAL) {
+    const target = path.join(cache, id + ".jpg");
+    if (fs.existsSync(target)) continue;
+    const reply = await fetch(CDN + id + "/library_600x900.jpg");
+    if (!reply.ok) throw new Error(`Steam CDN answered ${reply.status} for app ${id}; try --sample`);
+    fs.writeFileSync(target, Buffer.from(await reply.arrayBuffer()));
+  }
+}
 const server = http.createServer((request, response) => {
-  const file = path.join(ui, decodeURIComponent(new URL(request.url, "http://x").pathname));
-  if (!file.startsWith(ui) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return void response.writeHead(404).end();
+  const route = decodeURIComponent(new URL(request.url, "http://x").pathname);
+  const art = route.match(/^\/art\/(\d+)\.jpg$/);
+  const file = art ? path.join(cache, art[1] + ".jpg") : path.join(ui, route);
+  if (!(art || file.startsWith(ui)) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return void response.writeHead(404).end();
   response.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" }).end(fs.readFileSync(file));
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -22,9 +41,11 @@ const base = `http://127.0.0.1:${server.address().port}/index.html`;
 const now = Math.floor(Date.now() / 1000);
 const names = ["Aurora Drift", "Brass Lantern", "Cinder Vale", "Deepwater Signal", "Ember Circuit", "Frostline", "Glasshouse", "Harbor Lights", "Ironleaf", "Juniper Run", "Kestrel Wing", "Lowtide", "Moss & Marrow", "Nightjar", "Orbital Picnic", "Paper Comets"];
 const folder = (name) => `D:\\Games\\${name}\\${name.replace(/\W+/g, "")}.exe`;
-const games = names.map((name, index) => index % 3 === 0
+const titles = sample ? names : REAL.map(([, name]) => name);
+const games = titles.map((name, index) => index % 3 === 0
   ? { name, app_id: 4000 + index, vibepollo: "synced", deck: true }
-  : { name, shortcut_id: 100 + index, target: folder(name), vibepollo: index % 4 ? "synced" : "added", deck: index % 5 !== 0, ...(index === 7 ? { cover_issue: "Vibepollo has no cover" } : {}) });
+  : { name, shortcut_id: 100 + index, target: folder(name), vibepollo: index % 4 ? "synced" : "added", deck: index % 5 !== 0, ...(index === 7 ? { cover_issue: "Vibepollo has no cover" } : {}) })
+  .map((game, index) => (sample ? game : { ...game, cover: `/art/${REAL[index][0]}.jpg` }));
 const key = (game) => (game.app_id ? `app:${game.app_id}` : game.target);
 const log = [
   { kind: "deck", message: "Steam Deck sync finished · 3 added, 1 updated", time: now - 240, detail: "" },
@@ -53,7 +74,7 @@ const replies = {
   deck_exclusions: [], deck_exclude: [], deck_last_run: run, deck_watch_runs: null, update_check: null, library_job: null, library_bulk_job: null,
   deck_sign_in: { auth: "key", hasPassword: false, hasKey: true },
   clients_list: [{ uuid: "a", name: "Steam Deck", connected: true, lastSeen: (now - 60) * 1000, perm: 117440512, displayMode: "1280x800x60", allowClientCommands: true }],
-  uninstall_preview: { game: names[6], total: 6_420_000_000, items: [{ label: "Game folder", bytes: 6_400_000_000, path: "D:\\Games\\Glasshouse" }, { label: "Steam Deck shortcut and artwork", note: "Removed now if the Deck is reachable, otherwise on the next Deck sync." }], leftovers: [{ label: "Saved games", bytes: 20_000_000, path: "C:\\Users\\Player\\Saved Games\\Glasshouse", save: true }] },
+  uninstall_preview: { game: titles[6], total: 6_420_000_000, items: [{ label: "Game folder", bytes: 6_400_000_000, path: "D:\\Games\\" + titles[6] }, { label: "Steam Deck shortcut and artwork", note: "Removed now if the Deck is reachable, otherwise on the next Deck sync." }], leftovers: [{ label: "Saved games", bytes: 20_000_000, path: "C:\\Users\\Player\\Saved Games\\" + titles[6], save: true }] },
 };
 const mock = `window.__TAURI__ = {
   core: { invoke: (command, args) => { const replies = (window.__replies ||= ${JSON.stringify(replies)});
@@ -69,6 +90,7 @@ await page.addInitScript(mock);
 await page.emulateMedia({ reducedMotion: "reduce" });
 await page.goto(base);
 await page.waitForSelector("#shelves .tile");
+await page.waitForFunction(() => [...document.images].every((image) => image.complete));
 const settle = () => page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove())).then(() => page.waitForTimeout(300));
 const shot = async (name) => { await settle(); await page.screenshot({ path: path.join(media, "features", name + ".png"), scale: "css" }); };
 const home = () => page.evaluate(() => import("./library.js").then((module) => module.showGrid()));
