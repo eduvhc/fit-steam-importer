@@ -69,7 +69,7 @@ fn name(path: &Path) -> String {
 fn version_title(path: &Path) -> Option<String> {
     let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let mut unused = 0;
-    let size = unsafe { GetFileVersionInfoSizeW(path.as_ptr(), &mut unused) };
+    let size = unsafe { GetFileVersionInfoSizeW(path.as_ptr(), &raw mut unused) };
     if size == 0 || size > 1_048_576 { return None; }
     let mut buffer = vec![0_u8; size as usize];
     if unsafe { GetFileVersionInfoW(path.as_ptr(), 0, size, buffer.as_mut_ptr().cast()) } == 0 {
@@ -79,7 +79,7 @@ fn version_title(path: &Path) -> Option<String> {
     let translation: Vec<u16> = "\\VarFileInfo\\Translation".encode_utf16().chain([0]).collect();
     let mut pointer: *mut c_void = std::ptr::null_mut();
     let mut length = 0;
-    if unsafe { VerQueryValueW(buffer.as_ptr().cast(), translation.as_ptr(), &mut pointer, &mut length) } != 0 && !pointer.is_null() && length >= 4 {
+    if unsafe { VerQueryValueW(buffer.as_ptr().cast(), translation.as_ptr(), &raw mut pointer, &raw mut length) } != 0 && !pointer.is_null() && length >= 4 {
         let pair = unsafe { std::slice::from_raw_parts(pointer.cast::<u16>(), 2) };
         keys.push(format!("{:04x}{:04x}", pair[0], pair[1]));
     }
@@ -88,7 +88,7 @@ fn version_title(path: &Path) -> Option<String> {
     for property in ["ProductName", "FileDescription"] {
         for language in &keys {
             let query: Vec<u16> = format!("\\StringFileInfo\\{language}\\{property}").encode_utf16().chain([0]).collect();
-            if unsafe { VerQueryValueW(buffer.as_ptr().cast(), query.as_ptr(), &mut pointer, &mut length) } == 0 || pointer.is_null() || length < 2 { continue; }
+            if unsafe { VerQueryValueW(buffer.as_ptr().cast(), query.as_ptr(), &raw mut pointer, &raw mut length) } == 0 || pointer.is_null() || length < 2 { continue; }
             let text = unsafe { std::slice::from_raw_parts(pointer.cast::<u16>(), length as usize - 1) };
             let text = String::from_utf16_lossy(text).trim().to_owned();
             let lower = text.to_lowercase();
@@ -128,12 +128,12 @@ pub(crate) fn executable(path: &Path) -> bool {
 fn candidates(folder: &Path) -> Vec<Candidate> {
     let directory = normalized(&name(folder));
     let mut result = Vec::new();
-    for entry in WalkDir::new(folder).max_depth(5).follow_links(false).into_iter().filter_entry(|entry| !blocked_folder(entry)).filter_map(|entry| entry.ok()) {
+    for entry in WalkDir::new(folder).max_depth(5).follow_links(false).into_iter().filter_entry(|entry| !blocked_folder(entry)).filter_map(std::result::Result::ok) {
         let p = entry.path();
         if !entry.file_type().is_file() || !executable(p) { continue; }
         let filename = name(p).to_ascii_lowercase();
         let shipping = filename.ends_with("-shipping.exe");
-        let parent = p.parent().map(|parent| name(parent).to_ascii_lowercase()).unwrap_or_default();
+        let parent = p.parent().map_or_default(|parent| name(parent).to_ascii_lowercase());
         let win64 = ARCH_64.contains(&parent.as_str());
         let arch = win64 || ARCH_OTHER.contains(&parent.as_str());
         let depth = entry.depth();
@@ -155,7 +155,7 @@ fn candidates(folder: &Path) -> Vec<Candidate> {
 
 fn children(folder: &Path) -> Vec<PathBuf> {
     let Ok(items) = fs::read_dir(folder) else { return Vec::new() };
-    let mut paths: Vec<_> = items.filter_map(|item| item.ok()).filter_map(|item| {
+    let mut paths: Vec<_> = items.filter_map(std::result::Result::ok).filter_map(|item| {
         let ty = item.file_type().ok()?;
         (ty.is_dir() && !ty.is_symlink()).then(|| item.path())
     }).collect();
@@ -188,19 +188,17 @@ fn install_roots(top: &Path, installed: &[Shortcut]) -> Vec<PathBuf> {
     let parent = clean_path(top) + "\\";
     for row in installed {
         let target = clean_path(&row.target);
-        if let Some(part) = target.strip_prefix(&parent).and_then(|relative| relative.split_once('\\')) {
-            if let Some(child) = children(top).into_iter().find(|child| name(child).eq_ignore_ascii_case(part.0) && !arch_folder(child)) {
-                if !nested.contains(&child) { nested.push(child); }
-            }
-        }
+        if let Some(part) = target.strip_prefix(&parent).and_then(|relative| relative.split_once('\\'))
+            && let Some(child) = children(top).into_iter().find(|child| name(child).eq_ignore_ascii_case(part.0) && !arch_folder(child))
+                && !nested.contains(&child) { nested.push(child); }
     }
-    let has_root_launcher = fs::read_dir(top).ok().is_some_and(|entries| entries.filter_map(|entry| entry.ok())
+    let has_root_launcher = fs::read_dir(top).is_ok_and(|entries| entries.filter_map(std::result::Result::ok)
         .any(|entry| entry.file_type().is_ok_and(|ty| ty.is_file()) && executable(&entry.path())));
     if has_root_launcher { return vec![top.to_owned()]; }
     let contained: Vec<_> = children(top).into_iter().filter(|directory| {
         let title = name(directory).to_ascii_lowercase();
         if arch_folder(directory) || ["engine", "gameface", "support", "content", "tools", "plugins", "redistributables"].contains(&title.as_str()) || title.starts_with('_') { return false; }
-        fs::read_dir(directory).ok().is_some_and(|entries| entries.filter_map(|entry| entry.ok())
+        fs::read_dir(directory).is_ok_and(|entries| entries.filter_map(std::result::Result::ok)
             .any(|entry| entry.file_type().is_ok_and(|ty| ty.is_file()) && executable(&entry.path())))
     }).collect();
     for folder in contained {
@@ -440,7 +438,7 @@ impl Catalog {
         let mut meta = crate::collections::Meta { kind: details["type"].as_str().unwrap_or_default().to_owned(), genres: names("genres"), categories: names("categories"), tags: Vec::new() };
         let cookie = ("Cookie", "birthtime=0; lastagecheckage=1-0-1990; mature_content=1; wants_mature_content=1".to_owned());
         let page = self.web.get(&format!("https://store.steampowered.com/app/{id}/"), &[("l", "english".into())], &[cookie])
-            .and_then(crate::system::Response::success).map(|bytes| String::from_utf8_lossy(&bytes).into_owned()).unwrap_or_default();
+            .and_then(crate::system::Response::success).map_or_default(|bytes| String::from_utf8_lossy(&bytes).into_owned());
         meta.tags = store_tags(&page);
         Ok(meta)
     }
@@ -483,11 +481,10 @@ impl Catalog {
             let mut urls = Vec::new();
             if let Some(asset) = assets[field].as_str().filter(|asset| {
                 !asset.contains("..") && asset.bytes().all(|c| c.is_ascii_alphanumeric() || b"/._-".contains(&c))
-            }) {
-                if format.starts_with(&prefix) {
+            })
+                && format.starts_with(&prefix) {
                     urls.push(format!("https://shared.fastly.steamstatic.com/store_item_assets/{}", format.replace(concat!("$", "{FILENAME}"), asset)));
                 }
-            }
             urls.push(legacy_url);
             for url in urls {
                 let Ok(bytes) = self.download(&url) else { continue };
@@ -495,7 +492,7 @@ impl Catalog {
                 let ext = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { "png" }
                     else if bytes.starts_with(b"\xff\xd8\xff") { "jpg" } else { continue };
                 if matches!(suffix, "p" | "") && crate::covers::inspect(&bytes).is_err() { continue; }
-                images.push(Art { suffix: format!("{suffix}.{ext}"), bytes: bytes.to_vec() });
+                images.push(Art { suffix: format!("{suffix}.{ext}"), bytes: bytes.clone() });
                 break;
             }
         }

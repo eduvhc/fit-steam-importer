@@ -29,7 +29,7 @@ pub fn forget_game(game: &Game, dir: Option<&Path>) -> Result<Vec<String>> {
     let file = dir.join("collections.json");
     let mut store: collections::Store = collections::load(&file);
     let mut changed = Vec::new();
-    for collection in store.collections.iter_mut() {
+    for collection in &mut store.collections {
         let before = collection.games.len();
         collection.games.retain(|item| item != &key);
         if collection.games.len() != before { changed.push(collection.name.clone()); }
@@ -111,7 +111,7 @@ pub(crate) fn uninstall_game(key: String, leftovers: Vec<PathBuf>, state: State<
                 let steam = backend.steam.locate()?;
                 let grid = steam_grid(&steam)?;
                 let mut api = backend.vibepollo.connect()?;
-                vibepollo::change(api.as_mut(), std::slice::from_ref(game), false, &root, &steam, &backend.catalog(), &grid, &shared).map(|_| ())
+                vibepollo::change(api.as_mut(), std::slice::from_ref(game), false, vibepollo::Library { root: &root, steam: &steam, catalog: &backend.catalog(), state: &shared }, &grid).map(|_| ())
             };
             let forget = |game: &Game| forget_game(game, dir.as_deref());
             let deck = |_: &Game| deck_now(&backend, &others, &root, dir.as_deref());
@@ -133,4 +133,9 @@ pub(crate) fn uninstall_game(key: String, leftovers: Vec<PathBuf>, state: State<
         if let Ok(mut running) = shared.lock() { running.view.outcome = Some(i32::from(result.is_err())); }
     });
     Ok(())
+}
+
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![uninstall_preview, uninstall_game]
 }

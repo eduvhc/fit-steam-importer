@@ -14,8 +14,8 @@ let overviewSignature = "";
 
 async function refresh() {
   const [info, folder] = await Promise.all([
-    invoke("integrations").catch(() => ({})),
-    settings().gamesFolder ? invoke("inspect_drop", { path: settings().gamesFolder }).catch(() => null) : null,
+    invoke("settings_integrations").catch(() => ({})),
+    settings().gamesFolder ? invoke("library_inspect_drop", { path: settings().gamesFolder }).catch(() => null) : null,
   ]);
   integrations = info || {};
   folderKind = folder?.kind || null;

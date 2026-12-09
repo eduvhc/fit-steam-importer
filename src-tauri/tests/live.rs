@@ -71,7 +71,7 @@ fn new_activity_is_appended_and_a_cleared_log_is_reset() {
     view.log = vec![entry("fresh")];
     let delta = differ.diff(&view);
     assert_eq!(delta.reset.unwrap().len(), 1);
-    assert!(delta.append.is_empty());
+    assert_eq!(delta.append, [] as [fit::activity::Activity; 0]);
 }
 
 #[test]

@@ -24,7 +24,7 @@ async function locate(name, isDir) {
     ? { directory: true, multiple: false, title: "Where is " + name + "?" }
     : { directory: false, multiple: false, title: "Where is " + name + "?", filters: [{ name: "Game", extensions: ["exe"] }] };
   const path = await invoke("plugin:dialog|open", { options });
-  return typeof path === "string" ? invoke("inspect_drop", { path }) : null;
+  return typeof path === "string" ? invoke("library_inspect_drop", { path }) : null;
 }
 
 async function confirmOutside(info) {
@@ -37,7 +37,7 @@ async function confirmOutside(info) {
 }
 
 export async function addDropped({ name, isDir, path }) {
-  let info = await invoke("inspect_drop", path ? { path } : { name });
+  let info = await invoke("library_inspect_drop", path ? { path } : { name });
   let plan = dropPlan(info, findDropped(store.get().games, info));
   if (plan.action === "locate") {
     info = await locate(name, isDir);

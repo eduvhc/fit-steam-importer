@@ -44,7 +44,7 @@ pub(crate) fn vibepollo_sign_out(state: State<'_, Shared>) -> Result<()> {
 
 
 #[tauri::command]
-pub(crate) fn fix_game_cover(key: String, state: State<'_, Shared>) -> Result<()> {
+pub(crate) fn vibepollo_fix_cover(key: String, state: State<'_, Shared>) -> Result<()> {
     if credentials::load().is_none() { return Err(vibepollo::SIGN_IN.into()); }
     let shared = state.inner().clone();
     let game = find_game(&shared, &key)?;
@@ -87,5 +87,10 @@ fn fix_one_cover(shared: &Shared, root: &std::path::Path, games: &[Game], game: 
 
 fn recent_cover_event(shared: &Shared, game: &Game) -> bool {
     let key = game.key();
-    shared.lock().ok().is_some_and(|running| running.view.log.iter().rev().take(5).any(|entry| entry.kind == "cover" && entry.game.as_deref() == Some(key.as_str()) && entry.time + 30 >= now()))
+    shared.lock().is_ok_and(|running| running.view.log.iter().rev().take(5).any(|entry| entry.kind == "cover" && entry.game.as_deref() == Some(key.as_str()) && entry.time + 30 >= now()))
+}
+
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![vibepollo_test, vibepollo_force_sync, vibepollo_account, vibepollo_sign_in, vibepollo_sign_out, vibepollo_fix_cover]
 }

@@ -58,11 +58,16 @@ pub(crate) async fn update_install(app: AppHandle, state: State<'_, Shared>) -> 
     app.restart();
 }
 
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![update_check, update_download, update_install]
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn updates_are_quiet_per_user_and_relaunch() {
-        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+        let config: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
         let updater = &config["plugins"]["updater"];
         assert_eq!(updater["windows"]["installMode"], "quiet", "no installer wizard on update");
         assert!(updater["windows"]["installerArgs"].as_array().unwrap().iter().any(|arg| arg == "/R"), "the installer relaunches Fit");

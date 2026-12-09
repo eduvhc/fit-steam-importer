@@ -12,8 +12,8 @@ let running = false;
 let stopping = false;
 
 const ACTIONS = {
-  cover: (step) => invoke("fix_game_cover", { key: step.key }),
-  stream: (step) => invoke("bulk_job", { add: true, target: "vibepollo", keys: [step.key], restart: false }),
+  cover: (step) => invoke("vibepollo_fix_cover", { key: step.key }),
+  stream: (step) => invoke("library_bulk_job", { add: true, target: "vibepollo", keys: [step.key], restart: false }),
   deck: () => invoke("deck_sync", { remove: false }),
   artwork: async (step) => {
     const game = store.get().games.find((item) => gameKey(item) === step.key);

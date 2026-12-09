@@ -1,6 +1,6 @@
 use crate::Text;
 use crate::{Game, Result};
-use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, process::Command};
+use std::{fs, io::Write, path::{Path, PathBuf}, process::Command};
 use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 use std::os::windows::process::CommandExt;
 
@@ -86,9 +86,8 @@ fn parse(data: &[u8]) -> Result<Vec<Shortcut>> {
             None
         }).unwrap_or_default();
         let id = fields.iter().find_map(|(key, value)| {
-            if key.eq_ignore_ascii_case("appid") {
-                if let Value::Number(id) = value { return Some(*id); }
-            }
+            if key.eq_ignore_ascii_case("appid")
+                && let Value::Number(id) = value { return Some(*id); }
             None
         }).ok_or("Missing Steam shortcut ID")?;
         Ok(Shortcut {
@@ -142,19 +141,16 @@ fn edit_bytes(original: &[u8], game: &Game, edit: ShortcutEdit<'_>) -> Result<Ve
     Ok(data)
 }
 
-fn tracked_pids(log: &str) -> BTreeMap<String, ()> {
+fn tracked_pids(log: &str) -> std::collections::BTreeSet<String> {
     let session = log.rfind("Client version:").map_or(log, |start| &log[start..]);
-    let mut running = BTreeMap::new();
+    let mut running = std::collections::BTreeSet::new();
     for line in session.lines() {
-        if let Some((_, rest)) = line.split_once(" adding PID ") {
-            if rest.contains(" as a tracked process") {
-                if let Some(pid) = rest.split_whitespace().next() { running.insert(pid.to_owned(), ()); }
-            }
-        }
+        if let Some((_, rest)) = line.split_once(" adding PID ")
+            && rest.contains(" as a tracked process")
+                && let Some(pid) = rest.split_whitespace().next() { running.insert(pid.to_owned()); }
         for marker in [" no longer tracking PID ", " removing PID "] {
-            if let Some((_, rest)) = line.split_once(marker) {
-                if let Some(pid) = rest.split(|c: char| !c.is_ascii_digit()).next() { running.remove(pid); }
-            }
+            if let Some((_, rest)) = line.split_once(marker)
+                && let Some(pid) = rest.split(|c: char| !c.is_ascii_digit()).next() { running.remove(pid); }
         }
     }
     running
@@ -284,7 +280,7 @@ impl Steam {
         let log = fs::read_to_string(self.root.join("logs/gameprocess_log.txt")).unwrap_or_default();
         let running = tracked_pids(&log);
         let pids = self.processes.pids().map_err(|error| format!("Could not check for running games: {error}"))?;
-        if pids.iter().any(|pid| running.contains_key(pid)) {
+        if pids.iter().any(|pid| running.contains(pid)) {
 
             return Err("Steam is tracking a running game. Close it before importing.".into());
         }
@@ -420,11 +416,10 @@ impl Steam {
             let Ok(entries) = fs::read_dir(library.join("steamapps")) else { continue };
             for entry in entries.filter_map(std::result::Result::ok) {
                 let file = entry.file_name().to_string_lossy().to_ascii_lowercase();
-                if !file.starts_with("appmanifest_") || !file.ends_with(".acf") { continue; }
+                if !file.starts_with("appmanifest_") || !std::path::Path::new(&file).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("acf")) { continue; }
                 let Ok(text) = fs::read_to_string(entry.path()) else { continue };
-                if let Some(app) = parse_manifest(&text, &library) {
-                    if !apps.iter().any(|known: &LibraryApp| known.id == app.id) { apps.push(app); }
-                }
+                if let Some(app) = parse_manifest(&text, &library)
+                    && !apps.iter().any(|known: &LibraryApp| known.id == app.id) { apps.push(app); }
             }
         }
         apps.sort_by_key(|app| app.name.to_lowercase());
@@ -562,7 +557,7 @@ mod process_tests {
     #[test]
     fn only_games_tracked_since_the_last_steam_start_count() {
         let log = "[1] AppID 1 adding PID 100 as a tracked process\n[2] Client version: 5\n[3] AppID 2 adding PID 200 as a tracked process\n[4] AppID 3 adding PID 300 as a tracked process\n[5] AppID 3 no longer tracking PID 300, exit code 0\n";
-        assert_eq!(tracked_pids(log).into_keys().collect::<Vec<_>>(), ["200"]);
+        assert_eq!(tracked_pids(log).into_iter().collect::<Vec<_>>(), ["200"]);
         assert!(tracked_pids("[1] Client version: 5\n").is_empty());
     }
 }

@@ -29,7 +29,7 @@ impl Processes for FakeProcesses {
     fn pids(&self) -> Result<Vec<String>> { Ok(locked(&self.pids).clone()) }
 
     fn start(&self, program: &Path, args: &[&str]) -> Result<()> {
-        let image = program.file_name().map(|name| name.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+        let image = program.file_name().map_or_default(|name| name.to_string_lossy().to_ascii_lowercase());
         locked(&self.started).push(format!("{image} {}", args.join(" ")).trim().to_owned());
         let mut running = locked(&self.running);
         if args.contains(&"-shutdown") { running.remove(&image); } else { running.insert(image); }

@@ -109,17 +109,17 @@ pub fn guard_leftover(places: &Places, path: &Path) -> Result<PathBuf> {
 }
 
 pub fn size_of(path: &Path) -> u64 {
-    walkdir::WalkDir::new(path).follow_links(false).into_iter().filter_map(|entry| entry.ok())
+    walkdir::WalkDir::new(path).follow_links(false).into_iter().filter_map(std::result::Result::ok)
         .filter(|entry| entry.file_type().is_file()).filter_map(|entry| entry.metadata().ok()).map(|metadata| metadata.len()).sum()
 }
 
 fn has_saves(path: &Path) -> bool {
-    walkdir::WalkDir::new(path).max_depth(3).into_iter().filter_map(|entry| entry.ok())
+    walkdir::WalkDir::new(path).max_depth(3).into_iter().filter_map(std::result::Result::ok)
         .any(|entry| entry.file_type().is_dir() && entry.file_name().to_string_lossy().to_lowercase().contains("save"))
 }
 
 fn children(dir: &Path) -> Vec<PathBuf> {
-    std::fs::read_dir(dir).map(|entries| entries.filter_map(|entry| entry.ok()).map(|entry| entry.path()).collect()).unwrap_or_default()
+    std::fs::read_dir(dir).map_or_default(|entries| entries.filter_map(std::result::Result::ok).map(|entry| entry.path()).collect())
 }
 
 fn named(path: &Path, names: &[String]) -> bool {
@@ -194,12 +194,12 @@ pub fn plan(game: &Game, context: &Context) -> Result<Plan> {
     let folder = guard(context.root, &game.folder)?;
     let mut items = vec![Item { kind: "folder".into(), label: "Game folder".into(), bytes: size_of(&folder), path: Some(folder), ..Item::default() }];
     if let Some(id) = game.shortcut_id {
-        let art = context.grid.map(|grid| grid_files(grid, id)).unwrap_or_default();
+        let art = context.grid.map_or_default(|grid| grid_files(grid, id));
         items.push(Item { kind: "steam".into(), label: "Steam shortcut and grid artwork".into(), bytes: art.iter().filter_map(|file| file.metadata().ok()).map(|metadata| metadata.len()).sum(), note: format!("Shortcut {id}, {} artwork file(s)", art.len()), ..Item::default() });
     }
     if game.vibepollo == Some(crate::vibepollo::ADDED) {
         let cover = cover_file(context.root, game);
-        items.push(Item { kind: "vibepollo".into(), label: "Vibepollo app and Fit's cover".into(), bytes: cover.metadata().map(|metadata| metadata.len()).unwrap_or(0), path: cover.is_file().then_some(cover), ..Item::default() });
+        items.push(Item { kind: "vibepollo".into(), label: "Vibepollo app and Fit's cover".into(), bytes: cover.metadata().map_or(0, |metadata| metadata.len()), path: cover.is_file().then_some(cover), ..Item::default() });
     }
     if !context.collections.is_empty() {
         items.push(Item { kind: "collections".into(), label: "Collections".into(), note: context.collections.join(", "), ..Item::default() });
@@ -242,7 +242,7 @@ fn recycle(path: &Path) -> Result<()> {
         hNameMappings: std::ptr::null_mut(),
         lpszProgressTitle: std::ptr::null(),
     };
-    let code = unsafe { SHFileOperationW(&mut operation) };
+    let code = unsafe { SHFileOperationW(&raw mut operation) };
     if code != 0 || operation.fAnyOperationsAborted != 0 { return Err(format!("Windows could not move {} to the Recycle Bin (code {code}).", path.display())); }
     if path.exists() { return Err(format!("{} is still there after moving it to the Recycle Bin.", path.display())); }
     Ok(())
@@ -266,7 +266,7 @@ pub struct Choice {
 }
 
 pub fn running_image(processes: &dyn Processes, folder: &Path) -> Result<Option<String>> {
-    let mut images: Vec<String> = walkdir::WalkDir::new(folder).max_depth(4).follow_links(false).into_iter().filter_map(|entry| entry.ok())
+    let mut images: Vec<String> = walkdir::WalkDir::new(folder).max_depth(4).follow_links(false).into_iter().filter_map(std::result::Result::ok)
         .filter(|entry| entry.file_type().is_file() && entry.path().extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")))
         .map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
     images.sort();
@@ -296,7 +296,7 @@ pub fn execute(game: &Game, plan: &Plan, context: &Context, actions: &Actions, c
         (actions.remove_vibepollo)(game)?;
         let cover = cover_file(context.root, game);
         if cover.is_file() {
-            let bytes = cover.metadata().map(|metadata| metadata.len()).unwrap_or(0);
+            let bytes = cover.metadata().map_or(0, |metadata| metadata.len());
             actions.trash.remove(&inside(&context.root.join("_covers"), &cover)?, true)?;
             freed += bytes;
             tracker.detail(format!("Deleted {}", cover.display()));

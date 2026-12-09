@@ -135,12 +135,9 @@ impl Connection {
             if let Some(mut stdin) = child.stdin.take() { let _ = stdin.write_all(&input); }
             let _ = done.send(child.wait_with_output());
         });
-        let output = match finished.recv_timeout(self.command_timeout) {
-            Ok(output) => output.text()?,
-            Err(_) => {
-                let _ = crate::steam::hidden("taskkill.exe").args(["/F", "/T", "/PID", &pid.to_string()]).output();
-                return Err(format!("The Steam Deck did not answer within {} seconds.", self.command_timeout.as_secs()));
-            }
+        let output = if let Ok(output) = finished.recv_timeout(self.command_timeout) { output.text()? } else {
+            let _ = crate::steam::hidden("taskkill.exe").args(["/F", "/T", "/PID", &pid.to_string()]).output();
+            return Err(format!("The Steam Deck did not answer within {} seconds.", self.command_timeout.as_secs()));
         };
         if output.status.success() { return Ok(output.stdout); }
         Err(explain(&String::from_utf8_lossy(&output.stderr), &self.auth, &self.host))

@@ -193,7 +193,7 @@ function apply() {
   if (!chosen) return;
   run(
     () =>
-      invoke("apply_artwork", {
+      invoke("artwork_apply", {
         key: keyOf(state.game),
         kind: state.kind,
         url: chosen.url,
@@ -204,7 +204,7 @@ function apply() {
 }
 
 export async function openArtwork(game) {
-  const info = await invoke("integrations").catch(() => ({}));
+  const info = await invoke("settings_integrations").catch(() => ({}));
   state = { ...state, game, hasKey: !!info.sgdbKey, sgdbGame: null, request: state.request };
   if (!state.hasKey) state.source = "steam";
   const defaults = settings();
@@ -266,18 +266,18 @@ byId("artwork-connect").onclick = () => {
 };
 byId("artwork-apply").onclick = apply;
 byId("artwork-reset").onclick = () =>
-  run(() => invoke("reset_artwork", { key: keyOf(state.game), kind: state.kind }), "Restoring Steam's artwork…");
+  run(() => invoke("artwork_reset", { key: keyOf(state.game), kind: state.kind }), "Restoring Steam's artwork…");
 byId("artwork-upload").onclick = async () => {
   const path = await invoke("plugin:dialog|open", {
     options: { title: "Choose artwork", directory: false, multiple: false, filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg"] }] },
   });
   if (!path) return;
-  run(() => invoke("apply_artwork_file", { key: keyOf(state.game), kind: state.kind, path }), "Applying…");
+  run(() => invoke("artwork_apply_file", { key: keyOf(state.game), kind: state.kind, path }), "Applying…");
 };
 byId("artwork-position").onchange = () =>
-  run(() => invoke("set_logo_position", { key: keyOf(state.game), position: byId("artwork-position").value }).then(() => ""), "Saving…");
+  run(() => invoke("artwork_set_logo_position", { key: keyOf(state.game), position: byId("artwork-position").value }).then(() => ""), "Saving…");
 byId("artwork-restart").onclick = () =>
-  invoke("restart_steam")
+  invoke("steam_restart")
     .then(() => {
       byId("artwork-restart").hidden = true;
       toast("Steam is restarting.");

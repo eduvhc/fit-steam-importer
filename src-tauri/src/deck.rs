@@ -48,10 +48,10 @@ pub fn parse_shortcuts(bytes: &[u8]) -> Result<Vec<Fields>> {
     if bytes.is_empty() { return Ok(Vec::new()); }
     let mut pos = 0;
     let root = object(bytes, &mut pos, 0)?;
-    Ok(root.into_iter().find(|(key, _)| key.eq_ignore_ascii_case("shortcuts")).map(|(_, node)| match node {
+    Ok(root.into_iter().find(|(key, _)| key.eq_ignore_ascii_case("shortcuts")).map_or_default(|(_, node)| match node {
         Node::Obj(list) => list.into_iter().filter_map(|(_, entry)| match entry { Node::Obj(fields) => Some(fields), _ => None }).collect(),
         _ => Vec::new(),
-    }).unwrap_or_default())
+    }))
 }
 
 fn write_object(out: &mut Vec<u8>, fields: &[(String, Node)]) {

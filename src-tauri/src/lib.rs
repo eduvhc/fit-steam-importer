@@ -1,4 +1,3 @@
-#![allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub mod actions;
 pub mod collections;
 pub mod deck;
@@ -28,7 +27,6 @@ pub mod jobs;
 pub mod state;
 pub mod live;
 pub mod undo;
-pub mod updates;
 pub mod report;
 pub mod troubleshoot;
 
@@ -56,7 +54,7 @@ pub(crate) fn now() -> u64 {
 
 pub use state::*;
 pub use jobs::*;
-pub(crate) use commands::{artwork::*, clients::*, collections::*, deck::*, library::*, settings::*, uninstall::*, vibepollo::*};
+pub(crate) use commands::{artwork::*, collections::*, deck::*, library::*};
 pub use commands::uninstall::{forget_game, uninstall_context, uninstall_plan};
 pub use commands::{artwork::steam_grid, deck::{deck_apply, deck_files, deck_plan, DeckPlan}};
 
@@ -103,9 +101,8 @@ pub fn run() {
         })
         .manage(Arc::new(Mutex::new(Running::default())))
         .manage(live::Live::default())
-        .manage(updates::Pending::default())
-        .invoke_handler(tauri::generate_handler![actions::menu_state, actions::test_game, actions::remove_admin_flag, actions::open_folder, actions::select_executable, actions::rename_game, actions::record_activity, hero_art, snapshot, begin_job, bulk_job, vibepollo_account, clients_list, clients_update, clients_preset, clients_unpair, get_settings, save_settings, integrations, restart_steam, vibepollo_test, vibepollo_force_sync,
-            fix_game_cover, open_location, vibepollo_sign_in, vibepollo_sign_out, deck_test, deck_sync, deck_cancel, deck_last_run, uninstall_preview, uninstall_game, deck_exclusions, deck_exclude, collections_view, collections_save, collections_sync_pc, sgdb_save_key, sgdb_test, sgdb_remove_key, sgdb_search, artwork_options, apply_artwork, apply_artwork_file, reset_artwork, set_logo_position, clear_activity, answer_prompt, undo_removal, inspect_drop, commands::deck_setup::deck_sign_in, commands::deck_setup::deck_save_password, commands::deck_setup::deck_forget_password, commands::deck_setup::deck_use_agent, commands::deck_setup::deck_find, commands::deck_setup::deck_use_key, commands::deck_setup::deck_trust_host, commands::deck_setup::deck_check, commands::support::troubleshoot_items, commands::support::troubleshoot_check, commands::support::troubleshoot_fix, commands::support::report_preview, commands::support::report_save, commands::support::report_open, commands::support::open_link, updates::update_check, updates::update_download, updates::update_install])
+        .manage(commands::updates::Pending::default())
+        .invoke_handler(commands::handler())
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let shared = window.state::<Shared>().inner().clone();

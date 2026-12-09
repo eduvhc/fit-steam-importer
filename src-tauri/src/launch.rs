@@ -17,7 +17,7 @@ struct Lookup {
 unsafe extern "system" fn find_window(hwnd: HWND, context: LPARAM) -> i32 {
     let lookup = unsafe { &mut *(context as *mut Lookup) };
     let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+    unsafe { GetWindowThreadProcessId(hwnd, &raw mut pid) };
     if pid != lookup.pid || unsafe { IsWindowVisible(hwnd) } == 0 || unsafe { IsHungAppWindow(hwnd) } != 0 {
         return 1;
     }
@@ -33,7 +33,7 @@ unsafe extern "system" fn find_window(hwnd: HWND, context: LPARAM) -> i32 {
 
 fn window(pid: u32) -> Option<(HWND, String)> {
     let mut lookup = Lookup { pid, handle: std::ptr::null_mut(), title: String::new() };
-    unsafe { EnumWindows(Some(find_window), (&mut lookup as *mut Lookup) as LPARAM) };
+    unsafe { EnumWindows(Some(find_window), (&raw mut lookup) as LPARAM) };
     (!lookup.handle.is_null()).then_some((lookup.handle, lookup.title))
 }
 

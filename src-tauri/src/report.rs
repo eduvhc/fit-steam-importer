@@ -191,7 +191,7 @@ mod tests {
 
     #[test]
     fn a_long_summary_is_cut_to_fit_the_link_and_points_to_the_zip() {
-        let summary: String = (0..2000).map(|line| format!("line {line} of the log\n")).collect();
+        let summary = (0..2000).fold(String::new(), |mut text, line| { text += &format!("line {line} of the log\n"); text });
         let url = issue_url("Deck sync fails", "It stops at Connecting.", &summary);
         assert!(url.len() <= URL_LIMIT, "{}", url.len());
         assert!(url.starts_with("https://github.com/eduvhc/fit-steam-importer/issues/new?template=bug.yml"));

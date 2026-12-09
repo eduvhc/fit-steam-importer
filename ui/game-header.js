@@ -77,7 +77,7 @@ async function loadArtwork(game, request) {
   paintArtwork(game?.cover);
   if (game?.shortcut_id == null && game?.app_id == null) return;
   try {
-    const art = await invoke("hero_art", {
+    const art = await invoke("library_hero_art", {
       id: game.shortcut_id ?? null,
       appId: game.app_id ?? null,
     });
@@ -200,7 +200,7 @@ async function runPrimary(action, game) {
   if (!action) return;
   try {
     if (action.id === "fix-cover") {
-      await invoke("fix_game_cover", { key: key(game) });
+      await invoke("vibepollo_fix_cover", { key: key(game) });
       toast("Fixing the cover of " + game.name + "…");
       return;
     }

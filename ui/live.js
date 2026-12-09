@@ -33,7 +33,7 @@ export function statusText(state) {
 function alert(text) {
   if (error === text) return;
   error = text;
-  invoke("record_activity", { message: text }).catch(() => {});
+  invoke("activity_record", { message: text }).catch(() => {});
   byId("status").textContent = text;
 }
 
@@ -88,7 +88,7 @@ export async function startJob(action) {
   error = "";
   controls(true);
   try {
-    await invoke("begin_job", { root: byId("root").value, action, restart: !!byId("restart").checked });
+    await invoke("library_job", { root: byId("root").value, action, restart: !!byId("restart").checked });
   } catch (failure) {
     alert(message(failure));
   } finally {
@@ -101,7 +101,7 @@ async function answer(value) {
   setDisabled("accept", true);
   setDisabled("reject", true);
   try {
-    await invoke("answer_prompt", { answer: value });
+    await invoke("library_answer_prompt", { answer: value });
   } catch (failure) {
     alert(message(failure));
   }
@@ -149,7 +149,7 @@ export async function startLive(render) {
   const pending = [];
   let loaded = false;
   await window.__TAURI__.event.listen(DELTA_CHANNEL, (event) => (loaded ? store.apply(event.payload) : pending.push(event.payload)));
-  store.load(await invoke("snapshot"));
+  store.load(await invoke("library_snapshot"));
   loaded = true;
   let presence = store.get();
   store.subscribe((state) => {

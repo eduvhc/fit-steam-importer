@@ -177,8 +177,8 @@ pub fn steam_sources<'a>(steam: Option<&'a crate::steam::Steam>, catalog: &'a cr
     for name in ["library_capsule.jpg", "header.jpg"] {
         sources.push((format!("Steam CDN {name}"), Box::new(move || catalog.download(&format!("{CDN}/{id}/{name}")))));
     }
-    if crate::settings::current().sgdb_in_fallback {
-        if let Some(client) = catalog.sgdb() {
+    if crate::settings::current().sgdb_in_fallback
+        && let Some(client) = catalog.sgdb() {
             sources.push(("SteamGridDB".into(), Box::new(move || {
             let (game, _) = client.game(Some(id), "")?;
             let filters = crate::sgdb::Filters { animation: "static".into(), ..crate::sgdb::Filters::from_settings() };
@@ -186,7 +186,6 @@ pub fn steam_sources<'a>(steam: Option<&'a crate::steam::Steam>, catalog: &'a cr
                 catalog.download(&best.url)
             })));
         }
-    }
     sources
 }
 

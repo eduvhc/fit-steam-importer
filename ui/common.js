@@ -1,4 +1,4 @@
-const QUIET = new Set(["snapshot", "record_activity", "get_settings", "menu_state", "hero_art", "collections_view", "deck_last_run", "integrations", "clients_list", "deck_exclusions"]);
+const QUIET = new Set(["library_snapshot", "activity_record", "settings_get", "game_menu_state", "library_hero_art", "collections_view", "deck_last_run", "settings_integrations", "clients_list", "deck_exclusions"]);
 
 export function invoke(command, args) {
   const reply = window.__TAURI__.core.invoke(command, args);

@@ -30,9 +30,8 @@ impl Steps {
 
 impl Sink for Steps {
     fn emit(&self, event: &Event) {
-        if let (Event::Step { step, .. }, Some(id)) = (event, self.cancel_after) {
-            if step.id == id && step.status == Status::Done { self.cancel.store(true, Ordering::SeqCst); }
-        }
+        if let (Event::Step { step, .. }, Some(id)) = (event, self.cancel_after)
+            && step.id == id && step.status == Status::Done { self.cancel.store(true, Ordering::SeqCst); }
         self.events.borrow_mut().push(event.clone());
     }
 }
@@ -115,7 +114,7 @@ fn leftovers_match_exact_names_only_and_flag_saves() {
     ]);
     assert!(plan.leftovers.iter().all(|item| item.optional));
     assert_eq!(uninstall::names(&Game { name: "Hades™".into(), ..world.game.clone() }), ["hades"]);
-    assert!(uninstall::names(&Game { name: "Go".into(), folder: PathBuf::from("Go"), ..world.game.clone() }).is_empty());
+    assert_eq!(uninstall::names(&Game { name: "Go".into(), folder: PathBuf::from("Go"), ..world.game.clone() }), [] as [std::string::String; 0]);
 }
 
 fn uninstall_with(world: &World, plan: &uninstall::Plan, trash: &FakeTrash, processes: &FakeProcesses, choice: &Choice, steps: &Steps) -> (Result<u64>, fit::steps::Run, Vec<&'static str>) {

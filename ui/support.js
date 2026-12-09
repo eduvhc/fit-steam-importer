@@ -46,7 +46,7 @@ function row(check) {
     help.type = "button";
     help.className = "link-button small";
     help.textContent = "Help";
-    help.onclick = () => invoke("open_link", { url: check.doc }).catch((error) => say(cleanError(error), "warn"));
+    help.onclick = () => invoke("support_open_link", { url: check.doc }).catch((error) => say(cleanError(error), "warn"));
     tools.append(help);
   }
   if (tools.childNodes.length) line.append(tools);

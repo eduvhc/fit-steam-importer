@@ -103,7 +103,7 @@ impl Sgdb {
         let body: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
         if status == 404 { return Err("SteamGridDB has no entry for this game.".into()); }
         if !(200..300).contains(&status) || body["success"] != true {
-            let errors = body["errors"].as_array().map(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+            let errors = body["errors"].as_array().map_or_default(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "));
             return Err(format!("SteamGridDB answered {status}. {errors}").trim().to_owned());
         }
         Ok(body["data"].clone())
@@ -120,11 +120,9 @@ impl Sgdb {
     }
 
     pub fn game(&self, steam_id: Option<u32>, name: &str) -> Result<(u64, String)> {
-        if let Some(id) = steam_id {
-            if let Ok(game) = self.get(&format!("/games/steam/{id}"), &[]) {
-                if let Some(found) = game["id"].as_u64() { return Ok((found, game["name"].as_str().unwrap_or(name).to_owned())); }
-            }
-        }
+        if let Some(id) = steam_id
+            && let Ok(game) = self.get(&format!("/games/steam/{id}"), &[])
+                && let Some(found) = game["id"].as_u64() { return Ok((found, game["name"].as_str().unwrap_or(name).to_owned())); }
         self.search(name)?.into_iter().next().ok_or_else(|| format!("SteamGridDB found nothing for {name}."))
     }
 
@@ -141,7 +139,7 @@ impl Sgdb {
                 thumb: item["thumb"].as_str().filter(|thumb| crate::artwork::allowed_url(thumb)).unwrap_or(&url).to_owned(),
                 label: format!("{width}×{height}"),
                 style: item["style"].as_str().unwrap_or_default().to_owned(),
-                animated: filters.animation == "animated" || matches!(mime, "image/webp" | "image/gif") || item["thumb"].as_str().is_some_and(|thumb| thumb.ends_with(".webm")),
+                animated: filters.animation == "animated" || matches!(mime, "image/webp" | "image/gif") || item["thumb"].as_str().is_some_and(|thumb| std::path::Path::new(thumb).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("webm"))),
                 author: item["author"]["name"].as_str().unwrap_or_default().to_owned(),
                 url,
                 width,

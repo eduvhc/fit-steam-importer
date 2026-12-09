@@ -10,8 +10,8 @@ pub fn folder() -> Option<PathBuf> {
 pub fn install() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        let place = info.location().map(|at| format!(" at {}:{}", at.file(), at.line())).unwrap_or_default();
-        let message = info.payload().downcast_ref::<&str>().map(|text| text.to_string())
+        let place = info.location().map_or_default(|at| format!(" at {}:{}", at.file(), at.line()));
+        let message = info.payload().downcast_ref::<&str>().map(std::string::ToString::to_string)
             .or_else(|| info.payload().downcast_ref::<String>().cloned())
             .unwrap_or_else(|| "unknown panic".into());
         let thread = std::thread::current().name().unwrap_or("unnamed").to_owned();
@@ -27,8 +27,8 @@ pub fn record(text: &str) {
 pub fn append(folder: &Path, text: &str) -> std::io::Result<()> {
     fs::create_dir_all(folder)?;
     let file = folder.join("crash.log");
-    if fs::metadata(&file).map(|meta| meta.len() > LIMIT).unwrap_or(false) { rotate(folder)?; }
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or(0);
+    if fs::metadata(&file).is_ok_and(|meta| meta.len() > LIMIT) { rotate(folder)?; }
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |time| time.as_secs());
     let mut out = fs::OpenOptions::new().create(true).append(true).open(file)?;
     writeln!(out, "[{stamp}] v{} {text}", env!("CARGO_PKG_VERSION"))
 }

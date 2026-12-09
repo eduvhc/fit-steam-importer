@@ -47,6 +47,7 @@ pub fn items(deck_enabled: bool) -> Vec<Item> {
     list
 }
 
+#[allow(clippy::unnecessary_wraps)] // fills the optional docs link of a check
 fn doc(anchor: &str) -> Option<String> { Some(format!("{DOCS}#{anchor}")) }
 
 fn label(id: &str) -> &'static str {
@@ -87,7 +88,7 @@ pub fn check(backend: &Backend, dir: Option<&Path>, id: &str) -> Check {
             Ok(steam) => match steam.installed() {
                 Err(error) => verdict("steam", State::Fail, format!("Steam's shortcuts file could not be read: {}. Fit leaves it alone; restart Steam to rebuild it.", short(&error)), Some("redetect-steam"), Some("steam-files-are-locked-or-damaged")),
                 Ok(rows) => {
-                    let locked = std::fs::metadata(&steam.shortcuts).map(|meta| meta.permissions().readonly()).unwrap_or(false);
+                    let locked = std::fs::metadata(&steam.shortcuts).is_ok_and(|meta| meta.permissions().readonly());
                     if locked { return verdict("steam", State::Warn, "Steam's shortcuts file is read-only, so Fit cannot add games. Clear Read-only in its Properties.", Some("redetect-steam"), Some("steam-files-are-locked-or-damaged")); }
                     if steam.running().unwrap_or(false) { return verdict("steam", State::Pass, format!("{} shortcut(s). Steam is running; Fit waits for it to close before writing.", rows.len()), None, None); }
                     pass("steam", format!("{} shortcut(s), readable and writable.", rows.len()))
@@ -182,9 +183,8 @@ fn short(error: &str) -> String { error.split(" (").next().unwrap_or(error).trim
 /// Repair: keep a copy of the damaged file, write clean settings. Restore: put that copy back.
 pub fn repair_settings(dir: &Path) -> Result<String> {
     let file = dir.join("settings.json");
-    if let Ok(bytes) = std::fs::read(&file) {
-        if serde_json::from_slice::<settings::Settings>(&bytes).is_err() { crate::system::write_atomic(&dir.join(format!("settings.json{}", collections::BROKEN)), &bytes)?; }
-    }
+    if let Ok(bytes) = std::fs::read(&file)
+        && serde_json::from_slice::<settings::Settings>(&bytes).is_err() { crate::system::write_atomic(&dir.join(format!("settings.json{}", collections::BROKEN)), &bytes)?; }
     settings::save(dir, settings::current())?;
     Ok("Settings repaired. A copy of the damaged file is kept next to it.".into())
 }

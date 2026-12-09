@@ -22,11 +22,9 @@ pub(crate) fn fill_meta(dir: &Path, games: &[Game], catalog: &catalog::Catalog) 
             let found = collections::search_terms(&game.name).iter().find_map(|term| catalog.search(term).ok()).unwrap_or(0);
             changed |= cache.names.insert(game.name.clone(), found) != Some(found);
         }
-        if let Some(id) = game_store_id(game, &cache) {
-            if let std::collections::btree_map::Entry::Vacant(slot) = cache.apps.entry(id) {
-                if let Ok(meta) = catalog.app_meta(id) { slot.insert(meta); changed = true; }
-            }
-        }
+        if let Some(id) = game_store_id(game, &cache)
+            && let std::collections::btree_map::Entry::Vacant(slot) = cache.apps.entry(id)
+                && let Ok(meta) = catalog.app_meta(id) { slot.insert(meta); changed = true; }
     }
     if changed { let _ = collections::save(&file, &cache); }
     cache
@@ -41,7 +39,7 @@ pub(crate) fn build_facts(games: &[Game], deck: &std::collections::BTreeSet<Stri
             vibepollo: game.vibepollo.is_some(),
             deck: on_deck(deck, &game.key()),
             kind: info.map(collections::kind_of).filter(|kind| !kind.is_empty()).unwrap_or_else(|| "game".into()),
-            tags: info.map(collections::normalize).unwrap_or_default(),
+            tags: info.map_or_default(collections::normalize),
         }
     }).collect()
 }
@@ -143,3 +141,7 @@ pub(crate) async fn collections_sync_pc(state: State<'_, Shared>) -> Result<Stri
     }).await
 }
 
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![collections_view, collections_save, collections_sync_pc]
+}

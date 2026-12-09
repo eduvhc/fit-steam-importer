@@ -181,12 +181,9 @@ pub const BROKEN: &str = ".broken";
 /// Reads a JSON file. A damaged file is copied to `<name>.broken` first, so starting over never loses it.
 pub fn load<T: Default + for<'a> Deserialize<'a>>(file: &Path) -> T {
     let Ok(bytes) = fs::read(file) else { return T::default() };
-    match serde_json::from_slice(&bytes) {
-        Ok(value) => value,
-        Err(_) => {
-            keep_broken(file, &bytes);
-            T::default()
-        }
+    if let Ok(value) = serde_json::from_slice(&bytes) { value } else {
+        keep_broken(file, &bytes);
+        T::default()
     }
 }
 

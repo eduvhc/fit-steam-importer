@@ -29,17 +29,17 @@ test("the plan adds what is missing, scans new folders and asks before outside p
 });
 
 test("dropping a known game folder runs the normal add flow", async () => {
-  tauri.handle("get_settings", { gamesFolder: "D:/Games", coverSize: 150, showBadges: true, restartIdleSteam: true });
-  tauri.handle("inspect_drop", { kind: "dir", folder: "D:/Games/Hades", exe: null, inside: true });
-  tauri.handle("bulk_job", null);
+  tauri.handle("settings_get", { gamesFolder: "D:/Games", coverSize: 150, showBadges: true, restartIdleSteam: true });
+  tauri.handle("library_inspect_drop", { kind: "dir", folder: "D:/Games/Hades", exe: null, inside: true });
+  tauri.handle("library_bulk_job", null);
   const { store } = await import("../ui/live.js");
   store.load({ seq: 1, games: [hades], log: [] });
   const { loadSettings } = await import("../ui/settings.js");
   await loadSettings();
   const { addDropped } = await import("../ui/drop.js");
   await addDropped({ name: "Hades", isDir: true });
-  assert.deepEqual(tauri.calls("inspect_drop"), [{ name: "Hades" }]);
-  const [job] = tauri.calls("bulk_job");
+  assert.deepEqual(tauri.calls("library_inspect_drop"), [{ name: "Hades" }]);
+  const [job] = tauri.calls("library_bulk_job");
   assert.equal(job.add, true);
   assert.equal(job.target, "both");
   assert.deepEqual(job.keys, [hades.target]);

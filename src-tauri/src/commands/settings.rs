@@ -4,10 +4,10 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 #[tauri::command]
-pub(crate) fn get_settings() -> settings::Settings { settings::current() }
+pub(crate) fn settings_get() -> settings::Settings { settings::current() }
 
 #[tauri::command]
-pub(crate) fn save_settings(settings: settings::Settings, state: State<'_, Shared>) -> Result<settings::Settings> {
+pub(crate) fn settings_save(settings: settings::Settings, state: State<'_, Shared>) -> Result<settings::Settings> {
     let dir = state.lock().text()?.data_dir.clone().ok_or("The app data folder is not ready.")?;
     settings::save(&dir, settings)
 }
@@ -21,10 +21,10 @@ pub(crate) struct SteamInfo { path: String, account: String, shortcuts: String, 
 pub(crate) struct Integrations { steam: Option<SteamInfo>, steam_error: Option<String>, vibepollo_url: &'static str, vibepollo_user: Option<String>, sgdb_key: bool }
 
 #[tauri::command]
-pub(crate) fn integrations() -> Integrations {
+pub(crate) fn settings_integrations() -> Integrations {
     let (steam, steam_error) = match steam::Steam::locate() {
         Ok(steam) => {
-            let account = steam.shortcuts.parent().and_then(Path::parent).and_then(Path::file_name).map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
+            let account = steam.shortcuts.parent().and_then(Path::parent).and_then(Path::file_name).map_or_default(|name| name.to_string_lossy().into_owned());
             (Some(SteamInfo { path: steam.root.display().to_string(), account, shortcuts: steam.shortcuts.display().to_string(), running: steam.running().unwrap_or(false) }), None)
         }
         Err(error) => (None, Some(error)),
@@ -33,7 +33,7 @@ pub(crate) fn integrations() -> Integrations {
 }
 
 #[tauri::command]
-pub(crate) async fn restart_steam(state: State<'_, Shared>) -> Result<()> {
+pub(crate) async fn steam_restart(state: State<'_, Shared>) -> Result<()> {
     if state.lock().text()?.view.busy { return Err("Wait for the current operation to finish.".into()); }
     let shared = state.inner().clone();
     blocking(move || {
@@ -46,7 +46,7 @@ pub(crate) async fn restart_steam(state: State<'_, Shared>) -> Result<()> {
 }
 
 #[tauri::command]
-pub(crate) fn open_location(kind: String, state: State<'_, Shared>) -> Result<()> {
+pub(crate) fn settings_open_location(kind: String, state: State<'_, Shared>) -> Result<()> {
     let (dir, root) = {
         let running = state.lock().text()?;
         (running.data_dir.clone().ok_or("The app data folder is not ready.")?, running.root.clone().unwrap_or_else(|| PathBuf::from(settings::current().games_folder)))
@@ -67,3 +67,7 @@ pub(crate) fn open_location(kind: String, state: State<'_, Shared>) -> Result<()
     std::process::Command::new(program).arg(path).spawn().map(|_| ()).text()
 }
 
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![settings_get, settings_save, settings_integrations, steam_restart, settings_open_location]
+}

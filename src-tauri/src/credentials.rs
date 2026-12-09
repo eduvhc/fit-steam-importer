@@ -31,7 +31,7 @@ pub fn save_to(name: &str, username: &str, password: &str) -> Result<()> {
         TargetAlias: null_mut(),
         UserName: user.as_mut_ptr(),
     };
-    if unsafe { CredWriteW(&credential, 0) } == 0 {
+    if unsafe { CredWriteW(&raw const credential, 0) } == 0 {
         return Err(format!("Windows Credential Manager could not save the sign-in: {}", std::io::Error::last_os_error()));
     }
     Ok(())
@@ -40,11 +40,11 @@ pub fn save_to(name: &str, username: &str, password: &str) -> Result<()> {
 pub fn load_from(name: &str) -> Option<(String, String)> {
     let target = wide(name);
     let mut found: *mut CREDENTIALW = null_mut();
-    if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &mut found) } == 0 || found.is_null() { return None; }
+    if unsafe { CredReadW(target.as_ptr(), CRED_TYPE_GENERIC, 0, &raw mut found) } == 0 || found.is_null() { return None; }
     let result = unsafe {
         let credential = &*found;
         let user = if credential.UserName.is_null() { String::new() } else {
-            let length = (0..).take_while(|offset| *credential.UserName.add(*offset) != 0).count();
+            let length = (0..usize::MAX).take_while(|offset| *credential.UserName.add(*offset) != 0).count();
             String::from_utf16_lossy(std::slice::from_raw_parts(credential.UserName, length))
         };
         let bytes = if credential.CredentialBlob.is_null() { &[][..] } else { std::slice::from_raw_parts(credential.CredentialBlob, credential.CredentialBlobSize as usize) };

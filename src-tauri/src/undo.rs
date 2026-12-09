@@ -38,7 +38,7 @@ pub fn art_files(grid: &Path, games: &[Game]) -> Vec<PathBuf> {
 
 pub fn capture_steam(vdf: &Path, games: &[Game]) -> Result<SteamFiles> {
     let before = fs::read(vdf).text()?;
-    let art = vdf.parent().map(|config| art_files(&config.join("grid"), games)).unwrap_or_default()
+    let art = vdf.parent().map_or_default(|config| art_files(&config.join("grid"), games))
         .into_iter().filter_map(|file| fs::read(&file).ok().map(|bytes| (file, bytes))).collect();
     Ok(SteamFiles { vdf: vdf.to_owned(), before, after: None, art })
 }

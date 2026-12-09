@@ -177,7 +177,7 @@ fn shortcuts_are_never_written_while_steam_runs() {
     let error = steam.commit(&[(game, Vec::new())]).expect_err("must refuse");
     assert!(error.contains("Steam"), "{error}");
     assert_eq!(fs::read(world.shortcuts()).expect("vdf"), original);
-    assert!(world.processes.started().is_empty());
+    assert_eq!(world.processes.started(), [] as [std::string::String; 0]);
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn scan_finds_new_existing_and_library_games_without_changing_anything() {
     assert!(!games.iter().any(|game| game.name == "Tool" || game.name.starts_with('_')));
     assert_eq!(fs::read(world.shortcuts()).expect("vdf"), before);
     assert!(world.vibepollo.writes().is_empty(), "{:?}", world.vibepollo.writes());
-    assert!(world.processes.started().is_empty());
+    assert_eq!(world.processes.started(), [] as [std::string::String; 0]);
     assert!(world.web.requests().iter().any(|url| url.contains("storesearch/?term=Alpha Game")));
     let log = fs::read_to_string(world.data.join("debug.log")).expect("debug log");
     assert!(log.contains("Steam library · 1 installed game(s)") && log.contains("1 to test, 0 ready to add, 1 in Steam"), "{log}");
@@ -229,7 +229,7 @@ fn add_to_both_writes_the_shortcut_artwork_and_vibepollo_tile() {
     assert_eq!(find(&world.games_now(), "Alpha Game").status, "In Steam");
     let events = world.events();
     assert!(events.contains(&"steam-added Added to Steam".to_owned()) && events.contains(&"vibepollo-added Added to Vibepollo".to_owned()), "{events:?}");
-    assert!(world.processes.started().is_empty());
+    assert_eq!(world.processes.started(), [] as [std::string::String; 0]);
 }
 
 #[test]
@@ -268,7 +268,7 @@ fn cover_checks_reject_placeholders_and_repair_fit_covers() {
     let mut fake = FakeVibepollo::with(vec![apps["apps"][2].clone()], Vec::new());
     let steam = world.steam_now();
     let remaining = vibepollo::repair_covers(&mut fake, &world.games, &steam, &world.backend.catalog(), &[], false, &world.state).expect("repair");
-    assert!(remaining.is_empty());
+    assert_eq!(remaining, [] as [(u32, std::string::String); 0]);
     let (_, shape) = covers::inspect(&fs::read(&landscape).expect("cover")).expect("valid");
     assert_eq!(shape, covers::Shape::Portrait);
     assert_eq!(fake.writes(), ["POST /api/apps"]);
@@ -295,7 +295,7 @@ fn old_dynamic_collections_become_manual_and_keep_users_steam_collections() {
     assert_eq!(store.collections.len(), 3);
     assert_eq!(store.collections[0].name, "Shooters on Steam");
     assert!(store.collections.iter().all(|collection| collection.id.starts_with("fit-c-")));
-    assert!(collections::members(&store.collections[0], &all).is_empty());
+    assert_eq!(collections::members(&store.collections[0], &all), [] as [std::string::String; 0]);
     assert!(collections::migrate_dynamic(&mut store, &all));
     assert_eq!(collections::members(&store.collections[0], &all), ["app:1"]);
     assert_eq!(collections::members(&store.collections[1], &all), ["app:1", r"D:\Games\X\x.exe"]);
@@ -390,9 +390,8 @@ impl Recorder {
 
 impl fit::steps::Sink for Recorder {
     fn emit(&self, event: &fit::steps::Event) {
-        if let (fit::steps::Event::Step { step, .. }, Some((id, status))) = (event, self.cancel_on) {
-            if step.id == id && step.status == status { self.cancel.store(true, std::sync::atomic::Ordering::SeqCst); }
-        }
+        if let (fit::steps::Event::Step { step, .. }, Some((id, status))) = (event, self.cancel_on)
+            && step.id == id && step.status == status { self.cancel.store(true, std::sync::atomic::Ordering::SeqCst); }
         self.events.lock().expect("events").push(event.clone());
     }
 }
@@ -421,7 +420,7 @@ fn deck_sync_emits_every_step_in_order_on_success() {
     assert!(matches!(events.first(), Some(Event::Start { run }) if run.steps.iter().all(|step| step.status == Status::Pending)));
     assert!(matches!(events.last(), Some(Event::Finish { run }) if run.outcome == "done"));
     let artwork: Vec<_> = events.iter().filter_map(|event| match event { Event::Step { step, .. } if step.id == StepId::Artwork && step.status == Status::Running && step.done.is_some() => Some((step.done, step.total, step.bytes)), _ => None }).collect();
-    assert!(!artwork.is_empty());
+    assert_ne!(artwork, [] as [(std::option::Option<usize>, std::option::Option<usize>, std::option::Option<u64>); 0]);
     assert!(artwork.windows(2).all(|pair| pair[0].0 < pair[1].0 && pair[0].2 < pair[1].2));
     assert_eq!(artwork.last().map(|last| last.0), artwork.last().map(|last| last.1));
     let step = |id| run.steps.iter().find(|step| step.id == id).expect("step");
@@ -448,7 +447,7 @@ fn deck_sync_reports_a_sleeping_deck_in_plain_words() {
     let problem = run.steps[0].problem.clone().expect("problem");
     assert_eq!(problem.title, "Deck asleep or offline");
     assert_eq!(problem.raw, "ssh: connect to host steamdeck.local port 22: Connection timed out");
-    assert!(world.deck.commands().is_empty());
+    assert_eq!(world.deck.commands(), [] as [std::string::String; 0]);
 }
 
 #[test]
@@ -527,7 +526,7 @@ fn fixing_one_cover_touches_only_that_game() {
     let game = Game::existing("Mine".into(), PathBuf::from(r"D:\Games\Mine\mine.exe"), None, 77);
     let steam = world.steam_now();
     let remaining = vibepollo::repair_game_cover(&mut fake, &world.games, &steam, &world.backend.catalog(), std::slice::from_ref(&game), &game, &world.state).expect("repair");
-    assert!(remaining.is_empty());
+    assert_eq!(remaining, [] as [(u32, std::string::String); 0]);
     let (_, shape) = covers::inspect(&fs::read(&mine).expect("mine bytes")).expect("valid");
     assert_eq!(shape, covers::Shape::Portrait);
     assert_eq!(fs::read(&other).expect("other bytes"), other_before, "another game's cover file changed");
@@ -584,7 +583,7 @@ fn chaos_no_network_scan_finishes_without_covers_and_writes_nothing() {
     let games = world.scan();
     assert!(games.iter().any(|game| game.name == "Alpha Game"));
     assert_eq!(fs::read(world.shortcuts()).expect("vdf"), before);
-    assert!(world.vibepollo.writes().is_empty());
+    assert_eq!(world.vibepollo.writes(), [] as [std::string::String; 0]);
     let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "network");
     assert_eq!((check.state, check.fix), (fit::troubleshoot::State::Fail, Some("retry")));
     assert!(check.detail.contains("No internet connection"), "{}", check.detail);
@@ -674,7 +673,7 @@ fn chaos_damaged_collections_are_kept_before_starting_over() {
     let file = world.data.join("collections.json");
     fs::write(&file, b"{\"collections\": [ {\"name\": \"FPS\"").expect("broken");
     let store: collections::Store = collections::load(&file);
-    assert!(store.collections.is_empty());
+    assert_eq!(store.collections, [] as [fit::collections::Collection; 0]);
     assert_eq!(fs::read(world.data.join("collections.json.broken")).expect("kept"), b"{\"collections\": [ {\"name\": \"FPS\"");
     let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "collections");
     assert_eq!(check.state, fit::troubleshoot::State::Fail);

@@ -295,8 +295,8 @@ pub fn start(app: tauri::AppHandle) {
         thread::spawn(move || {
             let mut folders = Watch::new(Duration::from_millis(1500));
             let mut apps = Watch::new(Duration::ZERO);
-            let mut last_folders = Instant::now() - Duration::from_secs(5);
-            let mut last_apps = Instant::now() - Duration::from_secs(60);
+            let mut last_folders = Instant::now().checked_sub(Duration::from_secs(5)).unwrap();
+            let mut last_apps = Instant::now().checked_sub(Duration::from_secs(60)).unwrap();
             loop {
                 pump(&app, &shared, &live);
                 let now = Instant::now();
@@ -306,9 +306,8 @@ pub fn start(app: tauri::AppHandle) {
                 };
                 if now.duration_since(last_folders) >= Duration::from_secs(1) {
                     last_folders = now;
-                    if let Some(root) = root.filter(|_| !busy) {
-                        if folders.observe(folder_print(&root, &files), now) { rescan(&app, &shared, "games folder or Steam files"); }
-                    }
+                    if let Some(root) = root.filter(|_| !busy)
+                        && folders.observe(folder_print(&root, &files), now) { rescan(&app, &shared, "games folder or Steam files"); }
                 }
                 if now.duration_since(last_apps) >= Duration::from_secs(30) && !busy {
                     last_apps = now;

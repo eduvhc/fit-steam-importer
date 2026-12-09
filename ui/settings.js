@@ -57,7 +57,7 @@ function fill() {
 async function save(restoring = false) {
   const before = undoBase ?? saved;
   try {
-    current = await invoke("save_settings", { settings: current });
+    current = await invoke("settings_save", { settings: current });
     saved = structuredClone(current);
     if (!restoring) offerSettingsUndo(before);
     showSaved();
@@ -69,7 +69,7 @@ async function save(restoring = false) {
 }
 
 export async function loadSettings() {
-  current = await invoke("get_settings");
+  current = await invoke("settings_get");
   saved = structuredClone(current);
   fill();
   apply();
@@ -166,10 +166,10 @@ dialog.querySelector(".settings-nav").onclick = (event) => {
 byId("close-settings").onclick = () => dialog.close();
 byId("open-settings").onclick = () => openSettings();
 for (const button of dialog.querySelectorAll("[data-open]"))
-  button.onclick = () => invoke("open_location", { kind: button.dataset.open }).catch((error) => toast(String(error), "warn"));
+  button.onclick = () => invoke("settings_open_location", { kind: button.dataset.open }).catch((error) => toast(String(error), "warn"));
 byId("settings-clear-activity").onclick = async () =>
   (await confirmAction("Clear history?", "Every entry is removed from recent activity and game pages. The technical log is kept.", "Clear history")) &&
-  invoke("clear_activity").then(() => toast("History cleared.")).catch((error) => toast(String(error), "bad"));
+  invoke("activity_clear").then(() => toast("History cleared.")).catch((error) => toast(String(error), "bad"));
 
 byId("open-fix-all").onclick = () => {
   dialog.close();
@@ -236,7 +236,7 @@ export async function runCardAction(id) {
 }
 
 export async function renderCards() {
-  const [info, online, last] = await Promise.all([invoke("integrations").catch(() => ({})), deckOnline(), lastRunLine()]);
+  const [info, online, last] = await Promise.all([invoke("settings_integrations").catch(() => ({})), deckOnline(), lastRunLine()]);
   const refresh = () => renderCards();
   byId("streaming-card").replaceChildren(
     statusCard({

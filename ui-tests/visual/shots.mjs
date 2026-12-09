@@ -54,15 +54,15 @@ const run = {
   ],
 };
 const replies = {
-  snapshot: { seq: 1, busy: false, waiting: false, outcome: 0, progress: null, prompt: null, deck_online: true, games, log },
-  bulk_job: null,
+  library_snapshot: { seq: 1, busy: false, waiting: false, outcome: 0, progress: null, prompt: null, deck_online: true, games, log },
+  library_bulk_job: null,
   deck_exclude: [],
-  undo_removal: null,
-  begin_job: null,
-  inspect_drop: { kind: "dir", folder: "D:\Games", exe: null, inside: false },
-  get_settings: { gamesFolder: "D:\\Games", coverSize: 150, showBadges: true, deckEnabled: true, sort: "name", deckExcludedGames: [], deckHost: "steamdeck.local", deckUser: "deck", windowTimeout: 90, settleSeconds: 5, closeGrace: 8, collectionOrder: "local-first", historyLength: 200, maxCoverKb: 1024 },
+  library_undo_removal: null,
+  library_job: null,
+  library_inspect_drop: { kind: "dir", folder: "D:\Games", exe: null, inside: false },
+  settings_get: { gamesFolder: "D:\\Games", coverSize: 150, showBadges: true, deckEnabled: true, sort: "name", deckExcludedGames: [], deckHost: "steamdeck.local", deckUser: "deck", windowTimeout: 90, settleSeconds: 5, closeGrace: 8, collectionOrder: "local-first", historyLength: 200, maxCoverKb: 1024 },
   collections_view: { collections: [{ id: "fit-c-favourites-1", name: "Favourites", games: ["app:620", "D:\\Games\\Hades\\Hades.exe"], syncPc: false, syncDeck: true, members: ["app:620", "D:\\Games\\Hades\\Hades.exe"] }] },
-  integrations: { steam: { path: "C:\\Program Files (x86)\\Steam", account: "player", running: true, shortcuts: "C:\\Program Files (x86)\\Steam\\userdata\\12345678\\config\\shortcuts.vdf" }, vibepolloUrl: "https://localhost:47990", vibepolloUser: "admin", sgdbKey: true },
+  settings_integrations: { steam: { path: "C:\\Program Files (x86)\\Steam", account: "player", running: true, shortcuts: "C:\\Program Files (x86)\\Steam\\userdata\\12345678\\config\\shortcuts.vdf" }, vibepolloUrl: "https://localhost:47990", vibepolloUser: "admin", sgdbKey: true },
   deck_exclusions: [],
   clients_list: [
     { uuid: "a", name: "Steam Deck", connected: true, lastSeen: (now - 60) * 1000, perm: 117440512, displayMode: "1280x800x60", allowClientCommands: true },
@@ -320,7 +320,7 @@ async function refreshChecks(page, size) {
   const focusKey = "app:1003";
   await page.locator(`#shelves .tile[data-key="${focusKey}"]`).focus();
   const scrollBefore = await page.evaluate(() => document.querySelector("main").scrollTop);
-  const calls = () => page.evaluate(() => (window.__calls || []).filter(([command, args]) => command === "begin_job" && args.action === "scan").length);
+  const calls = () => page.evaluate(() => (window.__calls || []).filter(([command, args]) => command === "library_job" && args.action === "scan").length);
   const scans = await calls();
   await page.keyboard.press("F5");
   await page.keyboard.press("Control+r");
@@ -864,7 +864,7 @@ for (const [width, height] of sizes) {
     });
     if (undo.confirmOpen) problems.push("removal still asks for confirmation");
     if (!undo.text?.includes("Stopped streaming")) problems.push("no Undo notification after a removal: " + undo.text);
-    if (!undo.calls.includes("undo_removal:4242")) problems.push("Undo did not call undo_removal: " + undo.calls.join(", "));
+    if (!undo.calls.includes("library_undo_removal:4242")) problems.push("Undo did not call undo_removal: " + undo.calls.join(", "));
     await page.evaluate(async () => {
       const menu = await import("./game-menu.js");
       const { store } = await import("./live.js");
@@ -912,7 +912,7 @@ const many = Array.from({ length: PERF_GAMES }, (_, index) => ({
   deck: index % 5 === 0,
 }));
 const manyCollections = Array.from({ length: 50 }, (_, index) => ({ id: "fit-c-perf-" + index, name: "Collection " + index, games: many.filter((_, game) => game % 50 === index).slice(0, 80).map((game) => (game.app_id != null ? "app:" + game.app_id : game.target)), syncPc: false, syncDeck: index % 2 === 0 }));
-const perfMock = mock.replace(JSON.stringify(replies), JSON.stringify({ ...replies, snapshot: { ...replies.snapshot, games: many, log: [] }, collections_view: { collections: manyCollections } }));
+const perfMock = mock.replace(JSON.stringify(replies), JSON.stringify({ ...replies, library_snapshot: { ...replies.library_snapshot, games: many, log: [] }, collections_view: { collections: manyCollections } }));
 const perfPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 perfPage.on("pageerror", (error) => problems.push(`perf: page error ${error.message}`));
 await perfPage.addInitScript(perfMock);

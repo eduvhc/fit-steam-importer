@@ -7,8 +7,8 @@ const { startLive, store, DELTA_CHANNEL, statusText } = await import("../ui/live
 const tick = () => new Promise((resolve) => setTimeout(resolve, 5));
 
 test("the UI loads one snapshot, then only applies pushed changes", async () => {
-  tauri.handle("snapshot", { seq: 1, games: [{ name: "Portal", app_id: 1 }], log: [], busy: false });
-  tauri.handle("begin_job", null);
+  tauri.handle("library_snapshot", { seq: 1, games: [{ name: "Portal", app_id: 1 }], log: [], busy: false });
+  tauri.handle("library_job", null);
   const painted = [];
   await startLive((state) => painted.push(state));
   await tick();
@@ -17,7 +17,7 @@ test("the UI loads one snapshot, then only applies pushed changes", async () => 
   }
   tauri.emit(DELTA_CHANNEL, { seq: 60, upsert: [{ name: "Hades", target: "D:/Hades.exe" }], append: [{ message: "Added to Steam" }] });
   await tick();
-  assert.equal(tauri.calls("snapshot").length, 1);
+  assert.equal(tauri.calls("library_snapshot").length, 1);
   assert.equal(tauri.calls("library_revision").length, 0);
   assert.deepEqual(store.get().games.map((game) => game.name), ["Portal 49", "Hades"]);
   assert.equal(store.get().log.length, 1);

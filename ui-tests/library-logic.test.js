@@ -2,7 +2,7 @@ import { tauri } from "./setup.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 
-tauri.handle("get_settings", { gamesFolder: "D:\\Games", coverSize: 150, showBadges: true, deckEnabled: true });
+tauri.handle("settings_get", { gamesFolder: "D:\\Games", coverSize: 150, showBadges: true, deckEnabled: true });
 const { loadSettings } = await import("../ui/settings.js");
 const { resolvePage } = await import("../ui/settings-model.js");
 const { destinations, coverState, summary, attention } = await import("../ui/status.js");

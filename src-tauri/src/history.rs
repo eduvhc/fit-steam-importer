@@ -47,7 +47,7 @@ impl History {
     }
 
     pub fn passed(&self, game: &Game) -> bool {
-        fingerprint(game).ok().is_some_and(|current| self.approved.get(&clean_path(&game.target)) == Some(&current))
+        fingerprint(game).is_ok_and(|current| self.approved.get(&clean_path(&game.target)) == Some(&current))
     }
 
     pub fn remember(&mut self, game: &Game) -> Result<()> {

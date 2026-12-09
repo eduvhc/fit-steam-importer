@@ -68,7 +68,7 @@ impl russh::server::Handler for Deck {
             let mut stdout = child.stdout.take().unwrap();
             let mut stderr = child.stderr.take().unwrap();
             let _ = tokio::join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
-            let status = child.wait().await.map(|status| status.code().unwrap_or(1)).unwrap_or(1);
+            let status = child.wait().await.map_or(1, |status| status.code().unwrap_or(1));
             if !out.is_empty() { let _ = handle.data(channel, out).await; }
             if !err.is_empty() { let _ = handle.extended_data(channel, 1, err).await; }
             let _ = handle.exit_status_request(channel, status as u32).await;

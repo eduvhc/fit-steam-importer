@@ -131,7 +131,7 @@ mod tests {
 
     fn listing() -> Value {
         json!({"status": true, "platform": "windows", "named_certs": [
-            {"uuid": "U1", "name": "TV Sony Bravia", "connected": true, "last_seen": 1_765_000_000, "perm": 67116800, "display_mode": "", "allow_client_commands": true, "do": [{"cmd": "x", "elevated": false}], "hdr_profile": "p", "future_field": {"keep": 1}},
+            {"uuid": "U1", "name": "TV Sony Bravia", "connected": true, "last_seen": 1_765_000_000, "perm": 67_116_800, "display_mode": "", "allow_client_commands": true, "do": [{"cmd": "x", "elevated": false}], "hdr_profile": "p", "future_field": {"keep": 1}},
             {"uuid": "U2", "name": "Steam Deck OLED", "connected": false, "last_seen": "1765000000123", "perm": "119480064", "display_mode": "1280x800x90", "allow_client_commands": false},
             {"name": "no uuid"}
         ]})

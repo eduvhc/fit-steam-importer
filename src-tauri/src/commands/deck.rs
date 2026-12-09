@@ -38,7 +38,7 @@ pub(crate) async fn deck_exclusions(state: State<'_, Shared>) -> Result<Vec<Excl
             (running.view.games.clone(), running.root.clone().unwrap_or_else(|| PathBuf::from(settings::current().games_folder)), running.data_dir.clone())
         };
         let settings = settings::current();
-        let meta: collections::MetaCache = dir.map(|dir| collections::load(&dir.join("meta.json"))).unwrap_or_default();
+        let meta: collections::MetaCache = dir.map_or_default(|dir| collections::load(&dir.join("meta.json")));
         let apps = vibepollo::current_apps().unwrap_or_default();
         let mut list: Vec<Exclusion> = apps["apps"].as_array().into_iter().flatten().filter_map(|app| {
             let title = app["name"].as_str()?.to_owned();
@@ -83,9 +83,8 @@ impl steps::Sink for TauriSink {
         if let Ok(mut current) = self.run.lock() {
             match event {
                 steps::Event::Start { run } | steps::Event::Finish { run } => *current = Some(run.clone()),
-                steps::Event::Step { step, .. } => if let Some(run) = current.as_mut() {
-                    if let Some(slot) = run.steps.iter_mut().find(|slot| slot.id == step.id) { *slot = step.clone(); }
-                },
+                steps::Event::Step { step, .. } => if let Some(run) = current.as_mut()
+                    && let Some(slot) = run.steps.iter_mut().find(|slot| slot.id == step.id) { *slot = step.clone(); },
             }
             if let Some(run) = current.as_ref().filter(|_| self.channel == "deck-run") { steps::remember(run); }
         }
@@ -155,12 +154,11 @@ pub(crate) fn deck_art(game: Option<&Game>, app: &serde_json::Value, grid: Optio
     for kind in [Kind::Capsule, Kind::Wide, Kind::Hero, Kind::Logo, Kind::Icon] {
         let custom = game.and_then(artwork::grid_id).zip(grid).and_then(|(id, grid)| artwork::current(grid, id, kind)).and_then(|file| fs::read(file).ok());
         let mut bytes = custom;
-        if bytes.is_none() && kind != Kind::Icon {
-            if let Some(id) = store {
+        if bytes.is_none() && kind != Kind::Icon
+            && let Some(id) = store {
                 let list = store_art.get_or_insert_with(|| catalog.artwork(id, name).unwrap_or_default());
                 bytes = list.iter().find(|image| image.suffix.split_once('.').is_some_and(|(suffix, _)| suffix == kind.suffix())).map(|image| image.bytes.clone());
             }
-        }
         if bytes.is_none() && kind == Kind::Capsule { bytes = app["image-path"].as_str().and_then(|path| fs::read(path).ok()); }
         if let Some(bytes) = bytes.filter(|bytes| artwork::extension(bytes).is_ok()) { found.push((kind, bytes)); }
     }
@@ -186,7 +184,7 @@ pub fn deck_plan(backend: &Backend, games: &[Game], root: &Path, dir: Option<&Pa
             config.removed = collections::load::<collections::Store>(&dir.join("collections.json")).synced_deck;
             config.kind_collections = false;
         }
-        return Ok(DeckPlan { wanted, keys, skipped: Default::default(), config });
+        return Ok(DeckPlan { wanted, keys, skipped: std::collections::BTreeSet::default(), config });
     }
     let apps = backend.apps()?;
     let catalog = backend.catalog();
@@ -203,7 +201,7 @@ pub fn deck_plan(backend: &Backend, games: &[Game], root: &Path, dir: Option<&Pa
             let game = vibepollo::matching_game(app, games, root);
             let kind = app_store_id(game, app, &meta).and_then(|id| meta.apps.get(&id)).map(collections::kind_of);
             let keep = collections::excluded(app["name"].as_str().unwrap_or_default(), kind.as_deref(), game.map(Game::key).as_deref(), &settings).is_none();
-            if !keep { if let Some(game) = game { skipped.borrow_mut().insert(game.key()); } }
+            if !keep && let Some(game) = game { skipped.borrow_mut().insert(game.key()); }
             keep
         })
         .collect();
@@ -309,4 +307,9 @@ fn report_sync(shared: &Shared, run: &steps::Run, result: Result<(deck::Report, 
             event(shared, "error", None, if wrote { "Steam Deck sync stopped part way" } else { "Steam Deck was not changed" }, format!("{}. {} Details: {}", problem.title, problem.hint, problem.raw));
         }
     }
+}
+
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![deck_exclusions, deck_exclude, deck_test, deck_cancel, deck_last_run, deck_sync, super::deck_setup::deck_sign_in, super::deck_setup::deck_save_password, super::deck_setup::deck_forget_password, super::deck_setup::deck_use_agent, super::deck_setup::deck_find, super::deck_setup::deck_use_key, super::deck_setup::deck_trust_host, super::deck_setup::deck_check]
 }

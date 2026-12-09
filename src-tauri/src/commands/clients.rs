@@ -37,3 +37,7 @@ pub(crate) async fn clients_unpair(uuid: String, state: State<'_, Shared>) -> Re
     }).await
 }
 
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![clients_list, clients_update, clients_preset, clients_unpair]
+}

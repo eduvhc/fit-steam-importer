@@ -87,7 +87,7 @@ export async function runBulk(add, target, games) {
   if (!chosen.length) return;
   try {
     await withVibepollo(() =>
-      invoke("bulk_job", {
+      invoke("library_bulk_job", {
         add,
         target,
         keys: chosen.map(gameKey),
@@ -113,7 +113,7 @@ async function copyPath(game) {
 }
 
 async function rescan() {
-  await invoke("begin_job", { root: settings().gamesFolder, action: "scan", restart: false });
+  await invoke("library_job", { root: settings().gamesFolder, action: "scan", restart: false });
 }
 
 async function chooseExecutable(game) {
@@ -127,10 +127,8 @@ async function chooseExecutable(game) {
     },
   });
   if (!selected || selected === game.target) return;
-  await invoke("select_executable", {
-    folder: game.folder,
-    target: game.target,
-    shortcutId: game.shortcut_id ?? null,
+  await invoke("game_select_executable", {
+    game: gameRef(game),
     selected,
     restart: settings().restartIdleSteam,
   });
@@ -156,29 +154,28 @@ async function renameGame(game) {
   await closed;
   const name = input.value.trim();
   if (dialog.returnValue !== "save" || name === game.name) return;
-  await store.optimistic(gameKey(game), { name }, () => invoke("rename_game", {
-    folder: game.folder,
-    target: game.target,
-    shortcutId: game.shortcut_id ?? null,
+  await store.optimistic(gameKey(game), { name }, () => invoke("game_rename", {
+    game: gameRef(game),
     name,
     restart,
   }));
   await rescan();
 }
 
-const forGame = (command, game) =>
-  invoke(command, { folder: game.folder, target: game.target, shortcutId: game.shortcut_id ?? null });
+// Matches GameRef in commands/game.rs.
+const gameRef = (game) => ({ folder: game.folder, target: game.target, shortcutId: game.shortcut_id ?? null });
+const forGame = (command, game) => invoke(command, { game: gameRef(game) });
 
 const manage = {
-  test: (game) => forGame("test_game", game),
+  test: (game) => forGame("game_test", game),
   admin: async (game) => {
-    const message = await forGame("remove_admin_flag", game);
+    const message = await forGame("game_remove_admin_flag", game);
     toast(game.name + " · " + message, message.includes("all-users") ? "warn" : "neutral");
   },
   rename: renameGame,
   uninstall: (game) => import("./uninstall.js").then(({ openUninstall }) => openUninstall(game)),
   artwork: (game) => openArtwork(game),
-  explorer: (game) => forGame("open_folder", game),
+  explorer: (game) => forGame("game_open_folder", game),
   copy: copyPath,
   executable: chooseExecutable,
 };
@@ -231,7 +228,7 @@ export async function showGameMenu(event, game, anchor) {
   let state = {};
   if (!busy && game.target) {
     try {
-      state = await forGame("menu_state", game);
+      state = await forGame("game_menu_state", game);
     } catch (error) {
       if (context === request) toast(String(error));
     }
@@ -290,7 +287,7 @@ export async function runGameAction(name, games, button = null) {
   } catch (error) {
     const message = game.name + " · " + String(error);
     toast(message, "bad");
-    await invoke("record_activity", { message });
+    await invoke("activity_record", { message });
   }
 }
 menu.addEventListener("keydown", (event) => {
@@ -343,7 +340,7 @@ async function offerUndo(games, target) {
   if (!state.undo) return;
   const id = state.undo;
   const who = games.length === 1 ? games[0].name : games.length + " games";
-  undoToast(who + " · " + removedFrom[target], () => invoke("undo_removal", { id, restart: !!settings().restartIdleSteam }));
+  undoToast(who + " · " + removedFrom[target], () => invoke("library_undo_removal", { id, restart: !!settings().restartIdleSteam }));
 }
 
 const REMOVE_LABELS = { "remove-steam": "Remove from Steam", "remove-vibepollo": "Stop streaming", "remove-both": "Remove from Steam and streaming", "deck-sync": "Don’t sync to Deck", uninstall: "Uninstall…" };

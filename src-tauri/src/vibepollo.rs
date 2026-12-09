@@ -7,7 +7,10 @@ pub const APPS: &str = r"C:\Program Files\Apollo\config\apps.json";
 pub const ADDED: &str = "added";
 pub const SYNCED: &str = "synced";
 
-const OVERRIDES: &[(&str, &[(&str, &str, &str)])] = &[
+/// (display name, executable inside the folder, store name) for bundles that hold several games.
+type Override = (&'static str, &'static str, &'static str);
+
+const OVERRIDES: &[(&str, &[Override])] = &[
     ("GTA Trilogy The Definitive Edition", &[
         ("GTA III - Definitive Edition", r"GTA III - Definitive Edition\Gameface\Binaries\Win64\LibertyCity.exe", "Grand Theft Auto III Definitive Edition"),
         ("GTA Vice City - Definitive Edition", r"GTA Vice City - Definitive Edition\Gameface\Binaries\Win64\ViceCity.exe", "Grand Theft Auto Vice City Definitive Edition"),
@@ -259,7 +262,17 @@ fn apply(api: &mut dyn Request, step: &Step) -> Result<()> {
 
 pub const SIGN_IN: &str = "Sign in to Vibepollo to change its apps.";
 
-pub fn change(api: &mut dyn Request, games: &[Game], add: bool, root: &Path, steam: &Steam, catalog: &Catalog, grid: &Path, state: &Shared) -> Result<usize> {
+/// Where the library lives on this PC; every Vibepollo change and cover repair needs all of it.
+#[derive(Clone, Copy)]
+pub struct Library<'a> {
+    pub root: &'a Path,
+    pub steam: &'a Steam,
+    pub catalog: &'a Catalog,
+    pub state: &'a Shared,
+}
+
+pub fn change(api: &mut dyn Request, games: &[Game], add: bool, library: Library<'_>, grid: &Path) -> Result<usize> {
+    let Library { root, steam, catalog, state } = library;
     let mut document = apps(api)?;
     let mut changed = 0;
     let covers = root.join("_covers");
@@ -286,9 +299,8 @@ pub fn change(api: &mut dyn Request, games: &[Game], add: bool, root: &Path, ste
         } else { Vec::new() };
         let apps = document["apps"].as_array().cloned().unwrap_or_default();
         for step in plan(&apps, &tiles, &entries) {
-            if let Step::Delete(uuid) = &step {
-                if let Some(app) = apps.iter().find(|app| app["uuid"].as_str() == Some(uuid.as_str())) { crate::undo::keep_app(state, app.clone()); }
-            }
+            if let Step::Delete(uuid) = &step
+                && let Some(app) = apps.iter().find(|app| app["uuid"].as_str() == Some(uuid.as_str())) { crate::undo::keep_app(state, app.clone()); }
             apply(api, &step)?;
             document = self::apps(api)?;
         }
@@ -333,11 +345,11 @@ fn fixed_entry(app: &Value, index: usize, image: &Path) -> Value {
 }
 
 pub fn repair_covers(api: &mut dyn Request, root: &Path, steam: &Steam, catalog: &Catalog, games: &[Game], force: bool, state: &Shared) -> Result<Vec<(u32, String)>> {
-    repair_some(api, root, steam, catalog, games, force, state, None)
+    repair_some(api, Library { root, steam, catalog, state }, games, force, None)
 }
 
 pub fn repair_game_cover(api: &mut dyn Request, root: &Path, steam: &Steam, catalog: &Catalog, games: &[Game], game: &Game, state: &Shared) -> Result<Vec<(u32, String)>> {
-    repair_some(api, root, steam, catalog, games, false, state, Some(game))
+    repair_some(api, Library { root, steam, catalog, state }, games, false, Some(game))
 }
 
 fn belongs_to(app: &Value, game: &Game, root: &Path) -> bool {
@@ -359,8 +371,8 @@ pub fn refresh_grid_capsule(grid: &Path, game: &Game, cover: &Path) -> Result<Op
     crate::artwork::write(grid, id, crate::artwork::Kind::Capsule, &bytes).map(Some)
 }
 
-#[allow(clippy::too_many_arguments)]
-fn repair_some(api: &mut dyn Request, root: &Path, steam: &Steam, catalog: &Catalog, games: &[Game], force: bool, state: &Shared, only: Option<&Game>) -> Result<Vec<(u32, String)>> {
+fn repair_some(api: &mut dyn Request, library: Library<'_>, games: &[Game], force: bool, only: Option<&Game>) -> Result<Vec<(u32, String)>> {
+    let Library { root, steam, catalog, state } = library;
     let document = apps(api)?;
     let covers = root.join("_covers");
     let mut fixed = Vec::new();
@@ -504,16 +516,14 @@ pub fn connection() -> Result<usize> {
 }
 
 pub fn current_apps() -> Result<Value> {
-    if crate::credentials::load().is_some() {
-        if let Ok(apps) = Api::stored().and_then(|mut api| api.apps()) { return Ok(apps); }
-    }
+    if crate::credentials::load().is_some()
+        && let Ok(apps) = Api::stored().and_then(|mut api| api.apps()) { return Ok(apps); }
     read_apps(Path::new(APPS))
 }
 
 pub fn current_apps_with(service: &dyn crate::system::Vibepollo, file: &Path) -> Result<Value> {
-    if service.signed_in() {
-        if let Ok(apps) = service.connect().and_then(|mut api| apps(api.as_mut())) { return Ok(apps); }
-    }
+    if service.signed_in()
+        && let Ok(apps) = service.connect().and_then(|mut api| apps(api.as_mut())) { return Ok(apps); }
     read_apps(file)
 }
 

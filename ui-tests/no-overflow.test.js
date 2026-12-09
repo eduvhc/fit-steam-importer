@@ -29,7 +29,7 @@ test("every former ⋯ action is still reachable from right-click and Ctrl+K", (
   assert.deepEqual(gameActionItems(null), []);
 });
 
-tauri.handle("get_settings", {});
+tauri.handle("settings_get", {});
 const { removeChoices } = await import("../ui/game-menu.js");
 
 test("Remove… offers only what applies, Uninstall for one non-Steam game", () => {

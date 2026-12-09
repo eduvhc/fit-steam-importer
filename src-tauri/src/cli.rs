@@ -168,7 +168,7 @@ fn uninstall_game(backend: &Backend, root: &Path, data: Option<&Path>, name: &st
     }
     if !plan.leftovers.is_empty() { text.push_str("Optional leftovers (only in the app, unticked by default):\n"); }
     for item in &plan.leftovers {
-        text.push_str(&format!("  {:<34} {:>9}  {}{}\n", item.label, steps::bytes(item.bytes), item.path.as_ref().map(|path| path.display().to_string()).unwrap_or_default(), if item.save { "  [Saves]" } else { "" }));
+        text.push_str(&format!("  {:<34} {:>9}  {}{}\n", item.label, steps::bytes(item.bytes), item.path.as_ref().map_or_default(|path| path.display().to_string()), if item.save { "  [Saves]" } else { "" }));
     }
     let mut data_json = json!({"plan": plan});
     if !yes {
@@ -185,7 +185,7 @@ fn uninstall_game(backend: &Backend, root: &Path, data: Option<&Path>, name: &st
         let steam = backend.steam.locate()?;
         let grid = crate::steam_grid(&steam)?;
         let mut api = backend.vibepollo.connect()?;
-        vibepollo::change(api.as_mut(), std::slice::from_ref(game), false, root, &steam, &backend.catalog(), &grid, &state).map(|_| ())
+        vibepollo::change(api.as_mut(), std::slice::from_ref(game), false, vibepollo::Library { root, steam: &steam, catalog: &backend.catalog(), state: &state }, &grid).map(|_| ())
     };
     let forget = |game: &Game| crate::forget_game(game, data);
     let deck = |_: &Game| Ok("The next Deck sync removes it".to_owned());

@@ -16,7 +16,7 @@ pub(crate) fn data_url(path: PathBuf) -> Option<String> {
 }
 
 #[tauri::command]
-pub(crate) fn hero_art(id: Option<u32>, app_id: Option<u32>, state: State<'_, Shared>) -> Option<HeaderArtwork> {
+pub(crate) fn library_hero_art(id: Option<u32>, app_id: Option<u32>, state: State<'_, Shared>) -> Option<HeaderArtwork> {
     if let Some(app_id) = app_id {
         if !state.lock().ok()?.view.games.iter().any(|game| game.app_id == Some(app_id)) { return None; }
         let steam = steam::Steam::locate().ok()?;
@@ -36,7 +36,7 @@ pub(crate) fn hero_art(id: Option<u32>, app_id: Option<u32>, state: State<'_, Sh
 }
 
 #[tauri::command]
-pub(crate) fn snapshot(state: State<'_, Shared>, live: State<'_, live::Live>) -> Result<Snapshot> {
+pub(crate) fn library_snapshot(state: State<'_, Shared>, live: State<'_, live::Live>) -> Result<Snapshot> {
     let mut differ = live.lock().text()?;
     let mut view = live::view(&*state.lock().text()?);
     differ.prime(&mut view);
@@ -44,7 +44,7 @@ pub(crate) fn snapshot(state: State<'_, Shared>, live: State<'_, live::Live>) ->
 }
 
 #[tauri::command]
-pub(crate) fn begin_job(root: String, action: String, restart: bool, state: State<'_, Shared>, app: tauri::AppHandle) -> Result<()> {
+pub(crate) fn library_job(root: String, action: String, restart: bool, state: State<'_, Shared>, app: tauri::AppHandle) -> Result<()> {
     let root = PathBuf::from(root.trim());
     if !root.is_absolute() || !root.is_dir() { return Err("Choose an existing games folder.".into()); }
     if !matches!(action.as_str(), "scan" | "import") { return Err("Unknown importer action.".into()); }
@@ -62,7 +62,7 @@ pub(crate) fn start_job(shared: Shared, root: PathBuf, action: String, restart: 
 }
 
 #[tauri::command]
-pub(crate) fn bulk_job(add: bool, target: bulk::Target, keys: Vec<String>, restart: bool, state: State<'_, Shared>, app: tauri::AppHandle) -> Result<()> {
+pub(crate) fn library_bulk_job(add: bool, target: bulk::Target, keys: Vec<String>, restart: bool, state: State<'_, Shared>, app: tauri::AppHandle) -> Result<()> {
     let history_path = app.path().app_local_data_dir().text()?.join("launch-tests.json");
     let shared = state.inner().clone();
     let backend = Backend::real()?;
@@ -82,7 +82,12 @@ pub(crate) fn bulk_job(add: bool, target: bulk::Target, keys: Vec<String>, resta
 }
 
 #[tauri::command]
-pub(crate) fn clear_activity(state: State<'_, Shared>) -> Result<()> {
+pub(crate) fn activity_record(message: String, state: State<'_, Shared>) {
+    event(&state, "error", None, "Action failed", message);
+}
+
+#[tauri::command]
+pub(crate) fn activity_clear(state: State<'_, Shared>) -> Result<()> {
     let mut running = state.lock().text()?;
     running.view.log.clear();
     if let Some(dir) = &running.data_dir { activity::save(&dir.join("activity.json"), &[])?; }
@@ -90,7 +95,7 @@ pub(crate) fn clear_activity(state: State<'_, Shared>) -> Result<()> {
 }
 
 #[tauri::command]
-pub(crate) fn answer_prompt(answer: bool, state: State<'_, Shared>) -> Result<()> {
+pub(crate) fn library_answer_prompt(answer: bool, state: State<'_, Shared>) -> Result<()> {
     let mut state = state.lock().text()?;
     let sender = state.answer.take().ok_or("There is no active confirmation.")?;
     sender.send(answer).map_err(|_| "The launch test has ended.".to_owned())?;
@@ -105,7 +110,7 @@ pub(crate) fn stamp(path: &Path) -> Option<(u64, std::time::SystemTime)> {
 
 
 #[tauri::command]
-pub(crate) fn undo_removal(id: u64, restart: bool, state: State<'_, Shared>, app: tauri::AppHandle) -> Result<()> {
+pub(crate) fn library_undo_removal(id: u64, restart: bool, state: State<'_, Shared>, app: tauri::AppHandle) -> Result<()> {
     let shared = state.inner().clone();
     let history_path = app.path().app_local_data_dir().text()?.join("launch-tests.json");
     let backend = Backend::real()?;
@@ -140,9 +145,8 @@ pub(crate) fn undo_removal(id: u64, restart: bool, state: State<'_, Shared>, app
             }
         }
         set_progress(&shared, "Refreshing library", None, 1, 2);
-        if let Some(root) = root {
-            if let Err(error) = run_job(&backend, root, "scan", restart, None, history_path, &shared) { event(&shared, "error", None, "Scan stopped", error); }
-        }
+        if let Some(root) = root
+            && let Err(error) = run_job(&backend, root, "scan", restart, None, history_path, &shared) { event(&shared, "error", None, "Scan stopped", error); }
         if let Ok(mut state) = shared.lock() {
             state.view.busy = false;
             state.view.progress = None;
@@ -153,7 +157,7 @@ pub(crate) fn undo_removal(id: u64, restart: bool, state: State<'_, Shared>, app
 }
 
 #[tauri::command]
-pub(crate) fn inspect_drop(path: Option<String>, name: Option<String>) -> Result<catalog::Dropped> {
+pub(crate) fn library_inspect_drop(path: Option<String>, name: Option<String>) -> Result<catalog::Dropped> {
     let root = PathBuf::from(settings::current().games_folder);
     let path = match (path, name) {
         (Some(path), _) => PathBuf::from(path),
@@ -161,4 +165,9 @@ pub(crate) fn inspect_drop(path: Option<String>, name: Option<String>) -> Result
         _ => return Err("Drop a game folder or its .exe.".into()),
     };
     Ok(catalog::dropped(&root, &path))
+}
+
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![library_hero_art, library_snapshot, library_job, library_bulk_job, library_answer_prompt, library_undo_removal, library_inspect_drop, activity_record, activity_clear]
 }

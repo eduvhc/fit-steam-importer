@@ -147,9 +147,8 @@ pub fn friendly(error: &str) -> Problem {
 
 fn raw_stderr(error: &str) -> String {
     if let Some(rest) = error.strip_prefix("The Deck command failed: ") { return rest.to_owned(); }
-    if error.ends_with(')') {
-        if let Some(start) = error.find(". (") { return error[start + 3..error.len() - 1].to_owned(); }
-    }
+    if error.ends_with(')')
+        && let Some(start) = error.find(". (") { return error[start + 3..error.len() - 1].to_owned(); }
     error.to_owned()
 }
 

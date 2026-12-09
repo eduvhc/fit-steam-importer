@@ -21,14 +21,14 @@ pub(crate) fn mark_vibepollo(backend: &Backend, root: &Path, state: &Shared) {
 }
 
 pub(crate) fn check_synced_covers(backend: &Backend, root: &Path, steam: &steam::Steam, catalog: &catalog::Catalog, state: &Shared) {
-    let games = state.lock().map(|running| running.view.games.clone()).unwrap_or_default();
+    let games = state.lock().map_or_default(|running| running.view.games.clone());
     let problems = if backend.vibepollo.signed_in() && !backend.read_only {
         backend.vibepollo.connect().and_then(|mut api| vibepollo::repair_covers(api.as_mut(), root, steam, catalog, &games, false, state)).unwrap_or_else(|error| {
             log(state, format!("Vibepollo covers · {error}"));
             Vec::new()
         })
     } else {
-        backend.apps().map(|apps| vibepollo::cover_problems(&apps)).unwrap_or_default()
+        backend.apps().map_or_default(|apps| vibepollo::cover_problems(&apps))
             .into_iter().map(|(id, reason)| (id, format!("{reason}. Sign in to Vibepollo so Fit can fix it."))).collect()
     };
     let Ok(mut running) = state.lock() else { return };
@@ -83,11 +83,9 @@ struct Release<'a>(&'a Shared, bool);
 
 impl Drop for Release<'_> {
     fn drop(&mut self) {
-        if let Ok(mut running) = self.0.lock() {
-            if let Some(held) = running.held.take() {
-                if !self.1 { running.view.games = held; }
-            }
-        }
+        if let Ok(mut running) = self.0.lock()
+            && let Some(held) = running.held.take()
+                && !self.1 { running.view.games = held; }
     }
 }
 
@@ -134,10 +132,10 @@ pub fn run_job(backend: &Backend, root: PathBuf, action: &str, restart: bool, on
     let mut passed = Vec::new();
     for mut game in games.into_iter().filter(|game| game.store_id.is_some()) {
         let tested = (|| {
-            if !history.passed(&game) {
-                confirmed_test(&mut game, &mut history, state)?;
-            } else {
+            if history.passed(&game) {
                 log(state, format!("Using the confirmed launch test for {}.", game.name));
+            } else {
+                confirmed_test(&mut game, &mut history, state)?;
             }
             game.status = "Finding artwork".into();
             update(state, game.clone());
@@ -223,7 +221,7 @@ pub fn apply_plan(backend: &Backend, root: &Path, plan: &bulk::Plan, add: bool, 
                 let catalog = backend.catalog();
                 for (index, game) in plan.vibepollo.iter().enumerate() {
                     set_progress(shared, &label, Some(game), plan.steam.len() + index, total);
-                    if let Err(error) = vibepollo::change(api.as_mut(), std::slice::from_ref(game), add, root, &steam, &catalog, &grid, shared) {
+                    if let Err(error) = vibepollo::change(api.as_mut(), std::slice::from_ref(game), add, vibepollo::Library { root, steam: &steam, catalog: &catalog, state: shared }, &grid) {
                         failed = true;
                         event(shared, "error", Some(game), "Vibepollo was not changed", error);
                     }
@@ -233,11 +231,9 @@ pub fn apply_plan(backend: &Backend, root: &Path, plan: &bulk::Plan, add: bool, 
         }
     }
     set_progress(shared, "Refreshing library", None, total, total);
-    if !plan.steam.is_empty() {
-        if let Err(error) = run_job(backend, root.to_owned(), "scan", restart, None, history_path.to_owned(), shared) { event(shared, "error", None, "Scan stopped", error); }
-    } else {
+    if plan.steam.is_empty() {
         mark_vibepollo(backend, root, shared);
-    }
+    } else if let Err(error) = run_job(backend, root.to_owned(), "scan", restart, None, history_path.to_owned(), shared) { event(shared, "error", None, "Scan stopped", error); }
     failed
 }
 
@@ -253,7 +249,7 @@ mod wait_tests {
 
     #[test]
     fn waits_until_steam_is_signed_in() {
-        let state: Shared = Default::default();
+        let state = Shared::default();
         state.lock().unwrap().view.games.push(Game::review("Kept".into(), String::new()));
         let mut calls = 0;
         let mut pauses = Vec::new();
@@ -270,7 +266,7 @@ mod wait_tests {
 
     #[test]
     fn other_errors_and_timeouts_stop_waiting() {
-        let state: Shared = Default::default();
+        let state = Shared::default();
         let mut pauses = 0;
         assert!(wait_for_steam::<()>(&state, |_| pauses += 1, || Err("Windows Steam is not installed for this user.".into())).is_err());
         assert_eq!(pauses, 0);

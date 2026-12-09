@@ -67,13 +67,13 @@ fn build(context: &str, state: &State<'_, Shared>) -> Result<Preview> {
     let private = report::private_words(&current, account, credentials::load().map(|(user, _)| user));
     let clean = |text: &str| report::redact(text, &private);
     let last = steps::last(dir.as_deref());
-    let last_run = last.as_ref().map(|run| {
+    let last_run = last.as_ref().map_or_else(|| "none yet".into(), |run| {
         let steps: Vec<String> = run.steps.iter().map(|step| match &step.problem {
             Some(problem) => format!("  {:?} {:?}: {}", step.id, step.status, problem.title),
             None => format!("  {:?} {:?}", step.id, step.status),
         }).collect();
         format!("{} · {}\n{}", run.kind, run.outcome, steps.join("\n"))
-    }).unwrap_or_else(|| "none yet".into());
+    });
     let summary = clean(&format!(
         "Fit Steam Importer {}\n{}\n\n{}\n\nLast Deck run: {}",
         env!("CARGO_PKG_VERSION"), windows(), context.trim(), last_run,
@@ -99,12 +99,12 @@ pub(crate) fn report_preview(context: String, state: State<'_, Shared>) -> Resul
 pub(crate) fn report_save(context: String, state: State<'_, Shared>) -> Result<String> {
     let preview = build(&context, &state)?;
     let folder = std::env::var_os("USERPROFILE").map(|home| PathBuf::from(home).join("Downloads")).filter(|folder| folder.is_dir()).or_else(|| state.lock().ok()?.data_dir.clone()).ok_or("No folder to save the report in.")?;
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|time| time.as_secs()).unwrap_or_default();
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or_default(|time| time.as_secs());
     let file = folder.join(format!("fit-report-{}.zip", cli::utc(stamp * 1000).replace([' ', ':'], "-").trim_end_matches("-UTC")));
     let bytes = report::zip(&preview.files.iter().map(|file| (file.name.clone(), file.text.clone().into_bytes())).collect::<Vec<_>>());
     system::write_atomic(&file, &bytes)?;
     let _ = std::process::Command::new("explorer.exe").arg(format!("/select,{}", file.display())).spawn();
-    Ok(file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default())
+    Ok(file.file_name().map_or_default(|name| name.to_string_lossy().into_owned()))
 }
 
 /// Opens a prefilled GitHub issue in the browser. The user reads it and submits it themselves.
@@ -114,4 +114,9 @@ pub(crate) fn report_open(title: String, description: String, summary: String) -
 }
 
 #[tauri::command]
-pub(crate) fn open_link(url: String) -> Result<()> { report::open_link(&url) }
+pub(crate) fn support_open_link(url: String) -> Result<()> { report::open_link(&url) }
+
+/// This area's commands, routed here by their name prefix (see `commands::handler`).
+pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    tauri::generate_handler![troubleshoot_items, troubleshoot_check, troubleshoot_fix, report_preview, report_save, report_open, support_open_link]
+}
