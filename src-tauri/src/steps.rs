@@ -93,6 +93,16 @@ pub fn friendly(error: &str) -> Problem {
     let has = |words: &[&str]| words.iter().any(|word| lower.contains(word));
     let (title, hint) = if error == CANCELLED {
         ("Cancelled", "You stopped the run between steps. Nothing after the last finished step was written.")
+    } else if has(&["did not accept the password"]) {
+        ("Wrong Deck password", "Open Settings → Steam Deck → Set up connection and enter the Deck password again. It is the one you set with passwd on the Deck.")
+    } else if has(&["did not accept fit's key"]) {
+        ("The Deck did not accept Fit's key", "Open Settings → Steam Deck → Set up connection and choose Use a key instead again.")
+    } else if has(&["host key verification failed", "remote host identification has changed", "host key changed"]) {
+        ("The Deck's SSH host key changed", "If you reset or reinstalled the Deck, open Settings → Steam Deck → Set up connection and choose Trust the new key.")
+    } else if has(&["could not find", "could not resolve"]) {
+        ("Deck not found", "Check the Deck's address, or use Find my Deck in Settings → Steam Deck → Set up connection.")
+    } else if has(&["ssh is not turned on", "connection refused"]) {
+        ("SSH is off on the Deck", "In Desktop Mode, open Konsole and run sudo systemctl enable --now sshd.")
     } else if has(&["agent refused", "permission denied", "did not provide a key", "no identities", "too many authentication failures"]) {
         ("SSH key unavailable — unlock Bitwarden", "Fit signs in with a key from your SSH agent. Unlock Bitwarden (or start the OpenSSH agent) and try again.")
     } else if has(&["host key verification failed", "remote host identification has changed"]) {

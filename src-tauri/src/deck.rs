@@ -1,12 +1,11 @@
 use crate::Text;
 use crate::{artwork::Kind, steps::{StepId, Tracker}, Result};
 use serde_json::{json, Value};
-use std::io::Write;
 
 pub const MARKER: &str = "fit-steam-importer";
 pub const FLATPAK: &str = "com.moonlight_stream.Moonlight";
 const EXE: &str = "\"/usr/bin/flatpak\"";
-const MOONLIGHT_CONF: &str = ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf";
+pub const MOONLIGHT_CONF: &str = ".var/app/com.moonlight_stream.Moonlight/config/Moonlight Game Streaming Project/Moonlight.conf";
 const BACKUP: &str = ".local/share/fit-steam-importer/backup";
 pub const STEAM_COLLECTION: &str = "fit-pc-steam";
 pub const LOCAL_COLLECTION: &str = "fit-pc-local";
@@ -234,46 +233,17 @@ pub trait Files {
 
 fn sh(path: &str) -> String { format!("\"$HOME\"/'{}'", path.replace('\'', "'\\''")) }
 
-pub struct Ssh { pub target: String }
+pub struct Ssh { pub target: String, pub connection: crate::deck_ssh::Connection }
 
 impl Ssh {
     pub fn new(user: &str, host: &str) -> Result<Self> {
-        let valid = |value: &str| !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c));
-        if !valid(user) || !valid(host) { return Err("Enter the Steam Deck's address and user name in Settings → Integrations.".into()); }
-        Ok(Self { target: format!("{user}@{host}") })
+        Ok(Self::with(crate::deck_ssh::Connection::from_settings(user, host)?))
     }
 
-    fn call(&self, script: &str, input: &[u8]) -> Result<Vec<u8>> {
-        const SSH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(120);
-        let mut child = crate::steam::hidden("ssh.exe")
-            .args(["-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=3", "-o", "StrictHostKeyChecking=accept-new", &self.target, script])
-            .stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped())
-            .spawn().map_err(|error| format!("OpenSSH could not start: {error}"))?;
-        let pid = child.id();
-        let (done, finished) = std::sync::mpsc::channel();
-        let input = input.to_vec();
-        std::thread::spawn(move || {
-            if let Some(mut stdin) = child.stdin.take() { let _ = stdin.write_all(&input); }
-            let _ = done.send(child.wait_with_output());
-        });
-        let output = match finished.recv_timeout(SSH_TIMEOUT) {
-            Ok(output) => output.text()?,
-            Err(_) => {
-                let _ = crate::steam::hidden("taskkill.exe").args(["/F", "/T", "/PID", &pid.to_string()]).output();
-                return Err(format!("The Steam Deck did not answer within {} seconds.", SSH_TIMEOUT.as_secs()));
-            }
-        };
-        if output.status.success() { return Ok(output.stdout); }
-        let error = String::from_utf8_lossy(&output.stderr).trim().to_owned();
-        let lower = error.to_lowercase();
-        Err(if lower.contains("agent refused") || lower.contains("permission denied") {
-            format!("The SSH agent did not provide a key for the Deck. Unlock Bitwarden and try again. ({error})")
-        } else if lower.contains("timed out") || lower.contains("no route") || lower.contains("could not resolve") {
-            format!("The Steam Deck is not reachable. Wake it and check the address. ({error})")
-        } else { format!("The Deck command failed: {error}") })
-    }
+    pub fn with(connection: crate::deck_ssh::Connection) -> Self { Self { target: connection.target(), connection } }
+
+    fn call(&self, script: &str, input: &[u8]) -> Result<Vec<u8>> { self.connection.run(script, input) }
 }
-
 impl Files for Ssh {
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>> {
         let output = self.call(&format!("f={}; if [ -f \"$f\" ]; then printf 1; cat \"$f\"; else printf 0; fi", sh(path)), &[])?;
@@ -344,10 +314,11 @@ fn describe_state(tracker: &mut Tracker, user: &str, existing: &[Fields]) {
 }
 
 pub fn connect(tracker: &mut Tracker, deck: &dyn crate::system::Deck, user: &str, address: &str) -> Result<Box<dyn Files + Send>> {
-    let target = format!("{user}@{address} · key from SSH agent");
+    let source = match crate::settings::current().deck_auth.as_str() { "password" => "password", "key" => "Fit's own key", _ => "key from SSH agent" };
+    let target = format!("{user}@{address} · {source}");
     tracker.begin(StepId::Connect, target.clone())?;
     tracker.detail(format!("Host: {user}@{address}"));
-    tracker.detail("Key source: SSH agent (OpenSSH, for example Bitwarden)");
+    tracker.detail(format!("Sign-in: {source}"));
     let files = deck.connect(user, address)?;
     files.shell("true")?;
     tracker.done(target);

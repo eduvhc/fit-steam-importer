@@ -2,6 +2,7 @@
 pub mod actions;
 pub mod collections;
 pub mod deck;
+pub mod deck_ssh;
 pub mod steps;
 pub mod uninstall;
 pub mod artwork;
@@ -98,7 +99,7 @@ pub fn run() {
         .manage(Arc::new(Mutex::new(Running::default())))
         .manage(live::Live::default())
         .invoke_handler(tauri::generate_handler![actions::menu_state, actions::test_game, actions::remove_admin_flag, actions::open_folder, actions::select_executable, actions::rename_game, actions::record_activity, hero_art, snapshot, begin_job, bulk_job, vibepollo_account, clients_list, clients_update, clients_preset, clients_unpair, get_settings, save_settings, integrations, restart_steam, vibepollo_test, vibepollo_force_sync, regenerate_covers,
-            fix_game_cover, open_location, vibepollo_sign_in, vibepollo_sign_out, deck_test, deck_sync, deck_cancel, deck_last_run, uninstall_preview, uninstall_game, deck_exclusions, deck_exclude, collections_view, collections_save, collections_sync_pc, sgdb_save_key, sgdb_test, sgdb_remove_key, sgdb_search, artwork_options, apply_artwork, apply_artwork_file, reset_artwork, set_logo_position, clear_activity, open_debug_log, answer_prompt, undo_removal, inspect_drop, updates::update_check, updates::update_install])
+            fix_game_cover, open_location, vibepollo_sign_in, vibepollo_sign_out, deck_test, deck_sync, deck_cancel, deck_last_run, uninstall_preview, uninstall_game, deck_exclusions, deck_exclude, collections_view, collections_save, collections_sync_pc, sgdb_save_key, sgdb_test, sgdb_remove_key, sgdb_search, artwork_options, apply_artwork, apply_artwork_file, reset_artwork, set_logo_position, clear_activity, open_debug_log, answer_prompt, undo_removal, inspect_drop, commands::deck_setup::deck_sign_in, commands::deck_setup::deck_save_password, commands::deck_setup::deck_forget_password, commands::deck_setup::deck_use_agent, commands::deck_setup::deck_find, commands::deck_setup::deck_use_key, commands::deck_setup::deck_trust_host, commands::deck_setup::deck_check, updates::update_check, updates::update_install])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<Shared>();

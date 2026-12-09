@@ -31,6 +31,8 @@ pub struct Settings {
     pub deck_enabled: bool,
     pub deck_host: String,
     pub deck_user: String,
+    /// How Fit signs in to the Deck: agent, password or key.
+    pub deck_auth: String,
     pub deck_moonlight_host: String,
     pub deck_steam_collection: String,
     pub deck_local_collection: String,
@@ -73,6 +75,7 @@ impl Default for Settings {
             deck_enabled: true,
             deck_host: "steamdeck.local".into(),
             deck_user: "deck".into(),
+            deck_auth: "agent".into(),
             deck_moonlight_host: String::new(),
             deck_steam_collection: "PC · Steam".into(),
             deck_local_collection: "PC · Non-Steam".into(),
@@ -107,6 +110,7 @@ impl Settings {
         if !host_like(&self.deck_host) { self.deck_host = fallback.deck_host.clone(); }
         self.deck_user = self.deck_user.trim().to_owned();
         if self.deck_user.is_empty() || !host_like(&self.deck_user) { self.deck_user = fallback.deck_user.clone(); }
+        if !matches!(self.deck_auth.as_str(), "agent" | "password" | "key") { self.deck_auth = fallback.deck_auth.clone(); }
         self.deck_moonlight_host = self.deck_moonlight_host.trim().chars().filter(|c| !c.is_control() && *c != '"').collect();
         for (value, default) in [(&mut self.deck_steam_collection, &fallback.deck_steam_collection), (&mut self.deck_local_collection, &fallback.deck_local_collection)] {
             *value = value.trim().chars().filter(|c| !c.is_control()).take(60).collect();

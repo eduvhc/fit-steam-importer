@@ -2,6 +2,7 @@ pub mod artwork;
 pub mod clients;
 pub mod collections;
 pub mod deck;
+pub mod deck_setup;
 pub mod library;
 pub mod settings;
 pub mod vibepollo;
