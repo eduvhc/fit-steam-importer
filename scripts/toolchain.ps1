@@ -25,6 +25,8 @@ function Use-FitToolchain {
         $sdk = Join-Path $root 'sdk\xwin'
         $env:LIB = "$sdk\crt\lib\x86_64;$sdk\sdk\lib\um\x86_64;$sdk\sdk\lib\ucrt\x86_64"
         $env:INCLUDE = "$sdk\crt\include;$sdk\sdk\include\ucrt;$sdk\sdk\include\um;$sdk\sdk\include\shared;$sdk\sdk\include\winrt"
+        $clangHeaders = Get-ChildItem -LiteralPath "$llvm\lib\clang" -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($clangHeaders) { $env:INCLUDE += ";$($clangHeaders.FullName)\include" }
         $env:RUSTFLAGS = "-C linker=$lld -C linker-flavor=lld-link -C link-arg=/ignore:4099"
         $env:CC = "$alias\clang-cl.exe"
         $env:CXX = "$alias\clang-cl.exe"
