@@ -139,6 +139,22 @@ function checkLayout() {
         found.push("badge covers the title: " + badge.title + " on " + title.textContent.slice(0, 30));
     }
   }
+  // No label is ever cut off. Game titles may clamp to two lines, but never split a word.
+  const titles = ".tile-name, .art-title";
+  for (const node of document.querySelectorAll("body *")) {
+    if (!node.childNodes.length || ![...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim())) continue;
+    if (!visible(node) || node.matches("input, textarea, select, option, pre, code.raw, .run-raw, script, style") || node.closest("pre, .run-raw, textarea")) continue;
+    const style = getComputedStyle(node);
+    if (["auto", "scroll"].includes(style.overflowX)) continue;
+    const title = node.matches(titles);
+    if (title) {
+      if (node.scrollWidth > node.clientWidth + 1) found.push("title splits a word: " + node.textContent.slice(0, 40));
+      continue;
+    }
+    const clips = style.overflowX !== "visible" || style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none";
+    if (clips && (node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 2 && style.webkitLineClamp !== "none"))
+      found.push("text cut off in " + (node.id ? "#" + node.id : node.className || node.tagName) + ": " + node.textContent.trim().slice(0, 40));
+  }
   return found;
 }
 
@@ -333,6 +349,47 @@ for (const [width, height] of sizes) {
 
   await page.mouse.move(0, 0);
   await snap("home");
+  const fill = () => {
+    const shelves = document.getElementById("shelves");
+    const grid = shelves.querySelector(".grid");
+    const tiles = [...grid.querySelectorAll(".tile")];
+    const style = getComputedStyle(shelves);
+    const box = shelves.getBoundingClientRect();
+    const left = box.left + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth);
+    const right = box.left + shelves.clientWidth - parseFloat(style.paddingRight);
+    const top = tiles[0].getBoundingClientRect().top;
+    const row = tiles.filter((tile) => Math.abs(tile.getBoundingClientRect().top - top) < 1);
+    const first = row[0].getBoundingClientRect();
+    const last = row.at(-1).getBoundingClientRect();
+    const art = row[0].querySelector(".art").getBoundingClientRect();
+    return { columns: row.length, leftGap: +(first.left - left).toFixed(1), rightGap: +(right - last.right).toFixed(1), padLeft: parseFloat(style.paddingLeft), padRight: parseFloat(style.paddingRight), cover: Math.round(art.width), ratio: +(art.height / art.width).toFixed(2) };
+  };
+  const checkFill = async (label) => {
+    const result = await page.evaluate(fill);
+    if (Math.abs(result.leftGap) > 1 || Math.abs(result.rightGap) > 1 || Math.abs(result.ratio - 1.5) > 0.02 || result.cover < 100 || result.cover > 560) problems.push(`${label} cover row does not run edge to edge: ${JSON.stringify(result)}`);
+  };
+  await checkFill(`${width}x${height}`);
+  if (width === 1280) {
+    for (const narrow of [1000, 1111, 1366, 1500]) {
+      await page.setViewportSize({ width: narrow, height });
+      await page.waitForTimeout(150);
+      await checkFill(`resized to ${narrow}x${height}`);
+    }
+    await page.setViewportSize({ width, height });
+    await page.waitForTimeout(150);
+  }
+  for (const cover of [100, 150, 260]) {
+    await page.evaluate((cover) => document.documentElement.style.setProperty("--cover", cover + "px"), cover);
+    await page.waitForTimeout(100);
+    await checkFill(`${width}x${height} cover ${cover}`);
+    for (const tile of (await page.locator("#shelves .tile").all()).slice(0, 6)) {
+      await tile.hover();
+      await page.waitForTimeout(260);
+      problems.push(...(await page.evaluate(checkLayout)).map((item) => `${width}x${height} cover ${cover} hover: ${item}`));
+    }
+    await page.mouse.move(0, 0);
+  }
+  await page.evaluate(() => document.documentElement.style.setProperty("--cover", "150px"));
   const home = await page.evaluate(() => [!!document.querySelector(".top-nav, #page-activity, .home-section, #game-index .index-row"), document.getElementById("attention-text").textContent, !document.getElementById("attention-banner").hidden]);
   if (home[0] || !home[2] || !/need/.test(home[1])) problems.push(`${width}x${height} home should be one grid with a slim attention banner: ${JSON.stringify(home)}`);
   const bar = await page.evaluate(() => {
@@ -531,6 +588,22 @@ for (const [width, height] of sizes) {
   await page.keyboard.type("deck addr");
   await snap("palette", 200);
   await page.keyboard.press("Escape");
+  await page.click("#home-search");
+  await page.keyboard.type("game");
+  await page.waitForTimeout(150);
+  const found = await page.evaluate(() => [...document.querySelectorAll("#search-results .search-group, #search-results .search-option .search-label")].map((node) => (node.classList.contains("search-group") ? "#" : "") + node.textContent));
+  if (found[0] !== "#Games" || !found.includes("#Settings") || !found.includes("Games from other folders") || found.indexOf("#Settings") < found.indexOf("#Games")) problems.push(`${width}x${height} title search groups: ${JSON.stringify(found)}`);
+  await snap("search", 100);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("deck addr");
+  await page.waitForTimeout(100);
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(400);
+  const landed = await page.evaluate(() => [document.getElementById("settings-dialog").open, !document.querySelector('.settings-panel[data-panel="deck"]').hidden, document.getElementById("home-search").value]);
+  if (!landed[0] || !landed[1] || landed[2]) problems.push(`${width}x${height} picking a setting from search: ${JSON.stringify(landed)}`);
+  await page.evaluate(() => document.getElementById("settings-dialog").close());
+  await page.mouse.move(0, 0);
   if (width === 1280) {
     await page.keyboard.press("Control+k");
     await page.keyboard.type("hades");

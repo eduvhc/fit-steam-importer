@@ -18,9 +18,10 @@
       <div class="title-tools" role="search">
         <label class="title-search">
           <span class="icon i-search search-icon" aria-hidden="true"></span>
-          <input type="search" id="home-search" aria-label="Search games" placeholder="Search games" autocomplete="off" />
+          <input type="search" id="home-search" aria-label="Search games and settings" placeholder="Search games and settings" autocomplete="off" />
           <button id="open-palette" class="kbd-hint" type="button" aria-label="Open command palette (Ctrl+K)" title="Command palette">Ctrl K</button>
         </label>
+        <div id="search-results" class="search-results" role="listbox" aria-label="Search results" hidden></div>
         <button id="search-compact" class="title-icon search-compact" type="button" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)"><span class="icon i-search search-icon" aria-hidden="true"></span></button>
       </div>
       <div class="titlebar-fill" data-tauri-drag-region></div>

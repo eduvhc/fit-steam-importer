@@ -41,10 +41,10 @@ export function availability(game, { deckEnabled = false, excluded = false } = {
 
 export function badgeStack(game, { deckEnabled = false } = {}) {
   const list = [];
-  if (statusState(game) === "attention") list.push({ id: "attention", label: "Needs attention", tone: "warn" });
-  if (game.app_id == null && game.shortcut_id == null) list.push({ id: "steam", label: "Not in Steam", tone: "missing" });
-  if (!game.vibepollo) list.push({ id: "stream", label: "Not streaming", tone: "missing" });
-  else if (deckEnabled && !game.deck && !game.deck_excluded) list.push({ id: "deck", label: "Not on the Deck yet", tone: "missing" });
+  if (statusState(game) === "attention") list.push({ id: "attention", label: "Needs attention", short: "Attention", tone: "warn" });
+  if (game.app_id == null && game.shortcut_id == null) list.push({ id: "steam", label: "Not in Steam", short: "No Steam", tone: "missing" });
+  if (!game.vibepollo) list.push({ id: "stream", label: "Not streaming", short: "No stream", tone: "missing" });
+  else if (deckEnabled && !game.deck && !game.deck_excluded) list.push({ id: "deck", label: "Not on the Deck yet", short: "No Deck", tone: "missing" });
   return list;
 }
 

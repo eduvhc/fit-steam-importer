@@ -58,8 +58,8 @@ function paintChip(state) {
   const view = deckChip(state, settings());
   chip.hidden = !view;
   if (!view) return;
-  chip.textContent = view.text;
-  chip.title = view.title;
+  chip.setAttribute("aria-label", view.text);
+  chip.title = view.text + " · " + view.title;
   chip.dataset.tone = view.tone;
 }
 

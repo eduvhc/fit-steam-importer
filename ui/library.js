@@ -491,7 +491,8 @@ function badges(game) {
     ready.setAttribute("aria-label", READY_EVERYWHERE);
     const label = document.createElement("span");
     label.className = "badge-label";
-    label.textContent = READY_EVERYWHERE;
+    label.textContent = "Ready";
+    ready.title = READY_EVERYWHERE;
     ready.append(glyph("check"), label);
     stack.append(ready);
     return stack;
@@ -505,7 +506,7 @@ function badges(game) {
     badge.setAttribute("aria-label", item.label);
     const label = document.createElement("span");
     label.className = "badge-label";
-    label.textContent = item.label;
+    label.textContent = item.short || item.label;
     badge.append(glyph(item.id), label);
     stack.append(badge);
   }
@@ -532,10 +533,7 @@ search.onkeydown = (event) => {
       search.value = "";
       renderShelf();
     } else search.blur();
-  } else if (event.key === "Enter" && shown[0]) {
-    event.preventDefault();
-    openGame(key(shown[0]));
-  } else if (event.key === "ArrowDown" && shown[0]) {
+  } else if (event.key === "ArrowDown" && shown[0] && byId("search-results").hidden) {
     event.preventDefault();
     showGrid();
     byId("shelves").querySelector("[data-key]")?.focus();
