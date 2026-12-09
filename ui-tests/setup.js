@@ -58,6 +58,7 @@ Object.assign(globalThis, {
         const reply = handlers.get(command);
         return typeof reply === "function" ? reply(args) : reply;
       },
+      Channel: class { onmessage() {} },
     },
     event: {
       listen: async (name, listener) => {

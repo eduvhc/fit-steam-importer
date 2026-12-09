@@ -69,6 +69,15 @@ pub(crate) fn deck_exclude(title: Option<String>, key: Option<String>, exclude: 
     settings::save(&dir, next)
 }
 
+/// The window's channel for Deck and uninstall step events, registered once at startup by
+/// `deck_watch_runs`. Runs started without a caller (automatic Deck syncs) still reach it.
+static RUN_WATCHER: Mutex<Option<tauri::ipc::Channel<steps::Event>>> = Mutex::new(None);
+
+#[tauri::command]
+pub(crate) fn deck_watch_runs(runs: tauri::ipc::Channel<steps::Event>) {
+    if let Ok(mut watcher) = RUN_WATCHER.lock() { *watcher = Some(runs); }
+}
+
 pub(crate) struct TauriSink { app: tauri::AppHandle, run: Mutex<Option<steps::Run>>, channel: &'static str }
 
 impl TauriSink {
@@ -79,7 +88,6 @@ impl TauriSink {
 
 impl steps::Sink for TauriSink {
     fn emit(&self, event: &steps::Event) {
-        use tauri::Emitter;
         if let Ok(mut current) = self.run.lock() {
             match event {
                 steps::Event::Start { run } | steps::Event::Finish { run } => *current = Some(run.clone()),
@@ -88,7 +96,10 @@ impl steps::Sink for TauriSink {
             }
             if let Some(run) = current.as_ref().filter(|_| self.channel == "deck-run") { steps::remember(run); }
         }
-        let _ = self.app.emit(self.channel, event);
+        let _ = &self.app;
+        let watcher = RUN_WATCHER.lock().ok().and_then(|watcher| watcher.clone());
+        if let Some(watcher) = watcher
+            && let Err(error) = watcher.send(event.clone()) { tracing::warn!(channel = self.channel, %error, "Could not send a step event to the window"); }
     }
 }
 
@@ -311,5 +322,5 @@ fn report_sync(shared: &Shared, run: &steps::Run, result: Result<(deck::Report, 
 
 /// This area's commands, routed here by their name prefix (see `commands::handler`).
 pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
-    tauri::generate_handler![deck_exclusions, deck_exclude, deck_test, deck_cancel, deck_last_run, deck_sync, super::deck_setup::deck_sign_in, super::deck_setup::deck_save_password, super::deck_setup::deck_forget_password, super::deck_setup::deck_use_agent, super::deck_setup::deck_find, super::deck_setup::deck_use_key, super::deck_setup::deck_trust_host, super::deck_setup::deck_check]
+    tauri::generate_handler![deck_exclusions, deck_exclude, deck_test, deck_cancel, deck_last_run, deck_sync, deck_watch_runs, super::deck_setup::deck_sign_in, super::deck_setup::deck_save_password, super::deck_setup::deck_forget_password, super::deck_setup::deck_use_agent, super::deck_setup::deck_find, super::deck_setup::deck_use_key, super::deck_setup::deck_trust_host, super::deck_setup::deck_check]
 }

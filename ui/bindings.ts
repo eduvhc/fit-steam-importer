@@ -30,6 +30,7 @@ export const commands = {
 	deckCancel: (options?: InvokeOptions) => __TAURI_INVOKE<boolean>("deck_cancel", undefined, options),
 	deckLastRun: (options?: InvokeOptions) => __TAURI_INVOKE<Run | null>("deck_last_run", undefined, options),
 	deckSync: (remove: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_sync", { remove }, options),
+	deckWatchRuns: (runs: Channel<Event>, options?: InvokeOptions) => __TAURI_INVOKE<void>("deck_watch_runs", { runs }, options),
 	deckSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeckSignIn>("deck_sign_in", undefined, options),
 	/** Saves the password in Windows Credential Manager only, and signs in with it from now on. */
 	deckSavePassword: (password: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_save_password", { password }, options),

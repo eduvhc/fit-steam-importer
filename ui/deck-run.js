@@ -107,4 +107,7 @@ function onRun({ payload }) {
   else if (dialog.open) render();
 }
 
-for (const channel of ["deck-run", "uninstall-run"]) window.__TAURI__.event?.listen(channel, onRun);
+// Deck and uninstall step events arrive on one channel the backend keeps for this window.
+const runs = new window.__TAURI__.core.Channel();
+runs.onmessage = (payload) => onRun({ payload });
+invoke("deck_watch_runs", { runs }).catch(() => {});

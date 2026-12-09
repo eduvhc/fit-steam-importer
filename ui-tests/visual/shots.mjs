@@ -69,6 +69,7 @@ const replies = {
     { uuid: "b", name: "Living room Shield TV with an unusually long device name", connected: false, lastSeen: (now - 86400 * 3) * 1000, perm: 33554432, displayMode: "", allowClientCommands: false },
   ],
   deck_last_run: run,
+  deck_watch_runs: null,
   update_check: null,
   deck_sign_in: { auth: "password", hasPassword: true, hasKey: false },
   deck_find: "steamdeck.local",

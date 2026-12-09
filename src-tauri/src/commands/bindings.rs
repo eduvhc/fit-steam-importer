@@ -11,7 +11,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             artwork::sgdb_save_key, artwork::sgdb_test, artwork::sgdb_remove_key, artwork::sgdb_search, artwork::artwork_options, artwork::artwork_apply, artwork::artwork_apply_file, artwork::artwork_reset, artwork::artwork_set_logo_position,
             clients::clients_list, clients::clients_update, clients::clients_preset, clients::clients_unpair,
             collections::collections_view, collections::collections_save, collections::collections_sync_pc,
-            deck::deck_exclusions, deck::deck_exclude, deck::deck_test, deck::deck_cancel, deck::deck_last_run, deck::deck_sync,
+            deck::deck_exclusions, deck::deck_exclude, deck::deck_test, deck::deck_cancel, deck::deck_last_run, deck::deck_sync, deck::deck_watch_runs,
             deck_setup::deck_sign_in, deck_setup::deck_save_password, deck_setup::deck_forget_password, deck_setup::deck_use_agent, deck_setup::deck_find, deck_setup::deck_use_key, deck_setup::deck_trust_host, deck_setup::deck_check,
             game::game_open_folder, game::game_select_executable, game::game_rename, game::game_menu_state, game::game_test, game::game_remove_admin_flag,
             library::library_hero_art, library::library_snapshot, library::library_job, library::library_bulk_job, library::library_answer_prompt, library::library_undo_removal, library::library_inspect_drop, library::activity_record, library::activity_clear,

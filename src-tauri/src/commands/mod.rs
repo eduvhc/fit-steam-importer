@@ -43,9 +43,11 @@ mod tests {
         let routes = [("artwork", &["artwork", "sgdb"][..]), ("clients", &["clients"]), ("collections", &["collections"]), ("deck", &["deck"]), ("deck_setup", &["deck"]), ("game", &["game"]),
             ("library", &["library", "activity"]), ("settings", &["settings", "steam"]), ("support", &["support", "troubleshoot", "report"]), ("uninstall", &["uninstall"]), ("updates", &["update"]), ("vibepollo", &["vibepollo"])];
         let source = |file: &str| std::fs::read_to_string(format!("{}/src/commands/{file}.rs", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        let bindings = source("bindings");
         let mut count = 0;
         for (file, areas) in routes {
             let text = source(file);
+            assert!(!text.contains("reqwest"), "{file}.rs: HTTP belongs in the domain modules, called through crate::blocking");
             let list = source(if file == "deck_setup" { "deck" } else { file });
             let list = &list[list.find("generate_handler![").expect("handler list")..];
             let list = &list[..list.find(']').unwrap()];
@@ -53,8 +55,19 @@ mod tests {
                 count += 1;
                 assert!(areas.contains(&super::area(name).unwrap_or("")), "{name} in {file}.rs does not start with its area");
                 assert!(list.split([',', ':', ' ', '\n', '[']).any(|item| item == name), "{name} is missing from the handler list");
+                assert!(bindings.contains(&format!("::{name},")), "{name} is missing from commands/bindings.rs");
             }
         }
-        assert!(count >= 68, "found only {count} commands");
+        for (file, body) in routes.iter().flat_map(|(file, _)| source(file).split("#[tauri::command]").skip(1).map(|rest| (*file, rest.to_owned())).collect::<Vec<_>>()) {
+            // Async commands never block the runtime: they hand sync work to `blocking` (or
+            // `with_game_edit`, which uses it), or only await async APIs (the updater).
+            if body.trim_start().split('(').next().is_some_and(|head| head.contains("async fn")) {
+                let body = &body[..body.find("
+}
+").unwrap_or(body.len())];
+                assert!(file == "updates" || body.contains("blocking(") || body.contains("with_game_edit("), "an async command in {file}.rs does blocking work outside crate::blocking");
+            }
+        }
+        assert!(count >= 69, "found only {count} commands");
     }
 }

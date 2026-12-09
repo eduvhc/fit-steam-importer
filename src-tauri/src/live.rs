@@ -282,7 +282,7 @@ fn sense(app: &tauri::AppHandle, shared: &Shared, presence: &mut Presence, every
             if let Ok(mut running) = shared.lock() {
                 match field { 0 => running.view.steam_running = Some(value), 1 => running.view.vibepollo_up = Some(value), _ => running.view.network_online = Some(value) }
             }
-            let _ = app.emit(PRESENCE, PresenceChange { field, value });
+            if let Err(error) = app.emit(PRESENCE, PresenceChange { field, value }) { tracing::warn!(%error, "Could not send a presence change to the window"); }
         }
     }
 }
@@ -303,7 +303,7 @@ fn pump(app: &tauri::AppHandle, shared: &Shared, live: &Live) {
         let Ok(running) = shared.lock() else { return };
         differ.diff(&view(&running))
     };
-    if !delta.is_empty() { let _ = app.emit(CHANNEL, &delta); }
+    if !delta.is_empty() && let Err(error) = app.emit(CHANNEL, &delta) { tracing::warn!(%error, "Could not send a view update to the window"); }
 }
 
 fn rescan(app: &tauri::AppHandle, shared: &Shared, reason: &str) {
@@ -369,7 +369,7 @@ pub fn start(app: tauri::AppHandle) {
                 let changed = probe.record(online, Instant::now());
                 if changed {
                     if let Ok(mut running) = shared.lock() { running.view.deck_online = Some(online); }
-                    let _ = app.emit(DECK, DeckReachable { online });
+                    if let Err(error) = app.emit(DECK, DeckReachable { online }) { tracing::warn!(%error, "Could not send the Deck state to the window"); }
                 }
                 if !online { note(&shared, None); }
                 if auto.observe(online, changed) {

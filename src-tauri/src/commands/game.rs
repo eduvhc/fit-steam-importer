@@ -75,8 +75,7 @@ where F: FnOnce(&Game, &Shared) -> Result<T> + Send + 'static {
         running.view.busy = true;
     }
     let job_state = shared.clone();
-    let result = tauri::async_runtime::spawn_blocking(move || operation(&game, &job_state))
-        .await.map_err(|e| crate::AppError::from(e.to_string())).and_then(|result| result);
+    let result = crate::blocking(move || operation(&game, &job_state)).await;
     shared.lock()?.view.busy = false;
     result
 }
