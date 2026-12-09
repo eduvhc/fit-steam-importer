@@ -29,6 +29,6 @@ test("with no query actions come first and the list is capped", () => {
 
 test("every action the palette offers has a label and an id", () => {
   const ids = actionItems().map((item) => item.id);
-  for (const id of ["deck-sync", "fix-all", "fix-covers", "scan", "activity", "settings:overview", "settings:about"]) assert.ok(ids.includes(id), id);
+  for (const id of ["deck-sync", "fix-all", "troubleshoot", "report", "scan", "activity", "settings:overview", "settings:about"]) assert.ok(ids.includes(id), id);
   assert.equal(new Set(ids).size, ids.length);
 });

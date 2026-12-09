@@ -169,6 +169,26 @@ impl Drop for BusyGuard {
     }
 }
 
+/// The one way to run a background job: claim busy (or refuse), work on a thread, always release.
+/// `prepare` runs under the lock and may refuse; `work` returns the outcome (0 is success).
+pub(crate) fn spawn_job<T: Send + 'static>(shared: &Shared, prepare: impl FnOnce(&mut Running) -> Result<T>, work: impl FnOnce(&Shared, T) -> i32 + Send + 'static) -> Result<()> {
+    let input = {
+        let mut running = shared.lock().text()?;
+        if running.view.busy { return Err("Wait for the current operation to finish.".into()); }
+        let input = prepare(&mut running)?;
+        running.view.busy = true;
+        running.view.outcome = None;
+        input
+    };
+    let shared = shared.clone();
+    thread::spawn(move || {
+        let _busy = BusyGuard(shared.clone());
+        let outcome = work(&shared, input);
+        if let Ok(mut running) = shared.lock() { running.view.outcome = Some(outcome); }
+    });
+    Ok(())
+}
+
 pub(crate) fn set_progress(state: &Shared, label: &str, game: Option<&Game>, done: usize, total: usize) {
     if let Ok(mut running) = state.lock() {
         running.view.progress = Some(Progress { label: label.into(), game: game.map(Game::key), done, total });

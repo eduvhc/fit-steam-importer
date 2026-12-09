@@ -53,31 +53,11 @@ pub(crate) fn begin_job(root: String, action: String, restart: bool, state: Stat
 }
 
 pub(crate) fn start_job(shared: Shared, root: PathBuf, action: String, restart: bool, history_path: PathBuf) -> Result<()> {
-    {
-        let mut state = shared.lock().text()?;
-        if state.view.busy { return Err("The importer is already running.".into()); }
-        state.view.busy = true;
-        state.view.outcome = None;
-    }
-    log(&shared, match action.as_str() {
-        "import" => "Checking launchers and artwork before adding games…",
-        _ => "Scanning games and Steam…",
-    });
     let backend = Backend::real()?;
-    thread::spawn(move || {
-        let _busy = BusyGuard(shared.clone());
-        let outcome = match run_job(&backend, root, &action, restart, None, history_path, &shared) {
-            Ok(outcome) => outcome,
-            Err(error) => { event(&shared, "error", None, "Scan or import stopped", error); 1 },
-        };
-        if let Ok(mut state) = shared.lock() {
-            state.view.busy = false;
-            state.view.outcome = Some(outcome);
-            state.view.prompt = None;
-            state.answer = None;
-        }
-    });
-    Ok(())
+    spawn_job(&shared, |_| Ok(()), move |shared, ()| {
+        log(shared, if action == "import" { "Checking launchers and artwork before adding games…" } else { "Scanning games and Steam…" });
+        run_job(&backend, root, &action, restart, None, history_path, shared).unwrap_or_else(|error| { event(shared, "error", None, "Scan or import stopped", error); 1 })
+    })
 }
 
 #[tauri::command]
@@ -85,31 +65,19 @@ pub(crate) fn bulk_job(add: bool, target: bulk::Target, keys: Vec<String>, resta
     let history_path = app.path().app_local_data_dir().text()?.join("launch-tests.json");
     let shared = state.inner().clone();
     let backend = Backend::real()?;
-    let (root, plan) = {
-        let mut running = shared.lock().text()?;
-        if running.view.busy { return Err("Wait for the current operation to finish.".into()); }
+    let signed_in = backend.vibepollo.signed_in();
+    spawn_job(&shared, |running| {
         let root = running.root.clone().ok_or("Scan the games folder first.")?;
         let plan = bulk::plan(&running.view.games, &keys, add, target);
         if plan.total() == 0 { return Err(bulk::nothing_to_do(add, target)); }
-        if !plan.vibepollo.is_empty() && !backend.vibepollo.signed_in() { return Err(vibepollo::SIGN_IN.into()); }
-        running.view.busy = true;
-        running.view.outcome = None;
-        (root, plan)
-    };
-    thread::spawn(move || {
-        let _busy = BusyGuard(shared.clone());
-        if !add { undo::begin(&shared); }
-        let failed = apply_plan(&backend, &root, &plan, add, restart, &history_path, &shared);
-        if !add { undo::finish(&shared); }
-        if let Ok(mut state) = shared.lock() {
-            state.view.busy = false;
-            state.view.progress = None;
-            state.view.outcome = Some(i32::from(failed));
-            state.view.prompt = None;
-            state.answer = None;
-        }
-    });
-    Ok(())
+        if !plan.vibepollo.is_empty() && !signed_in { return Err(vibepollo::SIGN_IN.into()); }
+        Ok((root, plan))
+    }, move |shared, (root, plan)| {
+        if !add { undo::begin(shared); }
+        let failed = apply_plan(&backend, &root, &plan, add, restart, &history_path, shared);
+        if !add { undo::finish(shared); }
+        i32::from(failed)
+    })
 }
 
 #[tauri::command]
@@ -118,13 +86,6 @@ pub(crate) fn clear_activity(state: State<'_, Shared>) -> Result<()> {
     running.view.log.clear();
     if let Some(dir) = &running.data_dir { activity::save(&dir.join("activity.json"), &[])?; }
     Ok(())
-}
-
-#[tauri::command]
-pub(crate) fn open_debug_log(state: State<'_, Shared>) -> Result<()> {
-    let file = state.lock().text()?.data_dir.clone().ok_or("No log yet.")?.join("debug.log");
-    if !file.is_file() { return Err("No details have been logged yet.".into()); }
-    std::process::Command::new("notepad.exe").arg(file).spawn().map(|_| ()).text()
 }
 
 #[tauri::command]

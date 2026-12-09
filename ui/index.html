@@ -323,10 +323,9 @@
                 <input data-setting="sgdbEpilepsy" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
               </label>
               <div class="setting button-row">
-                <span><span class="setting-name">Regenerate all covers</span><span class="setting-note">Rebuilds Fit's streaming covers.</span></span>
-                <button id="regenerate-covers" type="button">Regenerate</button>
+                <span><span class="setting-name">Repair covers</span><span class="setting-note">Fix all repairs covers, streaming and the Deck in one go.</span></span>
+                <button id="open-fix-all" type="button">Open Fix all</button>
               </div>
-              <p id="moonlight-note" class="context-note" hidden>Moonlight keeps box art it already downloaded. If a device still shows an old cover, clear its box-art cache.</p>
               <div class="setting button-row">
                 <span><span class="setting-name">Covers folder</span><span class="setting-note">The _covers folder inside the games folder.</span></span>
                 <button data-open="covers" type="button">Open folder</button>
@@ -468,20 +467,14 @@
                 <span><span class="setting-name">Report a problem</span><span class="setting-note">Shows exactly what is shared, with private details removed.</span></span>
                 <button id="open-report" type="button">Report</button>
               </div>
-              <div class="setting button-row">
-                <span><span class="setting-name">Setup checklist</span><span class="setting-note">Checks Steam, streaming, the Deck and the folder.</span></span>
-                <button id="open-setup" type="button">Open</button>
-              </div>
+              
               <div class="setting button-row">
                 <span><span class="setting-name">Read me</span><span class="setting-note">How Fit works, including icon credits.</span></span>
                 <button data-open="readme" type="button">Open README</button>
               </div>
             <h4>Files and logs</h4>
               <dl id="steam-details" class="about"></dl>
-              <div class="setting button-row">
-                <span><span class="setting-name">Restart Steam</span><span class="setting-note">Steam on this PC reads new shortcuts.</span></span>
-                <button id="restart-steam" type="button">Restart Steam</button>
-              </div>
+              
               <div class="setting button-row">
                 <span><span class="setting-name">App data folder</span><span class="setting-note">%LOCALAPPDATA%\local.fit.steamimporter</span></span>
                 <button data-open="data" type="button">Open folder</button>
@@ -543,16 +536,6 @@
       <div class="dialog-actions">
         <button id="deck-run-cancel" type="button" hidden>Cancel</button
         ><button id="deck-run-close" class="play" type="button">Close</button>
-      </div>
-    </dialog>
-    <dialog id="setup-dialog" class="deck-run setup" aria-labelledby="setup-heading">
-      <header class="deck-run-header">
-        <h2 id="setup-heading">Setup checklist</h2>
-        <p id="setup-summary" class="deck-run-outcome" aria-live="polite"></p>
-      </header>
-      <ol id="setup-steps" class="setup-steps"></ol>
-      <div class="dialog-actions">
-        <button id="setup-close" class="play" type="button">Done</button>
       </div>
     </dialog>
     <dialog id="troubleshoot-dialog" class="deck-run support-sheet" aria-labelledby="troubleshoot-heading">

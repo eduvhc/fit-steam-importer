@@ -85,10 +85,10 @@ test("file paths and app-level tools live in About & logs", () => {
     const visible = panels[page].replace(/<details[\s\S]*<\/details>/, "");
     assert.doesNotMatch(visible, /%LOCALAPPDATA%|steam-details|data-open=/, page + " shows a file path outside Advanced");
   }
-  for (const id of ["steam-details", "about-version", "open-setup", "settings-clear-activity"]) assert.ok(panels.about.includes('id="' + id + '"'), id);
+  for (const id of ["steam-details", "about-version", "open-troubleshoot", "open-report", "settings-clear-activity"]) assert.ok(panels.about.includes('id="' + id + '"'), id);
   assert.match(panels.about, /data-open="log"/);
   assert.match(panels.about, /Icon credits/);
-  assert.match(panels.library, /id="moonlight-note"[^>]*hidden/);
+  assert.match(panels.library, /id="open-fix-all"/);
   assert.match(panels.streaming, /id="clients-list"/);
 });
 

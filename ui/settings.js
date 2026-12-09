@@ -171,24 +171,12 @@ byId("settings-clear-activity").onclick = async () =>
   (await confirmAction("Clear history?", "Every entry is removed from recent activity and game pages. The technical log is kept.", "Clear history")) &&
   invoke("clear_activity").then(() => toast("History cleared.")).catch((error) => toast(String(error), "bad"));
 
-export function showMoonlightNote() {
-  byId("moonlight-note").hidden = false;
-}
-
-byId("regenerate-covers").onclick = () =>
-  invoke("regenerate_covers")
-    .then(() => {
-      toast("Regenerating covers…");
-      showMoonlightNote();
-    })
-    .catch(async (error) => {
-      if (String(error).startsWith("Sign in") && (await signIn())) return invoke("regenerate_covers").then(showMoonlightNote);
-      toast(String(error), "bad");
-    });
+byId("open-fix-all").onclick = () => {
+  dialog.close();
+  import("./fix-all.js").then((module) => module.openFixAll());
+};
 byId("vibepollo-force-sync").onclick = () =>
   invoke("vibepollo_force_sync").then(() => toast("Vibepollo is reading the Steam library again."), (error) => toast(String(error), "bad"));
-byId("restart-steam").onclick = () =>
-  invoke("restart_steam").then(() => toast("Steam is restarting."), (error) => toast(String(error), "bad"));
 byId("deck-remove-all").onclick = async () => {
   if (!(await confirmAction("Remove everything from the Deck?", "Every shortcut Fit put on the Steam Deck is deleted. The Deck's own games stay. Sync again to put them back.", "Remove all"))) return;
   invoke("deck_sync", { remove: true }).then(() => toast("Removing Fit's shortcuts from the Steam Deck…"), (error) => toast(String(error), "bad"));

@@ -30,7 +30,7 @@ Fit checks for updates once a day and shows a small **Update available** notice 
 
 ## First start
 
-When Fit opens for the first time, it shows a short **Setup checklist**. Each row tells you whether something is ready. Rows marked optional can wait.
+When Fit opens for the first time, it checks what it needs. If something is missing, it opens **Troubleshoot**, with one button to fix each problem. **Settings → Overview** shows the same things as cards:
 
 1. **Steam found.** Fit finds Steam on its own. If not, make sure Steam is installed and you have signed in once.
 2. **Games folder.** Click **Choose** if your games are somewhere other than `D:\Games`.
@@ -38,7 +38,7 @@ When Fit opens for the first time, it shows a short **Setup checklist**. Each ro
 4. **SteamGridDB key** (optional). A free key gives you better covers. See [the FAQ](faq.md#how-do-i-get-better-covers).
 5. **Deck connected** (optional). See [Steam Deck](steam-deck.md).
 
-You can open the checklist again any time from **Settings → About & logs → Setup checklist**.
+You can run the checks again any time from **Settings → About & logs → Troubleshoot**, or type *troubleshoot* in the search box.
 
 ## Add your first game
 

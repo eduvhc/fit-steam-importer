@@ -73,6 +73,8 @@ const replies = {
   deck_sign_in: { auth: "password", hasPassword: true, hasKey: false },
   deck_find: "steamdeck.local",
   deck_check: "Connected to steamdeck.local as deck.",
+  troubleshoot_items: [{ id: "steam", label: "Steam on this PC" }],
+  troubleshoot_check: { id: "steam", label: "Steam on this PC", state: "pass", detail: "12 shortcut(s), readable and writable." },
   uninstall_preview: { game: long, total: 4_265_000_000, items: [{ label: "Game folder", bytes: 4_264_000_000, path: "D:\\Games\\Long\\" + long }, { label: "Steam Deck shortcut and artwork", note: "Removed now if the Deck is reachable, otherwise on the next Deck sync." }], leftovers: [{ label: "Saved games", bytes: 2_000_000, path: "C:\\Users\\Player\\Saved Games\\" + long, save: true }] },
 };
 const mock = `window.__TAURI__ = {
@@ -640,17 +642,6 @@ for (const [width, height] of sizes) {
     document.dispatchEvent(new DragEvent("dragleave", { dataTransfer: data, bubbles: true }));
   });
   if (await page.evaluate(() => !document.getElementById("drop-overlay").hidden)) problems.push(`${width}x${height} drop overlay stays after the drag leaves`);
-  await page.evaluate(() => import("./setup.js").then((module) => module.openSetup()));
-  await snap("setup", 400);
-  await page.evaluate(() => document.getElementById("setup-dialog")?.close());
-  await page.evaluate(() => {
-    const original = window.__TAURI__.core.invoke;
-    window.__TAURI__.core.invoke = (command, args) => (command === "integrations" ? Promise.resolve({ steam: null, steamError: "Steam was not found on this PC" }) : original(command, args));
-    window.__restoreInvoke = () => (window.__TAURI__.core.invoke = original);
-  });
-  await page.evaluate(() => import("./setup.js").then((module) => module.openSetup()));
-  await snap("setup-fix", 400);
-  await page.evaluate(() => { window.__restoreInvoke(); document.getElementById("setup-dialog")?.close(); });
   await page.mouse.move(0, 0);
   await page.locator("body").focus().catch(() => {});
   await page.keyboard.press("Control+k");
@@ -821,13 +812,13 @@ for (const [width, height] of sizes) {
     const opened = await page.evaluate(() => [document.getElementById("featured")?.textContent, document.getElementById("palette-dialog").open]);
     if (opened[0] !== "Hades" || opened[1]) problems.push("Ctrl+K, typing and Enter did not open Hades: " + JSON.stringify(opened));
     await page.keyboard.press("Control+k");
-    await page.keyboard.type("setup");
+    await page.keyboard.type("troubleshoot");
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("Enter");
     await page.waitForTimeout(300);
-    if (!(await page.evaluate(() => document.getElementById("setup-dialog").open))) problems.push("the palette did not run Setup checklist from the keyboard");
-    await page.evaluate(() => document.getElementById("setup-dialog")?.close());
+    if (!(await page.evaluate(() => document.getElementById("troubleshoot-dialog").open))) problems.push("the palette did not run Troubleshoot from the keyboard");
+    await page.evaluate(() => document.getElementById("troubleshoot-dialog")?.close());
   }
   if (width === 1280) {
     const undo = await page.evaluate(async () => {

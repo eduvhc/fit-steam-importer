@@ -25,7 +25,7 @@ export const resolvePage = (name) => {
 export const DEEP_LINKS = {
   "deck-settings": ["deck", '[data-setting="deckEnabled"]'],
   "deck-chip": ["deck", "#deck-card"],
-  "regenerate-covers": ["library", "#regenerate-covers"],
+  "fix-all": ["library", "#open-fix-all"],
   "sgdb-key": ["library", "#sgdb-key"],
   "deck-setup": ["deck", '[data-setting="deckHost"]'],
   "games-folder": ["library", "#root"],

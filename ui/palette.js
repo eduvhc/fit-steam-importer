@@ -17,13 +17,10 @@ const RUN = {
     (await import("./deck-run.js")).openLastRun();
   },
   "fix-all": async () => (await import("./fix-all.js")).openFixAll(),
-  "fix-covers": async () => {
-    await invoke("regenerate_covers");
-    toast("Fixing covers… If Moonlight still shows an old cover, clear its box-art cache.");
-  },
   scan: () => startJob("scan"),
   activity: async () => (await import("./activity.js")).openDrawer(),
-  setup: async () => (await import("./setup.js")).openSetup(),
+  troubleshoot: async () => (await import("./support.js")).openTroubleshoot(),
+  report: async () => (await import("./support.js")).openReport({ error: "" }),
   "select-all": async () => (await import("./library.js")).selectAllShown(),
   "new-collection": async () => document.dispatchEvent(new CustomEvent("fit:new-collection", { detail: [] })),
 };

@@ -18,6 +18,8 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 - Errors show one plain sentence; the technical detail stays in the log.
 - The Deck status is now an icon in the title bar, like Activity and Settings.
 - Every icon button has the same quiet hover.
+- The Setup checklist is now part of **Troubleshoot**, which opens on first start when something is missing.
+- **Fix all** is the one way to repair everything at once. **Repair covers** in Settings and the Ctrl+K search take you there.
 - If the settings or collections file is damaged, Fit keeps a copy before starting fresh, and the troubleshooter can repair or restore it.
 
 ### Fixed
@@ -31,6 +33,9 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ### Removed
 
+- The separate Setup checklist window (use Troubleshoot).
+- **Regenerate all covers** and the **Fix covers** command (use Fix all).
+- The **Restart Steam** button in Settings. Fit still restarts Steam for you when **Restart Steam automatically** is on, and offers it after you change artwork.
 - The demo video and GIF.
 
 ## [1.0.0] - 2026-12-08
