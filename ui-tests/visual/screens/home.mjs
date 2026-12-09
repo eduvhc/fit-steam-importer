@@ -37,7 +37,8 @@ export default async function ({ page, snap, width, height }) {
           name: node.id || node.className, box: [box.x, box.y, box.width, box.height], color: style.color, bg, own: style.backgroundColor,
           transition: style.transitionDuration.split(",").map((value) => parseFloat(value) * (value.includes("ms") ? 1 : 1000)),
           transform: style.transform,
-          outside: kids.filter((kid) => kid.left < box.left - 0.5 || kid.right > box.right + 0.5 || kid.top < box.top - 0.5 || kid.bottom > box.bottom + 0.5).map((kid) => kid.name).concat(pseudo.filter(([top, right, w, h]) => top < 0 || right < 0 || w > box.width || h > box.height).map(() => "pseudo")),
+          // Covers lift and scale by 4 % on hover (transform only), so allow that much overhang on tiles.
+          outside: kids.filter((kid) => { const give = node.matches(".tile") ? Math.max(box.width, box.height) * 0.03 + 5 : 0.5; return kid.left < box.left - give || kid.right > box.right + give || kid.top < box.top - give || kid.bottom > box.bottom + give; }).map((kid) => kid.name).concat(pseudo.filter(([top, right, w, h]) => top < 0 || right < 0 || w > box.width || h > box.height).map(() => "pseudo")),
           overlap: neighbours.filter((rect) => rect.left < box.right - 0.5 && rect.right > box.left + 0.5 && rect.top < box.bottom - 0.5 && rect.bottom > box.top + 0.5).length,
         };
       }, selector);

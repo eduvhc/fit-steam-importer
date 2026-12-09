@@ -59,3 +59,14 @@ test("covers without art get a stable hue and a monogram", async () => {
   assert.equal(initialOf("  ötzi"), "Ö");
   assert.equal(initialOf("!!!"), "");
 });
+
+test("cover tilt stays within 6 degrees and maps the sheen to the pointer", async () => {
+  globalThis.matchMedia ??= () => ({ matches: false });
+  const { tiltAt } = await import("../ui/library/tilt.js");
+  const box = { left: 0, top: 0, width: 100, height: 150 };
+  assert.deepEqual(tiltAt(box, 50, 75), { rotateX: -0, rotateY: 0, sheenX: 50, sheenY: 50 });
+  const corner = tiltAt(box, 500, -500);
+  assert.equal(corner.rotateY, 6);
+  assert.equal(corner.rotateX, 6);
+  assert.equal(corner.sheenX, 100);
+});

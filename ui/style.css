@@ -2616,3 +2616,41 @@ h1 { font-size: var(--t-2xl); font-weight: 650; line-height: 1.08; letter-spacin
 .toast[data-tone="bad"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent), var(--shadow-2); background: color-mix(in srgb, var(--bad) 8%, #2a2e36f7); }
 .toast[data-tone="warn"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent), var(--shadow-2); background: color-mix(in srgb, var(--warn) 7%, #2a2e36f7); }
 .dialog-error:not(:empty) { width: fit-content; max-width: 100%; padding: 4px 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--bad) 11%, transparent); color: #ff9a90; }
+
+/* Cover hover, Steam library style: a small tilt toward the pointer, a lift and a moving sheen. No border.
+   tilt.js only sets --tilt-x/--tilt-y/--sheen-x/--sheen-y; everything else is transform and opacity. */
+.art {
+  transform: perspective(800px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(0) scale(1);
+  transition: transform 0.22s var(--ease), box-shadow 0.22s var(--ease);
+}
+.art::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  background: radial-gradient(circle at var(--sheen-x, 50%) var(--sheen-y, 0%), #ffffff38, #ffffff0a 38%, transparent 62%);
+  opacity: 0;
+  transition: opacity 0.22s var(--ease);
+  pointer-events: none;
+}
+.tile:hover .art,
+.tile:hover .art:is(*) {
+  transform: perspective(800px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg)) translateY(-4px) scale(1.04);
+  box-shadow: 0 24px 44px #000d, 0 8px 16px #0009;
+  will-change: transform;
+}
+.tile:hover .art::after { opacity: 1; }
+.tile:focus-visible .art {
+  transform: translateY(-4px) scale(1.04);
+  box-shadow: 0 24px 44px #000d, 0 8px 16px #0009;
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+.tile[aria-selected="true"] .art { outline: 3px solid var(--blue); outline-offset: 3px; }
+.tile:hover { position: relative; z-index: 2; }
+.badge-stack { top: 8px; right: 8px; bottom: 8px; max-width: calc(100% - 16px); }
+@media (prefers-reduced-motion: reduce) {
+  .tile:hover .art, .tile:hover .art:is(*), .tile:focus-visible .art { transform: none; box-shadow: 0 10px 24px #000b; }
+  .art::after { display: none; }
+}

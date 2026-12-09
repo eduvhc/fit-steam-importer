@@ -145,7 +145,9 @@ function checkLayout() {
       if (style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none") continue;
       if (node.scrollWidth > node.clientWidth + 1 && style.overflowX !== "visible") found.push("clipped text in " + (card.className + " " + (card.textContent || "")).slice(0, 60));
       const inner = node.getBoundingClientRect();
-      if (style.position !== "fixed" && (inner.right > box.right + 1 || inner.left < box.left - 1) && !card.matches(".title-tools, .action-bar"))
+      // A hovered or focused cover lifts and scales by 4 % (a transform, not layout), so it may overhang its tile by that much.
+      const give = card.matches(".tile") && node.closest(".art") ? box.width * 0.03 + 1 : 1;
+      if (style.position !== "fixed" && (inner.right > box.right + give || inner.left < box.left - give) && !card.matches(".title-tools, .action-bar"))
         found.push("spills out of " + card.className + ": " + (node.textContent || node.className).slice(0, 40));
     }
   }

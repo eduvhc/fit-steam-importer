@@ -15,6 +15,7 @@ import { icon } from "./icons.js";
 import { state, selection, key, view, beginPass, shell, reconcile, prune, cached, scopes, currentScope, selectedGames } from "./library/state.js";
 import { selectAll, choose, paintSelection } from "./library/selection.js";
 import { tileFor, grid } from "./library/grid.js";
+import { wireTilt } from "./library/tilt.js";
 import { navRow, collectionsHeading, newCollectionRow, search } from "./library/filters.js";
 
 export { gameKey, reconcile, selectedGames };
@@ -123,6 +124,7 @@ byId("collapse").onclick = () => {
   button.title = label;
 };
 byId("back-to-grid").onclick = () => showGrid();
+wireTilt(byId("shelves"));
 byId("attention-dismiss").onclick = () => {
   dismissedAt = shownCount;
   byId("attention-banner").hidden = true;
