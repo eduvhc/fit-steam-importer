@@ -165,3 +165,15 @@ byId("report-open").onclick = async () => {
     say(cleanError(error), "bad");
   }
 };
+
+// Live: rows re-check themselves when what they depend on changes, while the sheet is open.
+const LIVE = { deckOnline: ["deck-found", "deck-ssh", "deck-sign-in", "deck-space", "deck-steam"], steamRunning: ["steam"], vibepolloUp: ["vibepollo"], networkOnline: ["network"] };
+import("./live.js").then(({ store }) => {
+  let before = store.get();
+  store.subscribe((state) => {
+    const ids = Object.entries(LIVE).filter(([field]) => before[field] != null && state[field] != null && before[field] !== state[field]).flatMap(([, list]) => list);
+    before = state;
+    if (!sheet.open || running || !ids.length) return;
+    for (const check of checks.filter((item) => ids.includes(item.id))) runOne(check);
+  });
+});

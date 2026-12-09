@@ -133,7 +133,9 @@ fn the_deck_probe_sees_an_open_port_and_backs_off_when_offline() {
     for _ in 0..5 { probe.record(false, now); }
     assert_eq!(probe.delay(), DECK_LONGEST);
     assert!(!probe.due(now));
-    assert!(probe.record(true, now));
+    assert!(!probe.record(true, now), "one good answer after offline is not believed yet");
+    assert!(probe.due(now + fit::live::CONFIRM));
+    assert!(probe.record(true, now), "the second one is");
     assert_eq!(probe.delay(), DECK_EVERY);
 }
 
@@ -209,4 +211,20 @@ fn a_rescan_shows_the_old_list_until_it_ends_and_then_sends_only_changes() {
     let delta = differ.diff(&view(&running));
     assert_eq!(delta.upsert.iter().map(|game| game.name.as_str()).collect::<Vec<_>>(), ["B"]);
     assert!(delta.remove.is_empty() && delta.order.is_none());
+}
+
+#[test]
+fn a_flapping_link_never_flips_the_state_and_two_answers_do() {
+    use fit::live::Probe;
+    let now = std::time::Instant::now();
+    let mut probe = Probe::default();
+    assert!(probe.record(true, now));
+    for _ in 0..5 {
+        assert!(!probe.record(false, now));
+        assert!(!probe.record(true, now));
+    }
+    assert_eq!(probe.online, Some(true));
+    assert!(!probe.record(false, now));
+    assert!(probe.record(false, now));
+    assert_eq!(probe.online, Some(false));
 }

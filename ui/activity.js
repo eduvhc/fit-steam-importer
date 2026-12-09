@@ -1,7 +1,7 @@
 import { invoke, byId, gameKey } from "./common.js";
 import { iconTile } from "./icons.js";
 import { cleanError } from "./support-model.js";
-import { AREAS, areaOf, tileFor, freshEntries, toastLifetime, TOAST_LIMIT, TOAST_FRESH_SECONDS, toneOf, titleOf, groupByDay, drawerEntries, unseenProblems, GAME_HISTORY, relativeTime, exactTime, actionsFor } from "./activity-model.js";
+import { AREAS, areaOf, tileFor, freshEntries, toastLifetime, TOAST_LIMIT, TOAST_FRESH_SECONDS, toneOf, titleOf, groupByDay, drawerEntries, unseenProblems, GAME_HISTORY, relativeTime, exactTime, actionsFor, createGate, entryKey } from "./activity-model.js";
 
 let seen = null;
 let showAll = false;
@@ -121,9 +121,16 @@ export function renderActivity(entries, game, games) {
   toastNew(entries);
 }
 
+const shown = new Set();
+const gate = createGate();
+
 function toastNew(entries) {
   const newest = entries.length ? entries[entries.length - 1].time : 0;
-  for (const entry of freshEntries(entries, seen, Date.now() / 1000)) toast(entryToast(entry), toneOf(entry), [entry.kind, entry.game, entry.message].join("|"));
+  if (seen === null) for (const entry of entries) shown.add(entryKey(entry));
+  for (const entry of freshEntries(entries, seen, Date.now() / 1000, shown)) {
+    shown.add(entryKey(entry));
+    toast(entryToast(entry), toneOf(entry), [entry.kind, entry.game, entry.message].join("|"));
+  }
   seen = Math.max(seen ?? 0, newest, Math.floor(Date.now() / 1000) - TOAST_FRESH_SECONDS);
 }
 
@@ -188,8 +195,10 @@ export function toast(content, tone = "neutral", key = null) {
     schedule(same);
     stack.append(same);
     raiseToasts();
+    gate(key);
     return;
   }
+  if (typeof content === "string" && gate(key) === "repeat") return;
   const item = document.createElement("div");
   item.dataset.key = key;
   item.className = "toast";

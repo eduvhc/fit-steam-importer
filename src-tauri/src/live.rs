@@ -13,7 +13,11 @@ use std::{
 use tauri::{Emitter, Manager};
 
 pub const CHANNEL: &str = "fit://delta";
-pub const DECK_EVERY: Duration = Duration::from_secs(15);
+pub const DECK_EVERY: Duration = Duration::from_secs(10);
+/// While the window is hidden or minimised, presence is checked this often instead.
+pub const HIDDEN_EVERY: Duration = Duration::from_secs(30);
+/// A change is only believed after a second probe this much later, so a flapping link does not flicker.
+pub const CONFIRM: Duration = Duration::from_secs(2);
 pub const DECK_LONGEST: Duration = Duration::from_secs(120);
 
 #[derive(Serialize, Default, Clone)]
@@ -55,6 +59,9 @@ fn status_of(view: &Snapshot) -> Value {
         "progress": view.progress,
         "prompt": view.prompt,
         "deck_online": view.deck_online,
+        "steam_running": view.steam_running,
+        "vibepollo_up": view.vibepollo_up,
+        "network_online": view.network_online,
         "vibepollo_apps": view.vibepollo_apps,
         "undo": view.undo,
         "deck_note": view.deck_note,
@@ -192,12 +199,15 @@ pub fn reachable(host: &str, port: u16, timeout: Duration) -> bool {
 
 pub struct Probe {
     pub online: Option<bool>,
+    candidate: Option<bool>,
     next: Option<Instant>,
     delay: Duration,
+    /// The normal interval: shorter while the window is visible.
+    pub every: Duration,
 }
 
 impl Default for Probe {
-    fn default() -> Self { Self { online: None, next: None, delay: DECK_EVERY } }
+    fn default() -> Self { Self { online: None, candidate: None, next: None, delay: DECK_EVERY, every: DECK_EVERY } }
 }
 
 impl Probe {
@@ -205,15 +215,53 @@ impl Probe {
 
     pub fn delay(&self) -> Duration { self.delay }
 
+    /// True only when the state really changed: the first answer, or the same new answer twice in a row.
     pub fn record(&mut self, online: bool, now: Instant) -> bool {
-        self.delay = if online { DECK_EVERY } else if self.online == Some(false) { (self.delay * 2).min(DECK_LONGEST) } else { DECK_EVERY };
+        let changed = match self.online {
+            None => true,
+            Some(current) if current == online => false,
+            Some(_) if self.candidate == Some(online) => true,
+            Some(_) => {
+                self.candidate = Some(online);
+                self.next = Some(now + CONFIRM);
+                return false;
+            }
+        };
+        self.candidate = None;
+        self.delay = if online || changed { self.every } else { (self.delay * 2).clamp(self.every, DECK_LONGEST) };
         self.next = Some(now + self.delay);
-        let changed = self.online != Some(online);
         self.online = Some(online);
         changed
     }
 }
 
+/// Steam, Vibepollo and the internet: cheap local checks, published only when they change.
+#[derive(Default)]
+pub struct Presence { pub steam: Probe, pub vibepollo: Probe, pub network: Probe }
+
+fn sense(app: &tauri::AppHandle, shared: &Shared, presence: &mut Presence, every: Duration) {
+    use crate::system::Processes;
+    let now = Instant::now();
+    for (probe, field) in [(&mut presence.steam, 0), (&mut presence.vibepollo, 1), (&mut presence.network, 2)] {
+        probe.every = every;
+        if !probe.due(now) { continue; }
+        let value = match field {
+            0 => crate::system::WindowsProcesses.is_running("steam.exe").unwrap_or(false),
+            1 => reachable("127.0.0.1", 47990, Duration::from_millis(400)),
+            _ => reachable("store.steampowered.com", 443, Duration::from_millis(1500)),
+        };
+        if probe.record(value, Instant::now()) {
+            if let Ok(mut running) = shared.lock() {
+                match field { 0 => running.view.steam_running = Some(value), 1 => running.view.vibepollo_up = Some(value), _ => running.view.network_online = Some(value) }
+            }
+            let _ = app.emit("fit://presence", json!({ "field": field, "value": value }));
+        }
+    }
+}
+
+fn window_visible(app: &tauri::AppHandle) -> bool {
+    app.webview_windows().values().next().is_none_or(|window| window.is_visible().unwrap_or(true) && !window.is_minimized().unwrap_or(false))
+}
 fn watched_files(running: &Running) -> Vec<PathBuf> {
     let mut files = vec![PathBuf::from(vibepollo::APPS)];
     if let Some(vdf) = &running.steam_vdf { files.push(vdf.clone()); }
@@ -276,9 +324,13 @@ pub fn start(app: tauri::AppHandle) {
     }
     thread::spawn(move || {
         let mut probe = Probe::default();
+        let mut presence = Presence::default();
         let mut auto = AutoSync::default();
         loop {
             let settings = settings::current();
+            let every = if window_visible(&app) { DECK_EVERY } else { HIDDEN_EVERY };
+            probe.every = every;
+            sense(&app, &shared, &mut presence, every);
             let now = Instant::now();
             if !settings.deck_enabled || settings.deck_host.trim().is_empty() {
                 if probe.online.is_some() {

@@ -111,7 +111,40 @@ export const TOAST_FRESH_SECONDS = 15;
 
 export const toastLifetime = (tone) => (tone === "bad" ? null : 5000);
 
-export function freshEntries(entries, seen, nowSeconds) {
+export function freshEntries(entries, seen, nowSeconds, shown = new Set()) {
   if (seen === null) return [];
-  return entries.filter((entry) => entry.time > seen && entry.kind !== "info" && nowSeconds - entry.time <= TOAST_FRESH_SECONDS);
+  return entries.filter((entry) => entry.time >= seen && !shown.has(entryKey(entry)) && entry.kind !== "info" && nowSeconds - entry.time <= TOAST_FRESH_SECONDS);
 }
+
+// Live presence: one short message per real change, never for the first answer after start.
+export const PRESENCE = {
+  deckOnline: { on: ["Steam Deck connected", "good"], off: ["Steam Deck went offline", "neutral"] },
+  vibepolloUp: { on: ["Vibepollo is running again", "good"], off: ["Vibepollo stopped answering", "warn"] },
+  networkOnline: { on: ["Back online", "good"], off: ["No internet connection. Covers wait until it is back", "warn"] },
+};
+
+export function presenceChanges(before, after) {
+  const out = [];
+  for (const [field, words] of Object.entries(PRESENCE)) {
+    const was = before?.[field];
+    const now = after?.[field];
+    if (was == null || now == null || was === now) continue;
+    const [text, tone] = now ? words.on : words.off;
+    out.push({ field, text, tone, key: `presence|${field}|${now ? "on" : "off"}` });
+  }
+  return out;
+}
+
+// The same message within this window is counted on its toast, never shown twice.
+export const REPEAT_WINDOW_MS = 10000;
+
+export function createGate(windowMs = REPEAT_WINDOW_MS) {
+  const last = new Map();
+  return (key, now = Date.now()) => {
+    const before = last.get(key);
+    last.set(key, now);
+    return before != null && now - before < windowMs ? "repeat" : "new";
+  };
+}
+
+export const entryKey = (entry) => [entry.time, entry.kind, entry.game, entry.message].join("|");

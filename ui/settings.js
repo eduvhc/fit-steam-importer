@@ -396,3 +396,14 @@ export async function updateSettings(patch) {
   fill();
   await save();
 }
+
+// Live: the Deck and service cards follow presence changes while Settings is open.
+import("./live.js").then(({ store }) => {
+  let last = "";
+  store.subscribe((state) => {
+    const now = [state.deckOnline, state.steamRunning, state.vibepolloUp, state.networkOnline].join("|");
+    if (now === last) return;
+    last = now;
+    if (byId("settings-dialog").open) renderCards().catch(() => {});
+  });
+});

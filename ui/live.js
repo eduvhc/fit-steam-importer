@@ -1,5 +1,6 @@
 import { invoke, byId } from "./common.js";
 import { createStore, deckChip } from "./store.js";
+import { presenceChanges } from "./activity-model.js";
 import { settings } from "./settings.js";
 
 export const store = createStore();
@@ -150,6 +151,14 @@ export async function startLive(render) {
   await window.__TAURI__.event.listen(DELTA_CHANNEL, (event) => (loaded ? store.apply(event.payload) : pending.push(event.payload)));
   store.load(await invoke("snapshot"));
   loaded = true;
+  let presence = store.get();
+  store.subscribe((state) => {
+    for (const change of presenceChanges(presence, state)) {
+      for (const old of document.querySelectorAll(`#toasts .toast[data-key^="presence|${change.field}|"]`)) old.remove();
+      import("./activity.js").then(({ toast }) => toast(change.text, change.tone, change.key));
+    }
+    presence = state;
+  });
   for (const delta of pending) store.apply(delta);
   if (byId("scan-on-start").checked) startJob("scan");
 }

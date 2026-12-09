@@ -774,6 +774,45 @@ for (const [width, height] of sizes) {
     if (!report.open || !report.title || !report.summary.includes("<ip>") || report.files !== 2 || /os error/.test(report.summary)) problems.push("report preview: " + JSON.stringify(report));
     await snap("report-preview", 50);
     await page.evaluate(() => { document.getElementById("report-dialog").close(); window.__restoreChaos(); document.querySelectorAll(".toast").forEach((item) => item.remove()); });
+  }
+  if (width === 1280) {
+    // Live presence and notification repeats, all through delta events.
+    await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
+    let seq = 2000;
+    const delta = (body) => page.evaluate(([body, seq]) => window.__fitEvents["fit://delta"]({ payload: { seq, ...body } }), [body, ++seq]);
+    const state = () => page.evaluate(() => ({ chip: document.getElementById("deck-chip").getAttribute("aria-label"), toasts: [...document.querySelectorAll("#toasts .toast .toast-text")].map((node) => node.textContent) }));
+    await delta({ status: { deck_online: true, vibepollo_up: true, network_online: true } });
+    await page.waitForTimeout(100);
+    await delta({ status: { deck_online: false } });
+    await delta({ status: { deck_online: false } });
+    await page.waitForTimeout(150);
+    let seen = await state();
+    if (seen.chip !== "Deck offline" || seen.toasts.filter((text) => text === "Steam Deck went offline").length !== 1) problems.push("live: Deck offline " + JSON.stringify(seen));
+    await snap("live-deck-offline", 50);
+    await delta({ status: { deck_online: true } });
+    await page.waitForTimeout(150);
+    seen = await state();
+    if (seen.chip !== "Deck online" || seen.toasts.filter((text) => text === "Steam Deck connected").length !== 1) problems.push("live: Deck online " + JSON.stringify(seen));
+    await delta({ status: { network_online: false, vibepollo_up: false } });
+    await page.waitForTimeout(150);
+    seen = await state();
+    if (!seen.toasts.some((text) => text.startsWith("No internet")) || !seen.toasts.includes("Vibepollo stopped answering")) problems.push("live: network and Vibepollo " + JSON.stringify(seen));
+    await snap("live-services-down", 50);
+    await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
+    for (let i = 0; i < 3; i++) { await page.keyboard.press("F5"); await page.waitForTimeout(60); }
+    const entry = { time: Math.floor(Date.now() / 1000), kind: "deck-failed", game: null, message: "Deck sync failed", detail: "" };
+    await delta({ append: [entry] });
+    await delta({ append: [entry] });
+    await page.evaluate(async () => { const { toast } = await import("./activity.js"); toast("Could not reach the Deck.", "bad"); toast("Could not reach the Deck.", "bad"); });
+    await page.waitForTimeout(250);
+    seen = await state();
+    const count = (text) => seen.toasts.filter((item) => item === text).length;
+    if (count("Could not reach the Deck.") !== 1 || seen.toasts.length > 2) problems.push("live: repeated notifications " + JSON.stringify(seen));
+    await snap("live-no-repeats", 50);
+    await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
+    await delta({ status: { network_online: true, vibepollo_up: true } });
+    await page.waitForTimeout(100);
+    await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
   }  if (width === 1280) {
     await page.keyboard.press("Control+k");
     await page.keyboard.type("hades");
@@ -800,8 +839,8 @@ for (const [width, height] of sizes) {
       const removal = menu.runBulk(false, "vibepollo", [game]);
       await new Promise((resolve) => setTimeout(resolve, 50));
       const confirmOpen = document.getElementById("confirm-dialog").open;
-      window.__fitEvents["fit://delta"]({ payload: { seq: 900, status: { busy: true } } });
-      window.__fitEvents["fit://delta"]({ payload: { seq: 901, status: { busy: false, undo: 4242 } } });
+      window.__fitEvents["fit://delta"]({ payload: { seq: 5900, status: { busy: true } } });
+      window.__fitEvents["fit://delta"]({ payload: { seq: 5901, status: { busy: false, undo: 4242 } } });
       await removal;
       await new Promise((resolve) => setTimeout(resolve, 600));
       const button = document.querySelector("#toasts .toast-undo");
