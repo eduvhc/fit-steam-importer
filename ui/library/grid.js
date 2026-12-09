@@ -9,6 +9,7 @@ import { blankCovers } from "../fix-all.js";
 import { state, selection, key, view, shell, userScope, selectedGames } from "./state.js";
 import { choose, selectAll } from "./selection.js";
 import { wireTileDrag } from "./drag.js";
+import { hueOf, initialOf } from "./cover.js";
 
 function describe(game) {
   return (game.app_id == null ? "Non-Steam game" : "Steam game") + " · " + STATUS_LABELS[statusState(game)] + " · " + summary(game);
@@ -58,6 +59,8 @@ function placeholder(art, game) {
   name.append(title, find);
   art.prepend(name);
   art.dataset.placeholder = "true";
+  art.dataset.initial = initialOf(game.name);
+  art.style.setProperty("--hue", String(hueOf(game.name)));
 }
 
 function isBlank(image) {

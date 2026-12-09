@@ -51,3 +51,11 @@ test("every bundled SVG is clean, and the generic UI icons are Fluent", () => {
   const css = fs.readFileSync(new URL("../ui/style.css", import.meta.url), "utf8");
   for (const [, file] of css.matchAll(/url\("icons\/([^"]+)"\)/g)) assert.ok(fs.existsSync(new URL(file, dir)), file);
 });
+
+test("covers without art get a stable hue and a monogram", async () => {
+  const { hueOf, initialOf } = await import("../ui/library/cover.js");
+  assert.equal(hueOf("Portal"), hueOf("Portal"));
+  for (const name of ["a", "Game 1", "Ünïcode"]) assert.ok(hueOf(name) >= 185 && hueOf(name) < 255);
+  assert.equal(initialOf("  ötzi"), "Ö");
+  assert.equal(initialOf("!!!"), "");
+});
