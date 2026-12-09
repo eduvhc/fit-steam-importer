@@ -11,7 +11,7 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 - **Troubleshoot**: checks Steam, collections, Vibepollo, the network and the Deck one by one, with a one-click fix where it is safe and a link to the right help section.
 - **Report a problem**: a preview of exactly what would be shared, with IP addresses, Steam IDs, names, emails and passwords removed. Open it as a GitHub issue or save it as a zip; nothing is sent on its own.
 - Live status for Steam, Vibepollo and the network, next to the Deck. The Deck icon, Settings and the troubleshooter follow along as things come and go.
-- Fit checks for updates once a day and installs them with one click.
+- Fit checks for updates once a day, downloads them in the background with quiet progress, and **Restart to update** swaps the files in place with no installer window, reopening Fit where you were. Your settings, keys and history stay.
 - Large libraries stay quick: with 5,000 games the first covers show in about a third of a second, and covers off screen are only drawn when you scroll to them.
 - Keyboard and screen reader support checked against WCAG 2.1 AA on every screen. On a cover, Shift+F10 or the menu key opens its menu, including **Add to collection**, as an alternative to dragging.
 
@@ -27,6 +27,7 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ### Fixed
 
+- Closing Fit right after it starts could be ignored: the startup scan counted as a change in progress, so Fit asked to finish or cancel, and the next close request dismissed that question as **Keep open**. A scan no longer holds the close, the question is asked once, and a held close is logged with its reason.
 - The Deck no longer shows an update waiting after a sync when nothing changed.
 - Notifications no longer repeat; the same message is counted on one notice.
 - Labels are never cut off with "…".

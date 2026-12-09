@@ -225,7 +225,7 @@ Run it from any folder:
     powershell -ExecutionPolicy Bypass -File scripts\build.ps1            # build only
     powershell -ExecutionPolicy Bypass -File scripts\build.ps1 -Install   # test, build and install
 
-`-Install` runs the tests first (`scripts\test.ps1`) and stops if any fail. Then it closes the running app gracefully (as if you clicked ×; it waits up to 20 seconds and gives up rather than force-closing a busy app), backs up **D:\Games\Fit Steam Importer.exe** to the temp folder, copies in the new exe and starts it. If the window does not open, the backup is put back and started instead. If it opens, the script checks debug.log for the startup scan and deletes the backup. `-Target` installs to another path.
+`-Install` runs the tests first (`scripts\test.ps1`) and stops if any fail. Then it closes the running app gracefully with `scripts\close-fit.ps1` (see [Closing Fit](#closing-fit); if Fit is in the middle of a change it prints why and stops, never force-closing), backs up **D:\Games\Fit Steam Importer.exe** to the temp folder, swaps in the new exe in place (nothing is uninstalled; user data in the app data folder stays as it is and the script checks the Deck key, known hosts and settings are still there) and starts it. If the window does not open, the backup is put back and started instead. If it opens, the script checks debug.log for the startup scan and deletes the backup. `-Target` installs to another path.
 
 Game artwork is fetched at runtime from Steam. The app does not download, run, or install games from the internet. The only other download is Fit's own signed update (see [Updates](#updates)).
 
@@ -270,14 +270,23 @@ Add it to GitHub once:
 
 ### Updates
 
-Fit uses `tauri-plugin-updater` (with `tauri-plugin-process`) and reads `https://github.com/eduvhc/fit-steam-importer/releases/latest/download/latest.json`. The check runs in Rust (`updates.rs`: `update_check`, `update_install`) and the UI lives in `ui/updates.js`:
+Fit uses `tauri-plugin-updater` (with `tauri-plugin-process`) and reads `https://github.com/eduvhc/fit-steam-importer/releases/latest/download/latest.json`. The Rust side is `updates.rs` (`update_check`, `update_download`, `update_install`) and the UI is `ui/updates.js`. An update is an in-place swap, not a reinstall:
 
-- About five seconds after start, at most once a day (the last check time is kept in `localStorage`), Fit checks quietly. Errors are ignored and nothing is shown when Fit is up to date.
-- When a newer version exists, one small notification says **Update available** with a **Restart to update** button. Nothing installs until it is clicked.
-- **Settings > About & logs > Check for updates** checks now and says so when Fit is up to date.
-- Restart to update refuses while a job is running, downloads the installer, verifies its signature against the public key, runs it in passive mode and restarts Fit.
+- About five seconds after start, at most once a day (the last check time is kept in `localStorage`), Fit checks quietly. **Settings > About & logs > Check for updates** checks now.
+- When a newer version exists, one notification downloads it in the background and shows the progress quietly (**Downloading update · 42%**). The download is verified against the public key, then the notification says **Update ready** with **Restart to update**.
+- Restart to update refuses while a job is running. Otherwise Fit remembers where you were (collection, open game, Settings page) and runs the NSIS installer in **quiet** update mode (`installMode: "quiet"`, `/UPDATE /R`): no wizard and no admin prompt (Fit installs per user under `%LOCALAPPDATA%\Fit Steam Importer`). It replaces the program files and relaunches Fit on the same page.
+- A failed download or install shows one error notification with **Troubleshoot** and **Report problem**, and Fit keeps running the current version.
+- User data is never in the install folder. Settings, collections, the Deck key and `deck_known_hosts`, the store cache, `debug.log` and `logs\crash.log` live in `%LOCALAPPDATA%\local.fit.steamimporter`; the Deck password lives in Windows Credential Manager; cover PNGs live in the games folder's `_covers`. The installer touches none of these (only an uninstall with **Delete app data** ticked removes the app data folder).
 
-A copy built with `scripts\build.ps1` and copied to `D:\Games` updates the same way; the installer then installs Fit per user under `%LOCALAPPDATA%\Programs` and the old exe stays where it was.
+Why the whole signed installer (about 3.75 MB) and not only the exe: the Tauri updater installs only signed bundles (NSIS or MSI on Windows) and has no delta or exe-only format. Swapping the exe ourselves would mean our own signature check, replacing a running file and rollback, which the signed installer already does safely. At this size the download takes seconds, and quiet mode makes it look like a swap.
+
+`scripts\update-e2e.ps1` tests it end to end on this PC. It builds 1.0.0 and 9.9.9 under a separate test name and identifier (own install folder, app data and single-instance lock), signs them with the local key, serves a fake `latest.json` from 127.0.0.1, installs 1.0.0 quietly and seeds user data. Then it drives the real notification (check, download with progress, Restart to update) over the WebView2 debugging port. It passes when Fit relaunches as 9.9.9 with the seeded files unchanged, then closes and uninstalls the test copy. It needs the private key, so it does not run in CI.
+
+### Closing Fit
+
+A close request always does one of two things. If nothing is running, or only a scan (which only reads), Fit closes at once; the background watchers are plain threads and end with the process. If a change to Steam, Vibepollo or the Deck is running, Fit asks once: **Close anyway** or **Keep open**. Further close requests while the question is open bring it to the front, and every held close is written to `debug.log` as `Close held: …`.
+
+`scripts\close-fit.ps1` (used by `build.ps1`, `real-check.ps1` and `update-e2e.ps1`) posts one WM_CLOSE to Fit's main window, never to a dialog (where WM_CLOSE means Keep open), waits 20 seconds and, if Fit refused, prints the `Close held` reason. It never force-kills.
 
 ## Architecture
 

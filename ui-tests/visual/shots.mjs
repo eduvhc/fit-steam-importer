@@ -80,7 +80,9 @@ const replies = {
 const mock = `window.__TAURI__ = {
   core: { invoke: (command, args) => { (window.__calls ||= []).push([command, args]); const replies = (window.__replies ||= ${JSON.stringify(replies)});
     if (command === "collections_save") { replies.collections_view = { collections: args.list.map((item) => ({ ...item, id: item.id || "fit-c-" + item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), members: item.games })) }; return Promise.resolve(replies.collections_view); }
-    return command in replies ? Promise.resolve(replies[command]) : new Promise(() => {}); } },
+    if (command === "update_download") { args.progress.onmessage({ done: 42, total: 100 }); return new Promise((resolve) => setTimeout(() => resolve("1.1.0"), 600)); }
+    return command in replies ? Promise.resolve(replies[command]) : new Promise(() => {}); },
+    Channel: class { onmessage() {} } },
   event: { listen: async (name, callback) => { (window.__fitEvents ||= {})[name] = callback; return () => {}; } },
   app: { getVersion: async () => "1.0.0" },
   window: { getCurrentWindow: () => new Proxy({}, { get: () => async () => {} }) },
@@ -562,9 +564,14 @@ for (const [width, height] of sizes) {
   await snap("settings-toast", 50);
   await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
   await page.evaluate(() => { window.__replies.update_check = { version: "1.1.0", current: "1.0.0" }; return import("./updates.js").then((module) => module.checkForUpdates({ quiet: true })); });
-  await page.waitForTimeout(200);
-  const updateToast = await page.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map((item) => item.querySelector(".toast-text").textContent + "|" + item.querySelector(".toast-undo").textContent));
-  if (updateToast.join() !== "Update available|Restart to update") problems.push(`x${height} update notice: ${JSON.stringify(updateToast)}`);
+  const updateText = () => page.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map((item) => item.querySelector(".toast-text").textContent + "|" + (item.querySelector(".toast-undo").hidden ? "" : item.querySelector(".toast-undo").textContent)).join());
+  await page.waitForTimeout(150);
+  const downloading = await updateText();
+  if (downloading !== "Downloading update · 42%|") problems.push(`${width}x${height} update progress: ${JSON.stringify(downloading)}`);
+  await snap("update-downloading", 0);
+  await page.waitForTimeout(700);
+  const ready = await updateText();
+  if (ready !== "Update ready|Restart to update") problems.push(`${width}x${height} update ready: ${JSON.stringify(ready)}`);
   await snap("update-available", 50);
   await page.evaluate(() => { window.__replies.update_check = null; });
   await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));

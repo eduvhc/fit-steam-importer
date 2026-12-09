@@ -60,14 +60,15 @@ pub(crate) use commands::{artwork::*, clients::*, collections::*, deck::*, libra
 pub use commands::uninstall::{forget_game, uninstall_context, uninstall_plan};
 pub use commands::{artwork::steam_grid, deck::{deck_apply, deck_files, deck_plan, DeckPlan}};
 
-fn focus_existing() -> bool {
+fn focus_existing(identifier: &str, title: &str) -> bool {
     use windows_sys::Win32::{Foundation::{GetLastError, ERROR_ALREADY_EXISTS}, System::Threading::CreateMutexW, UI::WindowsAndMessaging::{FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE}};
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
-    let name = wide("Local\\FitSteamImporter.Single");
+    // The release identifier keeps the original name; a test build with another identifier gets its own.
+    let name = wide(&format!("Local\\FitSteamImporter.Single{}", identifier.strip_prefix("local.fit.steamimporter").unwrap_or(identifier)));
     unsafe {
         let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
         if mutex.is_null() || GetLastError() != ERROR_ALREADY_EXISTS { return false; }
-        let title = wide("Fit Steam Importer");
+        let title = wide(title);
         let window = FindWindowW(std::ptr::null(), title.as_ptr());
         if !window.is_null() {
             if IsIconic(window) != 0 { ShowWindow(window, SW_RESTORE); }
@@ -79,7 +80,9 @@ fn focus_existing() -> bool {
 
 pub fn run() {
     crashlog::install();
-    if focus_existing() { return; }
+    let context = tauri::generate_context!();
+    let (identifier, title) = (context.config().identifier.clone(), context.config().product_name.clone().unwrap_or_default());
+    if focus_existing(&identifier, &title) { return; }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -100,24 +103,32 @@ pub fn run() {
         })
         .manage(Arc::new(Mutex::new(Running::default())))
         .manage(live::Live::default())
+        .manage(updates::Pending::default())
         .invoke_handler(tauri::generate_handler![actions::menu_state, actions::test_game, actions::remove_admin_flag, actions::open_folder, actions::select_executable, actions::rename_game, actions::record_activity, hero_art, snapshot, begin_job, bulk_job, vibepollo_account, clients_list, clients_update, clients_preset, clients_unpair, get_settings, save_settings, integrations, restart_steam, vibepollo_test, vibepollo_force_sync,
-            fix_game_cover, open_location, vibepollo_sign_in, vibepollo_sign_out, deck_test, deck_sync, deck_cancel, deck_last_run, uninstall_preview, uninstall_game, deck_exclusions, deck_exclude, collections_view, collections_save, collections_sync_pc, sgdb_save_key, sgdb_test, sgdb_remove_key, sgdb_search, artwork_options, apply_artwork, apply_artwork_file, reset_artwork, set_logo_position, clear_activity, answer_prompt, undo_removal, inspect_drop, commands::deck_setup::deck_sign_in, commands::deck_setup::deck_save_password, commands::deck_setup::deck_forget_password, commands::deck_setup::deck_use_agent, commands::deck_setup::deck_find, commands::deck_setup::deck_use_key, commands::deck_setup::deck_trust_host, commands::deck_setup::deck_check, commands::support::troubleshoot_items, commands::support::troubleshoot_check, commands::support::troubleshoot_fix, commands::support::report_preview, commands::support::report_save, commands::support::report_open, commands::support::open_link, updates::update_check, updates::update_install])
+            fix_game_cover, open_location, vibepollo_sign_in, vibepollo_sign_out, deck_test, deck_sync, deck_cancel, deck_last_run, uninstall_preview, uninstall_game, deck_exclusions, deck_exclude, collections_view, collections_save, collections_sync_pc, sgdb_save_key, sgdb_test, sgdb_remove_key, sgdb_search, artwork_options, apply_artwork, apply_artwork_file, reset_artwork, set_logo_position, clear_activity, answer_prompt, undo_removal, inspect_drop, commands::deck_setup::deck_sign_in, commands::deck_setup::deck_save_password, commands::deck_setup::deck_forget_password, commands::deck_setup::deck_use_agent, commands::deck_setup::deck_find, commands::deck_setup::deck_use_key, commands::deck_setup::deck_trust_host, commands::deck_setup::deck_check, commands::support::troubleshoot_items, commands::support::troubleshoot_check, commands::support::troubleshoot_fix, commands::support::report_preview, commands::support::report_save, commands::support::report_open, commands::support::open_link, updates::update_check, updates::update_download, updates::update_install])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                let state = window.state::<Shared>();
-                if state.lock().is_ok_and(|state| state.view.busy) {
-                    api.prevent_close();
-                    use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-                    let window = window.clone();
-                    window.dialog().message("Fit is still working. Closing now can leave a Steam or Vibepollo change half done.")
-                        .title("Close Fit Steam Importer?")
-                        .kind(MessageDialogKind::Warning)
-                        .buttons(MessageDialogButtons::OkCancelCustom("Close anyway".into(), "Keep open".into()))
-                        .show(move |close| if close { let _ = window.destroy(); });
+                let shared = window.state::<Shared>().inner().clone();
+                match state::close_requested(&shared) {
+                    state::CloseChoice::Now => {}
+                    state::CloseChoice::AlreadyAsking => {
+                        api.prevent_close();
+                        let _ = window.set_focus();
+                    }
+                    state::CloseChoice::Ask => {
+                        api.prevent_close();
+                        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+                        let window = window.clone();
+                        window.dialog().message("Fit is still working. Closing now can leave a Steam or Vibepollo change half done.")
+                            .title("Close Fit Steam Importer?")
+                            .kind(MessageDialogKind::Warning)
+                            .buttons(MessageDialogButtons::OkCancelCustom("Close anyway".into(), "Keep open".into()))
+                            .show(move |close| { state::close_answered(&shared, close); if close { let _ = window.destroy(); } });
+                    }
                 }
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .unwrap_or_else(|error| { crashlog::record(&format!("Fit Steam Importer could not start: {error}")); std::process::exit(1) });
 }
 
@@ -125,6 +136,65 @@ pub fn run() {
 mod grid_tests {
     use std::{path::PathBuf, thread};
     use super::*;
+
+    fn closes_within(shared: &Shared, limit: std::time::Duration) -> state::CloseChoice {
+        let started = std::time::Instant::now();
+        let choice = state::close_requested(shared);
+        assert!(started.elapsed() < limit, "the close decision took {:?}", started.elapsed());
+        choice
+    }
+
+    #[test]
+    fn close_right_after_startup_is_immediate() {
+        let shared: Shared = Arc::new(Mutex::new(Running::default()));
+        assert_eq!(closes_within(&shared, std::time::Duration::from_secs(2)), state::CloseChoice::Now);
+    }
+
+    #[test]
+    fn close_during_and_after_a_scan_is_immediate() {
+        let shared: Shared = Arc::new(Mutex::new(Running::default()));
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        let (done, finished) = std::sync::mpsc::channel::<()>();
+        state::spawn_job(&shared, |running| { running.read_only_job = true; Ok(()) }, move |_, ()| { let _ = wait.recv(); let _ = done.send(()); 0 }).unwrap();
+        assert!(shared.lock().unwrap().view.busy);
+        assert_eq!(closes_within(&shared, std::time::Duration::from_secs(2)), state::CloseChoice::Now, "a scan only reads, so it must not hold the close");
+        release.send(()).unwrap();
+        finished.recv().unwrap();
+        for _ in 0..200 { if !shared.lock().unwrap().view.busy { break } thread::sleep(std::time::Duration::from_millis(5)); }
+        let running = shared.lock().unwrap();
+        assert!(!running.view.busy && !running.read_only_job, "the scan must release busy and the read-only flag");
+        drop(running);
+        assert_eq!(closes_within(&shared, std::time::Duration::from_secs(2)), state::CloseChoice::Now);
+    }
+
+    #[test]
+    fn close_while_watchers_run_is_immediate() {
+        let shared: Shared = Arc::new(Mutex::new(Running::default()));
+        let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let watchers: Vec<_> = (0..3).map(|_| {
+            let (shared, stop) = (shared.clone(), stop.clone());
+            thread::spawn(move || while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                if let Ok(mut running) = shared.lock() { running.view.steam_running = Some(!running.view.steam_running.unwrap_or(false)); }
+                thread::sleep(std::time::Duration::from_millis(1));
+            })
+        }).collect();
+        for _ in 0..20 { assert_eq!(closes_within(&shared, std::time::Duration::from_secs(2)), state::CloseChoice::Now); }
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        for watcher in watchers { watcher.join().unwrap(); }
+    }
+
+    #[test]
+    fn close_during_a_change_asks_once_and_never_ignores() {
+        let shared: Shared = Arc::new(Mutex::new(Running::default()));
+        let (release, wait) = std::sync::mpsc::channel::<()>();
+        state::spawn_job(&shared, |_| Ok(()), move |_, ()| { let _ = wait.recv(); 0 }).unwrap();
+        assert_eq!(state::close_requested(&shared), state::CloseChoice::Ask);
+        assert_eq!(state::close_requested(&shared), state::CloseChoice::AlreadyAsking, "a second request must not stack or dismiss the question");
+        state::close_answered(&shared, false);
+        assert_eq!(state::close_requested(&shared), state::CloseChoice::Ask, "after Keep open, the next close asks again");
+        state::close_answered(&shared, true);
+        release.send(()).unwrap();
+    }
 
     #[test]
     fn deck_status_ignores_path_case_and_slashes() {

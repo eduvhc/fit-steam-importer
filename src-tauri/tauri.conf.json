@@ -27,7 +27,7 @@
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDQ1NThGQ0IzMzk4QjgxQUIKUldTcmdZczVzL3hZUmZCMUVFclk5M0NUV3RsV09OODZOcEdiODFuM08rK2l4Z2RwLzZVNzFUSWQK",
       "endpoints": ["https://github.com/eduvhc/fit-steam-importer/releases/latest/download/latest.json"],
-      "windows": { "installMode": "passive" }
+      "windows": { "installMode": "quiet", "installerArgs": ["/R"] }
     }
   },
   "bundle": { "active": true, "targets": ["nsis", "msi"], "createUpdaterArtifacts": true, "publisher": "Fit Steam Importer", "shortDescription": "Adds your PC games to Steam, streaming and the Steam Deck", "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.png", "icons/icon.ico"] }

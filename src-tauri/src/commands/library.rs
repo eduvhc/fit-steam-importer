@@ -54,7 +54,8 @@ pub(crate) fn begin_job(root: String, action: String, restart: bool, state: Stat
 
 pub(crate) fn start_job(shared: Shared, root: PathBuf, action: String, restart: bool, history_path: PathBuf) -> Result<()> {
     let backend = Backend::real()?;
-    spawn_job(&shared, |_| Ok(()), move |shared, ()| {
+    let read_only = action == "scan";
+    spawn_job(&shared, move |running| { running.read_only_job = read_only; Ok(()) }, move |shared, ()| {
         log(shared, if action == "import" { "Checking launchers and artwork before adding games…" } else { "Scanning games and Steam…" });
         run_job(&backend, root, &action, restart, None, history_path, shared).unwrap_or_else(|error| { event(shared, "error", None, "Scan or import stopped", error); 1 })
     })

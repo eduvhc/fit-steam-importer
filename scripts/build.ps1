@@ -27,13 +27,14 @@ function Get-Running {
     Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path -ieq $Target) }
 }
 
-foreach ($process in @(Get-Running)) {
-    Write-Host "Closing Fit (PID $($process.Id))..."
-    [void]$process.CloseMainWindow()
-    if (-not $process.WaitForExit(20000)) {
-        throw 'Fit did not close within 20 seconds (it may be busy). Finish or close it, then run the install again.'
-    }
-}
+. (Join-Path $PSScriptRoot 'close-fit.ps1')
+foreach ($process in @(Get-Running)) { Close-Fit -Process $process -LogFile $logFile }
+
+# In-place update: only the exe is swapped. User data lives in the app data folder and is checked after.
+$dataDir = Split-Path $logFile
+$kept = 'settings.json', 'collections.json', 'deck.json', 'deck_known_hosts', 'deck_ed25519', 'deck_ed25519.pub', 'launch-tests.json'
+$before = @{}
+foreach ($name in $kept) { $file = Join-Path $dataDir $name; if (Test-Path $file) { $before[$name] = (Get-FileHash -LiteralPath $file).Hash } }
 
 $backup = Join-Path $env:TEMP 'Fit Steam Importer.exe.bak'
 $hadPrevious = Test-Path $Target
@@ -61,6 +62,8 @@ if (-not $window) {
 }
 
 Write-Host "Fit is running (PID $($process.Id)) with window '$($process.MainWindowTitle)'."
+$lost = @($before.Keys | Where-Object { -not (Test-Path (Join-Path $dataDir $_)) -or ($_ -like 'deck_*' -and (Get-FileHash -LiteralPath (Join-Path $dataDir $_)).Hash -ne $before[$_]) })
+if ($lost) { Write-Warning "User data missing after the update: $($lost -join ', ')" } else { Write-Host "User data kept ($($before.Count) files checked in the app data folder)." }
 $scanned = $false
 for ($i = 0; $i -lt 40 -and -not $scanned; $i++) {
     Start-Sleep -Milliseconds 500

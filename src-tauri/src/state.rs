@@ -129,6 +129,33 @@ pub struct Running {
     pub deck_skipped: std::collections::BTreeSet<String>,
     pub stash: crate::undo::Stash,
     pub held: Option<Vec<Game>>,
+    /// The running job only reads (a scan), so closing cannot leave anything half done.
+    pub read_only_job: bool,
+    /// The finish-or-cancel question is on screen.
+    pub asking_close: bool,
+}
+
+/// What a close request does. Never "ignore": either close now or ask (once) to finish or cancel.
+#[derive(Debug, PartialEq, Eq)]
+pub enum CloseChoice { Now, Ask, AlreadyAsking }
+
+/// Decides a close request and logs why when it is held, so scripts and reports can say why.
+pub fn close_requested(shared: &Shared) -> CloseChoice {
+    let (choice, reason) = {
+        let mut running = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !running.view.busy || running.read_only_job { return CloseChoice::Now; }
+        let job = running.view.progress.as_ref().map_or_else(|| "a change".to_owned(), |progress| progress.label.clone());
+        if running.asking_close { (CloseChoice::AlreadyAsking, format!("Close held: still asking whether to stop \"{job}\" (finish or cancel)")) }
+        else { running.asking_close = true; (CloseChoice::Ask, format!("Close held: \"{job}\" is changing Steam, Vibepollo or the Deck; asked to finish or cancel")) }
+    };
+    crate::activity::log(shared, reason);
+    choice
+}
+
+/// The finish-or-cancel question was answered.
+pub fn close_answered(shared: &Shared, close: bool) {
+    if let Ok(mut running) = shared.lock() { running.asking_close = false; }
+    crate::activity::log(shared, if close { "Close: closing anyway on request" } else { "Close: kept open to finish the change" });
 }
 
 pub type Shared = Arc<Mutex<Running>>;
@@ -160,6 +187,7 @@ impl Drop for BusyGuard {
         let mut running = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         self.0.clear_poison();
         running.view.busy = false;
+        running.read_only_job = false;
         running.view.progress = None;
         running.view.prompt = None;
         running.answer = None;

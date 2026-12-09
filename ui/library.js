@@ -635,6 +635,30 @@ onSettingsChange(() => renderShelf());
 
 let painted = {};
 
+const PLACE = "fit.resumePlace";
+
+// Remembers where you were so Fit reopens there after Restart to update.
+function savePlace() {
+  const settings = document.getElementById("settings-dialog");
+  const panel = settings?.open ? settings.querySelector(".settings-nav [aria-current]")?.dataset.panel : null;
+  localStorage.setItem(PLACE, JSON.stringify({ scope, game: openedGame() ? key(openedGame()) : null, panel }));
+}
+
+window.addEventListener("fit:before-update", savePlace);
+
+let resume = (() => {
+  try { return JSON.parse(localStorage.getItem(PLACE)); } catch { return null; } finally { localStorage.removeItem(PLACE); }
+})();
+export const resumedPanel = () => resume?.panel || null;
+
+function restorePlace() {
+  if (!resume || !library.length) return;
+  const { scope: saved, game } = resume;
+  resume = resume.panel ? { panel: resume.panel } : null;
+  if (saved && scopes().some((item) => item.id === saved)) setScope(saved);
+  if (game) openGame(game);
+}
+
 export function renderLibrary(games, working, log, progress) {
   const same = painted.games === games && painted.log === log && painted.progress === progress && painted.working === working;
   if (same) return;
@@ -648,6 +672,7 @@ export function renderLibrary(games, working, log, progress) {
     loadCollections(true);
   }
   if (painted.games !== games || painted.working !== working || painted.log !== log) renderShelf();
+  if (resume?.scope !== undefined) restorePlace();
   renderDrawer(log, progress, games, working);
   painted = { games, log, progress, working };
 }

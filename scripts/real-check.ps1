@@ -10,13 +10,9 @@ if (-not (Test-Path $Target)) { throw "Fit is not installed at $Target." }
 
 function Get-Fit { Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and ($_.Path -ieq $Target) } }
 
-function Stop-Fit {
-    foreach ($process in @(Get-Fit)) {
-        Write-Host "Closing Fit (PID $($process.Id))..."
-        [void]$process.CloseMainWindow()
-        if (-not $process.WaitForExit(20000)) { throw 'Fit did not close within 20 seconds (it may be busy). Nothing was changed; try again when it is idle.' }
-    }
-}
+. (Join-Path $PSScriptRoot 'close-fit.ps1')
+$LogFile = Join-Path $env:LOCALAPPDATA 'local.fit.steamimporter\debug.log'
+function Stop-Fit { foreach ($process in @(Get-Fit)) { Close-Fit -Process $process -LogFile $LogFile } }
 
 function Wait-Window($process) {
     for ($i = 0; $i -lt 40 -and -not $process.HasExited; $i++) {
