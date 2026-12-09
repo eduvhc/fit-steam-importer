@@ -59,6 +59,14 @@ function renderSteps() {
       const code = document.createElement("code");
       code.textContent = step.code;
       item.append(title, text, code);
+      if (step.link) {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "link-button small";
+        link.textContent = step.link.label;
+        link.onclick = () => invoke("support_open_link", { url: step.link.url }).catch((error) => toast(String(error), "warn"));
+        item.append(" ", link);
+      }
       return item;
     }),
   );

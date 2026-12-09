@@ -24,4 +24,5 @@ test("Trust the new key only appears after a host key change", () => {
 
 test("the steps give the exact commands to type on the Deck", () => {
   assert.deepEqual(SETUP_STEPS.map((step) => step.code), ["passwd", "sudo systemctl enable --now sshd"]);
+  assert.equal(SETUP_STEPS[1].link?.url, "https://github.com/eduvhc/decky-ssh-toggle", "the SSH step links SSH Toggle");
 });

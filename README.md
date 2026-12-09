@@ -40,7 +40,7 @@ One click adds a game to Vibepollo, so you can play it anywhere with Moonlight.
 <img src="docs/media/features/streaming.png" width="800" alt="A game page showing where the game is available">
 
 **Steam Deck sync you can watch.**
-Fit puts your PC games into the Deck's own library and shows every step, with a plain reason if one fails.
+Fit puts your PC games into the Deck's own library and shows every step, with a plain reason if one fails. For easy SSH, use [SSH Toggle for Decky](https://github.com/eduvhc/decky-ssh-toggle).
 
 <img src="docs/media/features/deck.png" width="800" alt="The Steam Deck sync steps">
 

@@ -5,6 +5,8 @@ use regex::Regex;
 use std::{path::Path, sync::OnceLock};
 
 pub const REPO: &str = "https://github.com/eduvhc/fit-steam-importer";
+/// SSH Toggle for Decky: switches the Deck's SSH on and off from the Quick Access Menu.
+pub const SSH_TOGGLE: &str = "https://github.com/eduvhc/decky-ssh-toggle";
 /// Browsers and GitHub accept longer, but past this a prefilled issue link starts to fail.
 pub const URL_LIMIT: usize = 7000;
 const LOG_TAIL: usize = 24 * 1024;
@@ -168,17 +170,31 @@ pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
     out
 }
 
-/// Only Fit's own GitHub pages open from the app.
+/// Only Fit's own GitHub pages, and the SSH Toggle plugin's, open from the app.
 pub fn open_link(url: &str) -> Result<()> {
-    if !url.starts_with(&format!("{REPO}/")) {
+    if !allowed_link(url) {
         return Err("Fit only opens its own GitHub pages.".into());
     }
     std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|error| format!("Could not open the browser: {error}").into())
 }
 
+fn allowed_link(url: &str) -> bool {
+    url.starts_with(&format!("{REPO}/")) || url == SSH_TOGGLE || url.starts_with(&format!("{SSH_TOGGLE}/"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_fit_and_ssh_toggle_links_are_allowed() {
+        assert!(allowed_link("https://github.com/eduvhc/decky-ssh-toggle"));
+        assert!(allowed_link("https://github.com/eduvhc/decky-ssh-toggle/releases"));
+        assert!(allowed_link("https://github.com/eduvhc/fit-steam-importer/blob/main/docs/steam-deck.md"));
+        assert!(!allowed_link("https://github.com/eduvhc/decky-ssh-toggle-evil"));
+        assert!(!allowed_link("https://github.com/eduvhc/decky-ssh-toggle.evil.com/x"));
+        assert!(!allowed_link("https://example.com/"));
+    }
 
     const SAMPLE: &str = "Connecting to deck@192.168.1.42 port 22\n\
         Steam ID 76561198012345678 · C:\\Users\\Alice\\AppData\\Local\\fit\\debug.log\n\

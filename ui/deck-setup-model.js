@@ -25,7 +25,10 @@ export function offers(info, result) {
   };
 }
 
+/** SSH Toggle for Decky: SSH on and off from the Quick Access Menu, never at boot. */
+export const SSH_TOGGLE = "https://github.com/eduvhc/decky-ssh-toggle";
+
 export const SETUP_STEPS = [
   { title: "Set a password on the Deck", text: "Switch the Deck to Desktop Mode, open Konsole and type:", code: "passwd" },
-  { title: "Turn on SSH", text: "In the same Konsole window, type:", code: "sudo systemctl enable --now sshd" },
+  { title: "Turn on SSH", text: "In the same Konsole window, type:", code: "sudo systemctl enable --now sshd", link: { label: "Get SSH Toggle for Decky", url: SSH_TOGGLE } },
 ];

@@ -8,12 +8,24 @@ Fit can put your PC games right into your Steam Deck's library. Each one shows u
 
 On the Deck, install **Moonlight** from the Discover store in Desktop Mode, and pair it with your PC.
 
+## Easiest way to turn on SSH
+
+[SSH Toggle](https://github.com/eduvhc/decky-ssh-toggle) is a small [Decky Loader](https://decky.xyz) plugin that switches SSH on and off from the Quick Access Menu. It never turns SSH on at boot, so it stays off unless you want it.
+
+1. Install [Decky Loader](https://decky.xyz) on the Deck.
+2. Install SSH Toggle from its [releases](https://github.com/eduvhc/decky-ssh-toggle/releases).
+3. Press the **...** button, open SSH Toggle and switch **SSH** on.
+4. Sync in Fit.
+5. Switch **SSH** off again when you're done.
+
+You still need a password on the Deck (step 1 below). If you'd rather not use a plugin, turn SSH on by hand as in step 2 below.
+
 ## Connect
 
 Fit signs in to the Deck with SSH, a standard way for one computer to sign in to another. Open **Settings → Steam Deck** and click **Set up** next to **Set up connection**. The sheet walks you through it:
 
 1. **Set a password on the Deck.** Switch the Deck to Desktop Mode, open **Konsole** and type `passwd`. Choose a password; you will type it in Fit in a moment.
-2. **Turn on SSH.** In the same Konsole window, type `sudo systemctl enable --now sshd` and enter the password again.
+2. **Turn on SSH.** In the same Konsole window, type `sudo systemctl enable --now sshd` and enter the password again. Or use [SSH Toggle](#easiest-way-to-turn-on-ssh) instead. The sheet links to it.
 3. **Find my Deck.** Fit looks for `steamdeck.local`, the name most home networks give the Deck. You can also type its address in **Deck address**.
 4. **Deck password.** Type the password and click **Save**. Fit keeps it only in Windows Credential Manager. It never shows it, logs it or writes it to a file.
 5. **Test connection.** You get one plain answer: connected, or what to fix.
@@ -43,7 +55,7 @@ Fit adds two collections on the Deck, **PC · Steam** and **PC · Non-Steam**. Y
 ## Something went wrong
 
 - **Deck not found:** check the address, or click **Find my Deck** in **Set up connection**.
-- **SSH is off on the Deck:** in Konsole, run `sudo systemctl enable --now sshd`.
+- **SSH is off on the Deck:** switch it on in [SSH Toggle](#easiest-way-to-turn-on-ssh), or in Konsole run `sudo systemctl enable --now sshd`.
 - **Wrong Deck password:** type it again in **Set up connection** and click **Save**.
 - **The Deck's SSH host key changed:** if you reset or reinstalled the Deck, click **Trust the new key**.
 - **Deck asleep or offline:** wake the Deck and make sure it is on the same network.

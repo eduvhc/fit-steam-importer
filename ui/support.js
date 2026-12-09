@@ -2,6 +2,7 @@
 // Troubleshoot (a live checklist with one safe fix per problem) and Report a problem (redacted preview, nothing uploaded).
 import { invoke, byId } from "./common.js";
 import { FIX_LABELS, MARKS, summaryOf, reportContext, defaultTitle, cleanError } from "./support-model.js";
+import { SSH_TOGGLE } from "./deck-setup-model.js";
 
 const sheet = byId("troubleshoot-dialog");
 const reportSheet = byId("report-dialog");
@@ -49,6 +50,14 @@ function row(check) {
     help.textContent = "Help";
     help.onclick = () => invoke("support_open_link", { url: check.doc }).catch((error) => say(cleanError(error), "warn"));
     tools.append(help);
+  }
+  if (check.id === "deck-ssh" && check.state === "fail") {
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "link-button small";
+    toggle.textContent = "Get SSH Toggle for Decky";
+    toggle.onclick = () => invoke("support_open_link", { url: SSH_TOGGLE }).catch((error) => say(cleanError(error), "warn"));
+    tools.append(toggle);
   }
   if (tools.childNodes.length) line.append(tools);
   return line;
