@@ -1,0 +1,253 @@
+import { ACTIONS } from "./words.js";
+import { runBulk, offered, preferred, setDeck, runManaged, removeChoices, openRemove } from "./game-menu.js";
+import { settings } from "./settings.js";
+import { toast } from "./activity.js";
+import { glyph, attention } from "./status.js";
+import { availability, primaryAction, stepActions, STEP_STATUS } from "./home-model.js";
+import { openArtwork } from "./artwork.js";
+import { invoke, byId, gameKey as key } from "./common.js";
+
+let artworkKey;
+let artworkRequest = 0;
+
+function paintArtwork(source) {
+  const img = byId("hero-image");
+  if (source) {
+    img.src = source;
+    img.hidden = false;
+    img.classList.remove("reveal");
+    void img.offsetWidth;
+    img.classList.add("reveal");
+  } else {
+    img.hidden = true;
+    img.removeAttribute("src");
+  }
+}
+
+
+export function renderHeader(game, chosen, busy) {
+  const many = chosen.length > 1;
+  byId("hero-label").textContent = many
+    ? chosen.length + " games selected"
+    : game
+      ? game.app_id == null
+        ? "Non-Steam game"
+        : "Steam game"
+      : "Library";
+  byId("game-name").textContent = many ? chosen.map((item) => item.name).join(", ") : "";
+  byId("featured").textContent = game?.name || "Your library";
+  byId("featured").title = game?.name || "";
+  byId("info-source").textContent = game ? (game.app_id == null ? "Games folder" : "Steam library") : "–";
+  byId("availability").replaceChildren(...(game && !many ? availabilityRow(game) : []));
+  byId("availability").closest(".availability-block").hidden = !game || many;
+  const reason = game && !many ? attention(game) : null;
+  renderAttention(game, reason);
+  renderLocation(game);
+  const targets = many ? chosen : game ? [game] : [];
+  const canAdd = !busy && offered(targets, true).length > 0;
+  const action = !many && !busy ? primaryAction(game, { addTarget: canAdd ? preferred(targets, true) : null }) : null;
+  const main = byId("add-main");
+  main.hidden = many ? !canAdd : !action;
+  main.dataset.tone = many ? "" : action?.tone || "";
+  main.textContent = many ? mainLabel(targets, true) : action?.label || "";
+  main.onclick = () => (many || action?.id === "add" ? runBulk(true, preferred(targets, true), targets) : runPrimary(action, game));
+  const change = byId("change-artwork");
+  change.hidden = !game || many || action?.id === "artwork" || (game.app_id == null && game.shortcut_id == null);
+  change.onclick = () => openArtwork(game);
+  const remove = byId("remove-open");
+  remove.hidden = !targets.length || !removeChoices(targets, { deckEnabled: !!settings().deckEnabled, excluded: settings().deckExcludedGames || [], idle: !busy }).length;
+  remove.onclick = () => openRemove(targets);
+  const signature = game ? [key(game), game.shortcut_id, game.app_id, game.cover?.length].join("|") : "";
+  if (signature === artworkKey) return;
+  artworkKey = signature;
+  loadArtwork(game, ++artworkRequest);
+}
+
+function mainLabel(targets, add) {
+  const first = preferred(targets, add);
+  if (!first) return add ? "Add" : "Remove";
+  return ACTIONS[(add ? "add-" : "remove-") + first];
+}
+
+async function loadArtwork(game, request) {
+  const logo = byId("game-logo");
+  logo.hidden = true;
+  logo.removeAttribute("src");
+  byId("featured").classList.remove("sr");
+  paintArtwork(game?.cover);
+  if (game?.shortcut_id == null && game?.app_id == null) return;
+  try {
+    const art = await invoke("hero_art", {
+      id: game.shortcut_id ?? null,
+      appId: game.app_id ?? null,
+    });
+    if (request !== artworkRequest || !art) return;
+    if (art.banner) paintArtwork(art.banner);
+    if (art.logo) {
+      logo.onload = () => {
+        if (request !== artworkRequest) return;
+        logo.hidden = false;
+        byId("featured").classList.add("sr");
+      };
+      logo.src = art.logo;
+    }
+  } catch {}
+}
+
+const STEP_GLYPHS = { steam: "steam", vibepollo: "stream", deck: "deck" };
+const openSteps = new Set();
+
+function availabilityRow(game) {
+  const deckEnabled = !!settings().deckEnabled;
+  const excluded = (settings().deckExcludedGames || []).includes(key(game));
+  return availability(game, { deckEnabled, excluded }).map((step) => {
+    const item = document.createElement("li");
+    item.className = "step-row";
+    item.dataset.state = step.state;
+    item.dataset.step = step.id;
+    const status = STEP_STATUS[step.state];
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "step-head";
+    const open = openSteps.has(step.id);
+    head.setAttribute("aria-expanded", String(open));
+    const mark = document.createElement("span");
+    mark.className = "step-mark";
+    mark.append(glyph(STEP_GLYPHS[step.id]));
+    const text = document.createElement("span");
+    text.className = "step-text";
+    const name = document.createElement("strong");
+    name.textContent = step.name;
+    const detail = document.createElement("span");
+    detail.textContent = step.detail;
+    text.append(name, detail);
+    const state = document.createElement("span");
+    state.className = "step-state";
+    const stateIcon = glyph(status.icon);
+    stateIcon.setAttribute("aria-hidden", "true");
+    const stateText = document.createElement("span");
+    stateText.textContent = status.text;
+    state.append(stateIcon, stateText);
+    head.append(mark, text, state);
+    head.onclick = () => {
+      if (openSteps.has(step.id)) openSteps.delete(step.id);
+      else openSteps.add(step.id);
+      item.replaceWith(availabilityRow(game).find((row) => row.dataset.step === step.id));
+    };
+    item.append(head);
+    if (step.toggle) item.append(deckToggle(game, step.toggle.on));
+    if (open) item.append(stepPanel(step, game, deckEnabled));
+    return item;
+  });
+}
+
+function stepPanel(step, game, deckEnabled) {
+  const panel = document.createElement("div");
+  panel.className = "step-panel";
+  const note = document.createElement("p");
+  note.textContent = step.detail + ".";
+  panel.append(note);
+  for (const action of stepActions(step, game, { deckEnabled })) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = action.danger ? "secondary-button danger" : "secondary-button";
+    button.textContent = action.label;
+    button.onclick = () => runStepAction(action.id, game);
+    panel.append(button);
+  }
+  return panel;
+}
+
+async function runStepAction(id, game) {
+  try {
+    if (id === "deck-settings") return (await import("./settings.js")).openLink("deck-settings");
+    if (id === "deck-sync") {
+      await invoke("deck_sync", { remove: false });
+      return (await import("./deck-run.js")).openLastRun();
+    }
+    const [verb, target] = id.split("-");
+    await runBulk(verb === "add", target, [game]);
+  } catch (error) {
+    toast(game.name + " · " + String(error), "bad");
+  }
+}
+
+function deckToggle(game, on) {
+  const button = document.createElement("button");
+  button.className = "deck-toggle";
+  button.type = "button";
+  button.setAttribute("role", "switch");
+  button.setAttribute("aria-checked", String(on));
+  button.setAttribute("aria-label", "Sync to Steam Deck");
+  button.title = on ? "Synced to the Steam Deck" : "Kept off the Steam Deck";
+  const track = document.createElement("span");
+  track.className = "switch";
+  track.setAttribute("aria-hidden", "true");
+  button.append(track);
+  button.onclick = () => setDeckSync([game], !on);
+  return button;
+}
+
+async function setDeckSync(games, include) {
+  try {
+    await setDeck(games, include);
+  } catch (error) {
+    toast(String(error), "bad");
+  }
+}
+
+async function runPrimary(action, game) {
+  if (!action) return;
+  try {
+    if (action.id === "fix-cover") {
+      await invoke("fix_game_cover", { key: key(game) });
+      toast("Fixing the cover of " + game.name + "…");
+      return;
+    }
+    await runManaged(action.id, game);
+  } catch (error) {
+    toast(game.name + " · " + String(error), "bad");
+  }
+}
+
+function renderAttention(game, reason) {
+  const box = byId("game-attention");
+  box.hidden = !reason;
+  if (!reason) return box.replaceChildren();
+  const text = document.createElement("span");
+  text.textContent = "Needs attention: " + reason;
+  box.replaceChildren(glyph("attention"), text);
+  const fix = game.cover_issue ? { id: "fix-cover", label: "Fix" } : game.app_id == null ? { id: "executable", label: "Choose executable" } : null;
+  if (fix) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "attention-fix";
+    button.textContent = fix.label;
+    button.onclick = () => runPrimary(fix, game);
+    box.append(button);
+  }
+}
+
+function renderLocation(game) {
+  const cell = byId("hero-detail");
+  const path = game?.target || game?.folder || "";
+  if (!path) return cell.replaceChildren("–");
+  const text = document.createElement("code");
+  text.className = "location-path";
+  text.textContent = path;
+  text.title = path;
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "link-button";
+  copy.textContent = "Copy";
+  copy.onclick = async () => {
+    await navigator.clipboard.writeText(path);
+    toast("Path copied.", "good");
+  };
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "link-button";
+  open.textContent = "Open folder";
+  open.onclick = () => runManaged("explorer", game).catch((error) => toast(String(error), "bad"));
+  cell.replaceChildren(text, copy, open);
+}

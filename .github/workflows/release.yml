@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build installer and draft the release
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Skip if a release for this tag already exists
+        id: existing
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release view $env:GITHUB_REF_NAME --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) { Write-Host "Release $env:GITHUB_REF_NAME already exists; nothing to build."; "skip=true" >> $env:GITHUB_OUTPUT } else { "skip=false" >> $env:GITHUB_OUTPUT }
+          exit 0
+
+      - name: Check the tag matches the app version
+        if: steps.existing.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match version $version in tauri.conf.json" }
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.existing.outputs.skip != 'true'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.existing.outputs.skip != 'true'
+        with:
+          workspaces: src-tauri
+
+      - uses: actions/setup-node@v4
+        if: steps.existing.outputs.skip != 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Node packages (Tauri CLI)
+        if: steps.existing.outputs.skip != 'true'
+        run: npm ci
+
+      - uses: tauri-apps/tauri-action@v1
+        if: steps.existing.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Fit Steam Importer ${{ github.ref_name }}
+          releaseBody: |
+            Download **Fit.Steam.Importer_*_x64-setup.exe** below and run it. The MSI is there for managed installs.
+
+            The installer is not Authenticode-signed, so Windows SmartScreen may say it "protected your PC": choose **More info**, then **Run anyway**.
+
+            Fit already installed? It offers this update on its own (Settings > About & logs > Check for updates).
+          generateReleaseNotes: true
+          releaseDraft: true
+          prerelease: false
+          updaterJsonPreferNsis: true
+          args: --ci

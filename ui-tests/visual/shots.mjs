@@ -1,0 +1,642 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+let chromium;
+try {
+  ({ chromium } = await import("playwright"));
+} catch {
+  console.log("Playwright is not installed; skipping screenshots.");
+  process.exit(0);
+}
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../ui");
+const out = path.resolve(process.argv[2] || path.join(root, "../ui-tests/visual/out"));
+fs.mkdirSync(out, { recursive: true });
+for (const file of fs.readdirSync(out)) if (file.endsWith(".png")) fs.rmSync(path.join(out, file));
+
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".wasm": "application/wasm" };
+const server = http.createServer((request, response) => {
+  const file = path.join(root, decodeURIComponent(new URL(request.url, "http://x").pathname));
+  if (!file.startsWith(root) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    response.writeHead(404).end();
+    return;
+  }
+  response.writeHead(200, { "content-type": types[path.extname(file)] || "application/octet-stream" }).end(fs.readFileSync(file));
+});
+await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+const base = "http://127.0.0.1:" + server.address().port + "/index.html";
+
+const now = Math.floor(Date.now() / 1000);
+const long = "The Extraordinarily Long Named Adventure of the Endless Title That Never Stops: Definitive Director's Cut";
+const games = [
+  { name: "Portal 2", app_id: 620, vibepollo: "synced", deck: true },
+  { name: "Hades", shortcut_id: 7, target: "D:\\Games\\Hades\\Hades.exe", vibepollo: "added", deck: false },
+  { name: long, shortcut_id: 8, target: "D:\\Games\\Long\\" + long + "\\game.exe", vibepollo: "added", deck: true, cover_issue: "Vibepollo has no cover" },
+  { name: "Odd Launcher", target: "", folder: "D:\\Games\\Odd", status: "Needs review", note: "Multiple likely launchers." },
+  ...Array.from({ length: 14 }, (_, index) => ({ name: "Game " + (index + 1), app_id: 1000 + index, vibepollo: index % 2 ? "synced" : null })),
+];
+const log = [
+  { kind: "steam-added", game: "D:\\Games\\Hades\\Hades.exe", message: "Added to Steam", time: now - 7200, detail: "" },
+  { kind: "vibepollo-added", game: "app:620", message: "Added to Vibepollo", time: now - 600, detail: "" },
+  { kind: "deck", message: "Steam Deck sync finished · 2 added, 1 updated, 0 removed with a fairly long summary line", time: now - 300, detail: "Shortcuts written" },
+  { kind: "error", message: "Vibepollo did not answer: connection refused by the remote host at 127.0.0.1:47990", time: now - 90000, detail: "raw" },
+];
+const run = {
+  id: 3, kind: "sync", target: "deck@steamdeck.local", started: now - 30, outcome: "failed",
+  steps: [
+    { id: "connect", title: "Connecting", status: "done", durationMs: 820, summary: "deck@steamdeck.local", details: [] },
+    { id: "read", title: "Reading the Deck's Steam state", status: "done", durationMs: 1400, summary: "18 shortcuts", details: ["user 123456789"] },
+    { id: "plan", title: "Planning", status: "done", durationMs: 30, summary: "1 to add", details: ["Add: " + long] },
+    { id: "artwork", title: "Uploading artwork", status: "failed", durationMs: 9000, summary: "", details: [], done: 12, total: 59, bytes: 3_400_000, problem: { title: "Deck asleep or offline", hint: "Wake the Steam Deck.", raw: "ssh: connect to host steamdeck.local port 22: Connection timed out" } },
+    { id: "shortcuts", title: "Writing shortcuts.vdf", status: "skipped", summary: "", details: [] },
+  ],
+};
+const replies = {
+  snapshot: { seq: 1, busy: false, waiting: false, outcome: 0, progress: null, prompt: null, deck_online: true, games, log },
+  bulk_job: null,
+  deck_exclude: [],
+  undo_removal: null,
+  begin_job: null,
+  inspect_drop: { kind: "dir", folder: "D:\Games", exe: null, inside: false },
+  get_settings: { gamesFolder: "D:\\Games", coverSize: 150, showBadges: true, deckEnabled: true, sort: "name", deckExcludedGames: [], deckHost: "steamdeck.local", deckUser: "deck", windowTimeout: 90, settleSeconds: 5, closeGrace: 8, collectionOrder: "local-first", historyLength: 200, maxCoverKb: 1024 },
+  collections_view: { collections: [{ id: "fit-c-favourites-1", name: "Favourites", games: ["app:620", "D:\\Games\\Hades\\Hades.exe"], syncPc: false, syncDeck: true, members: ["app:620", "D:\\Games\\Hades\\Hades.exe"] }] },
+  integrations: { steam: { path: "C:\\Program Files (x86)\\Steam", account: "player", running: true, shortcuts: "C:\\Program Files (x86)\\Steam\\userdata\\12345678\\config\\shortcuts.vdf" }, vibepolloUrl: "https://localhost:47990", vibepolloUser: "admin", sgdbKey: true },
+  deck_exclusions: [],
+  clients_list: [
+    { uuid: "a", name: "Steam Deck", connected: true, lastSeen: (now - 60) * 1000, perm: 117440512, displayMode: "1280x800x60", allowClientCommands: true },
+    { uuid: "b", name: "Living room Shield TV with an unusually long device name", connected: false, lastSeen: (now - 86400 * 3) * 1000, perm: 33554432, displayMode: "", allowClientCommands: false },
+  ],
+  deck_last_run: run,
+  update_check: null,
+  uninstall_preview: { game: long, total: 4_265_000_000, items: [{ label: "Game folder", bytes: 4_264_000_000, path: "D:\\Games\\Long\\" + long }, { label: "Steam Deck shortcut and artwork", note: "Removed now if the Deck is reachable, otherwise on the next Deck sync." }], leftovers: [{ label: "Saved games", bytes: 2_000_000, path: "C:\\Users\\Player\\Saved Games\\" + long, save: true }] },
+};
+const mock = `window.__TAURI__ = {
+  core: { invoke: (command, args) => { (window.__calls ||= []).push([command, args]); const replies = (window.__replies ||= ${JSON.stringify(replies)});
+    if (command === "collections_save") { replies.collections_view = { collections: args.list.map((item) => ({ ...item, id: item.id || "fit-c-" + item.name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), members: item.games })) }; return Promise.resolve(replies.collections_view); }
+    return command in replies ? Promise.resolve(replies[command]) : new Promise(() => {}); } },
+  event: { listen: async (name, callback) => { (window.__fitEvents ||= {})[name] = callback; return () => {}; } },
+  app: { getVersion: async () => "1.0.0" },
+  window: { getCurrentWindow: () => new Proxy({}, { get: () => async () => {} }) },
+};`;
+
+const sizes = [[800, 600], [1280, 800], [1920, 1080], [2560, 1440]];
+const problems = [];
+const shots = [];
+
+function checkLayout() {
+  const found = [];
+  const toasts = [...document.querySelectorAll("#toasts .toast")];
+  if (toasts.length > 2) found.push(toasts.length + " toasts at once");
+  const focused = document.activeElement?.matches?.("input, select, textarea") ? document.activeElement.getBoundingClientRect() : null;
+  for (const item of toasts) {
+    const box = item.getBoundingClientRect();
+    if (focused && box.right > focused.left && box.left < focused.right && box.bottom > focused.top && box.top < focused.bottom) found.push("toast covers the focused field");
+  }
+  for (const tile of document.querySelectorAll(".tile")) {
+    const names = [...tile.querySelectorAll(".art-title, .tile-name")].filter((node) => node.getClientRects().length && getComputedStyle(node).visibility !== "hidden");
+    if (names.length > 1) found.push("title shown twice on " + names[0].textContent.slice(0, 30));
+  }
+  const doc = document.scrollingElement;
+  if (doc.scrollWidth > window.innerWidth + 1) found.push("page scrolls sideways by " + (doc.scrollWidth - window.innerWidth) + "px at " + [...document.querySelectorAll("body *")].filter((node) => node.getClientRects().length && node.getBoundingClientRect().right > window.innerWidth + 1).map((node) => node.id || node.className || node.tagName).slice(0, 3).join(", "));
+  const visible = (node) => {
+    const box = node.getBoundingClientRect();
+    return box.width > 0 && box.height > 0 && getComputedStyle(node).visibility !== "hidden";
+  };
+  for (const node of document.querySelectorAll("main, .page, .settings-body, dialog[open], dialog[open] *, .shell")) {
+    if (!visible(node)) continue;
+    const style = getComputedStyle(node);
+    if (["auto", "scroll"].includes(style.overflowX) && node.scrollWidth > node.clientWidth + 1 && !node.matches(".grid.row, .index-row, pre, .run-raw, textarea"))
+      found.push("sideways scroll in " + (node.id || node.className || node.tagName));
+  }
+  for (const card of document.querySelectorAll(".tile, .step-row, .entry, .integration, .run-step, .uninstall-row, .title-tools, .action-bar")) {
+    if (!visible(card)) continue;
+    const box = card.getBoundingClientRect();
+    for (const node of [card, ...card.querySelectorAll("*")]) {
+      if (!visible(node) || node.closest(".badge-stack")) continue;
+      const style = getComputedStyle(node);
+      if (style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none") continue;
+      if (node.scrollWidth > node.clientWidth + 1 && style.overflowX !== "visible") found.push("clipped text in " + (card.className + " " + (card.textContent || "")).slice(0, 60));
+      const inner = node.getBoundingClientRect();
+      if (style.position !== "fixed" && (inner.right > box.right + 1 || inner.left < box.left - 1) && !card.matches(".title-tools, .action-bar"))
+        found.push("spills out of " + card.className + ": " + (node.textContent || node.className).slice(0, 40));
+    }
+  }
+  for (const stack of document.querySelectorAll(".badge-stack")) {
+    const art = stack.closest(".art");
+    if (!visible(art)) continue;
+    const cover = art.getBoundingClientRect();
+    const title = art.querySelector(".art-title");
+    const range = title ? document.createRange() : null;
+    range?.selectNodeContents(title);
+    const text = range?.getBoundingClientRect();
+    for (const badge of stack.children) {
+      const box = badge.getBoundingClientRect();
+      if (box.left < cover.left - 0.5 || box.right > cover.right + 0.5 || box.top < cover.top - 0.5 || box.bottom > cover.bottom + 0.5)
+        found.push("badge outside cover: " + badge.title);
+      if (text && box.right > text.left && box.left < text.right && box.bottom > text.top && box.top < text.bottom)
+        found.push("badge covers the title: " + badge.title + " on " + title.textContent.slice(0, 30));
+    }
+  }
+  return found;
+}
+
+async function collectionChecks(page, size, snap) {
+  const fail = (text) => problems.push(`${size} collections: ${text}`);
+  const saved = () => page.evaluate(() => (window.__replies.collections_view.collections.find((item) => item.name === "Favourites") || { games: null }).games);
+  const row = (name) => page.locator("#game-index .nav-row", { hasText: name }).first();
+  const toastUndo = () => page.locator("#toasts .toast-undo").last();
+  const undo = async () => ((await toastUndo().isVisible()) ? toastUndo().click() : fail("no Undo toast"));
+  await page.evaluate(() => import("./library.js").then((module) => module.showGrid()));
+  await row("All games").click();
+  const rows = await page.evaluate(() => [...document.querySelectorAll("#game-index .nav-row:not(.nav-new)")].map((node) => ({ text: node.querySelector(".nav-title")?.textContent, icon: node.querySelector(".nav-icon")?.dataset.icon, title: node.title, lock: !!node.querySelector(".nav-lock") })));
+  const iconOf = (text) => rows.find((row) => row.text === text)?.icon;
+  if (iconOf("All games") !== "library" || iconOf("Steam games") !== "steam" || iconOf("Non-Steam games") !== "game" || iconOf("Favourites") !== "collections") fail("sidebar rows are missing their icons: " + JSON.stringify(rows));
+  if (rows.some((row) => row.lock) || !/Automatic/.test(rows.find((row) => row.text === "Steam games")?.title || "")) fail("kind rows should have no lock glyph, only a tooltip");
+  if (!(await page.evaluate(() => document.querySelector('#game-index .nav-row[data-collection="fit-c-favourites-1"] .collection-deck')?.title === "Syncs to Steam Deck"))) fail("a Deck-synced collection has no Steam Deck icon");
+  const covers = await page.evaluate(() => [...document.querySelectorAll("#shelves .tile")].map((tile) => ({ key: tile.dataset.key, badges: tile.querySelectorAll(".cover-badge:not(.ready-everywhere)").length, ready: !!tile.querySelector(".ready-everywhere"), placeholder: tile.querySelector(".art[data-placeholder]") ? tile.querySelector(".art-title")?.textContent || "" : null, find: !!tile.querySelector(".find-art") })));
+  const portal = covers.find((item) => item.key === "app:620");
+  if (!portal || portal.badges || !portal.ready) fail("a game that is everywhere should have no badges and a Ready everywhere check: " + JSON.stringify(portal));
+  const bare = covers.filter((item) => item.placeholder !== null);
+  if (!bare.length || bare.some((item) => !item.placeholder || !item.find)) fail("placeholders need a title and Find artwork: " + JSON.stringify(bare));
+  const source = page.locator("#shelves .tile", { hasText: "Game 1" }).first();
+  await source.scrollIntoViewIfNeeded();
+  const from = await source.boundingBox();
+  const to = await row("Favourites").boundingBox();
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+  await page.mouse.move(to.x + 40, to.y + to.height / 2, { steps: 12 });
+  await page.mouse.move(to.x + 44, to.y + to.height / 2, { steps: 2 });
+  await page.waitForTimeout(80);
+  if (!(await row("Favourites").evaluate((node) => node.classList.contains("drop-target")))) fail("no drop highlight on the collection while dragging over it");
+  await snap("collection-drop", 0);
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  let games = await saved();
+  if (games?.length !== 3) fail("dropping a cover on a collection did not add it: " + JSON.stringify(games));
+  if (!(await toastUndo().isVisible())) fail("no Undo after adding to a collection");
+  await undo();
+  await page.waitForTimeout(200);
+  games = await saved();
+  if (games?.length !== 2) fail("Undo did not take the game back out: " + JSON.stringify(games));
+
+  const tileFor = (name) => page.locator("#shelves .tile", { hasText: name }).first();
+  await tileFor("Game 2").click({ modifiers: ["Control"] });
+  await tileFor("Game 3").click({ modifiers: ["Control"] });
+  await tileFor("Game 3").dragTo(row("Favourites"));
+  await page.waitForTimeout(200);
+  games = await saved();
+  if (!games?.includes("app:1001") || !games.includes("app:1002")) fail("a Ctrl multi-select drag should add both games: " + JSON.stringify(games));
+  await undo();
+  await page.waitForTimeout(200);
+  if ((await saved())?.length !== 2) fail("Undo did not take the dragged games back out");
+  await page.keyboard.press("Escape");
+
+  await row("Favourites").click();
+  await page.waitForTimeout(100);
+  await page.locator('#shelves .tile[data-key="app:620"]').dragTo(row("All games"));
+  await page.waitForTimeout(200);
+  games = await saved();
+  if (games?.length !== 1 || games.includes("app:620")) fail("dragging a cover out of the collection did not remove it: " + JSON.stringify(games));
+  await undo();
+  await page.waitForTimeout(200);
+  if ((await saved())?.length !== 2) fail("Undo did not put the dragged-out game back");
+  const edges = await page.evaluate(() => ({ search: document.querySelector(".title-search").getBoundingClientRect().left, cover: document.querySelector("#shelves .tile").getBoundingClientRect().left }));
+  if (Math.abs(edges.search - edges.cover) > 1) fail("search is not aligned with the first cover inside a collection: " + JSON.stringify(edges));
+
+  await row("Favourites").click();
+  await page.waitForTimeout(100);
+  const order = () => page.evaluate(() => [...document.querySelectorAll("#shelves .tile")].map((tile) => tile.dataset.key));
+  const before = await order();
+  if (before[0] !== "app:620") fail("a collection should keep its own order, got " + before.join(", "));
+  await page.locator("#shelves .tile").nth(1).dragTo(page.locator("#shelves .tile").nth(0));
+  await page.waitForTimeout(200);
+  const after = await order();
+  if (after[0] !== before[1]) fail("dragging a cover onto another did not reorder: " + after.join(", "));
+
+  await page.locator('#shelves .tile[data-key="app:620"]').click({ button: "right" });
+  await page.waitForTimeout(150);
+  const remove = page.locator('#game-menu [data-action="collection-remove"]');
+  if (!(await remove.isVisible()) || !/Favourites/.test(await remove.textContent())) fail("the right-click menu has no Remove from Favourites");
+  await page.locator('#game-menu [data-action="collection-open"]').click();
+  const targets = await page.evaluate(() => [...document.querySelectorAll("#game-menu .collection-targets button")].map((node) => node.textContent + ":" + (node.getAttribute("aria-checked") || "")));
+  if (!targets.some((text) => text === "Favourites:true") || !targets.includes("New collection…:")) fail("Add to collection checklist: " + targets.join(" | "));
+  await snap("collection-checklist", 100);
+  await remove.click();
+  await page.waitForTimeout(200);
+  if ((await saved())?.length !== 1) fail("Remove from collection did not remove the game");
+  await undo();
+  await page.waitForTimeout(200);
+
+  await row("Favourites").click({ button: "right" });
+  await page.waitForTimeout(100);
+  const del = page.locator('#collection-menu [data-action="delete"]');
+  const look = await del.evaluate((node) => ({ text: node.textContent.trim(), color: getComputedStyle(node).color, width: node.getBoundingClientRect().width }));
+  if (look.text !== "Delete collection" || look.width < 60) fail("Delete collection is not a visible labelled item: " + JSON.stringify(look));
+  await snap("collection-menu", 100);
+  await del.click();
+  await page.waitForTimeout(200);
+  if ((await saved()) !== null) fail("Delete collection did not delete it");
+  await undo();
+  await page.waitForTimeout(200);
+  if ((await saved())?.length !== 2) fail("Undo did not bring the collection back");
+
+  await row("Favourites").locator(".nav-title").dblclick();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("Best");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(200);
+  if (!(await page.evaluate(() => window.__replies.collections_view.collections.some((item) => item.name === "Best")))) fail("double-click rename did not save");
+  await row("+ New collection").click();
+  await page.keyboard.type("Co-op night");
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(200);
+  if (!(await page.locator("#game-index .nav-row", { hasText: "Co-op night" }).count())) fail("+ New collection did not create a collection");
+  await page.evaluate(() => {
+    const list = window.__replies.collections_view.collections.filter((item) => item.name !== "Co-op night").map((item) => ({ ...item, name: item.name === "Best" ? "Favourites" : item.name }));
+    window.__replies.collections_view = { collections: list };
+    return import("./collections.js").then((module) => module.loadCollections());
+  });
+  await row("All games").click();
+  await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
+}
+
+
+async function refreshChecks(page, size) {
+  const fail = (text) => problems.push(`${size} refresh: ${text}`);
+  await page.evaluate(() => import("./library.js").then((module) => module.showGrid()));
+  await page.locator("#game-index .nav-row", { hasText: "All games" }).first().click();
+  await page.evaluate(() => {
+    window.__marker = "kept";
+    window.__replaced = [];
+    document.querySelector("main").scrollTop = 260;
+    window.__observer = new MutationObserver((records) => {
+      for (const record of records) for (const node of record.removedNodes) if (node.querySelector?.(".tile")) window.__replaced.push(node.querySelector(".tile").dataset.key);
+    });
+    window.__observer.observe(document.getElementById("shelves"), { childList: true, subtree: true });
+  });
+  const focusKey = "app:1003";
+  await page.locator(`#shelves .tile[data-key="${focusKey}"]`).focus();
+  const scrollBefore = await page.evaluate(() => document.querySelector("main").scrollTop);
+  const calls = () => page.evaluate(() => (window.__calls || []).filter(([command, args]) => command === "begin_job" && args.action === "scan").length);
+  const scans = await calls();
+  await page.keyboard.press("F5");
+  await page.keyboard.press("Control+r");
+  await page.waitForTimeout(150);
+  if ((await calls()) < scans + 1) fail("F5 did not start a soft refresh");
+  const emit = (payload) => page.evaluate((payload) => window.__fitEvents["fit://delta"]({ payload }), payload);
+  await emit({ seq: 850, status: { busy: true } });
+  await page.waitForTimeout(100);
+  if (!(await page.evaluate(() => document.body.classList.contains("working") && getComputedStyle(document.querySelector(".titlebar"), "::after").opacity !== "0"))) fail("no progress line in the title bar while refreshing");
+  await emit({ seq: 851, status: { busy: false } });
+  await page.waitForTimeout(150);
+  let state = await page.evaluate(() => ({ replaced: [...window.__replaced], marker: window.__marker, focus: document.activeElement?.dataset?.key, scroll: document.querySelector("main").scrollTop, loading: performance.getEntriesByType("navigation")[0]?.type }));
+  if (state.marker !== "kept") fail("F5 or Ctrl+R reloaded the page");
+  if (state.replaced.length) fail("a refresh with no changes replaced cards: " + state.replaced.join(", "));
+  if (state.focus !== focusKey) fail("focus was lost: " + state.focus);
+  if (Math.abs(state.scroll - scrollBefore) > 1) fail(`scroll moved from ${scrollBefore} to ${state.scroll}`);
+  await emit({ seq: 852, upsert: [{ name: "Game 4", app_id: 1003, vibepollo: "added" }], status: { busy: false } });
+  await page.waitForTimeout(150);
+  state = await page.evaluate(() => ({ replaced: [...window.__replaced], focus: document.activeElement?.dataset?.key, scroll: document.querySelector("main").scrollTop }));
+  if (state.replaced.join() !== focusKey) fail("one changed game should patch only its card, replaced: " + state.replaced.join(", "));
+  if (state.focus !== focusKey) fail("focus did not stay on the changed card: " + state.focus);
+  if (Math.abs(state.scroll - scrollBefore) > 1) fail(`scroll moved after a change from ${scrollBefore} to ${state.scroll}`);
+  await page.evaluate(() => window.__observer.disconnect());
+  await page.evaluate(() => import("./library.js").then((module) => module.openGame("D:\\Games\\Hades\\Hades.exe")));
+  await page.waitForTimeout(100);
+  if (await page.locator(".action-bar .more-dots, #more-actions, .split-arrow").count()) fail("the game page still has an overflow button");
+  await page.click("#remove-open");
+  await page.waitForTimeout(100);
+  const choices = await page.evaluate(() => (document.getElementById("remove-dialog").open ? [...document.querySelectorAll("#remove-choices button")].map((button) => button.textContent) : null));
+  if (!choices?.includes("Uninstall…") || !choices.includes("Stop streaming")) fail("Remove… did not list the removals: " + JSON.stringify(choices));
+  await page.evaluate(() => document.getElementById("remove-dialog").close());
+  await page.evaluate(() => import("./library.js").then((module) => module.showGrid()));
+}
+
+const browser = await chromium.launch();
+for (const [width, height] of sizes) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  page.on("pageerror", (error) => problems.push(`${width}: page error ${error.message}`));
+  await page.addInitScript(mock);
+  await page.goto(base);
+  await page.waitForSelector("#shelves .tile", { timeout: 10000 });
+  await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
+  const snap = async (name, settle = 250) => {
+    await page.waitForTimeout(settle);
+    const file = path.join(out, `${name}-${width}x${height}.png`);
+    await page.screenshot({ path: file });
+    shots.push(file);
+    problems.push(...(await page.evaluate(checkLayout)).map((item) => `${width}x${height} ${name}: ${item}`));
+  };
+
+  await page.mouse.move(0, 0);
+  await snap("home");
+  const home = await page.evaluate(() => [!!document.querySelector(".top-nav, #page-activity, .home-section, #game-index .index-row"), document.getElementById("attention-text").textContent, !document.getElementById("attention-banner").hidden]);
+  if (home[0] || !home[2] || !/need/.test(home[1])) problems.push(`${width}x${height} home should be one grid with a slim attention banner: ${JSON.stringify(home)}`);
+  const bar = await page.evaluate(() => {
+    const titlebar = document.querySelector(".titlebar").getBoundingClientRect();
+    const inBar = (id) => document.getElementById(id).closest(".titlebar") !== null;
+    const shown = (id) => document.getElementById(id).getClientRects().length > 0;
+    const firstTile = document.querySelector("#shelves .tile, #attention-banner:not([hidden])").getBoundingClientRect();
+    return { height: Math.round(titlebar.height), tools: ["collapse", "home-search", "open-events", "open-settings"].every(inBar) && !document.querySelector("#home-filter-select, #all-actions, #edit-collection, .titlebar .more-dots"), search: shown("home-search"), compact: shown("search-compact"), gap: Math.round(firstTile.top - titlebar.bottom), strip: !!document.querySelector(".sidebar-head, #home-head") };
+  });
+  if (bar.height > 44 || !bar.tools || bar.strip || bar.gap > 24 || bar.search === bar.compact || (width < 700) !== bar.compact) problems.push(`${width}x${height} title bar toolbar: ${JSON.stringify(bar)}`);
+  const aligned = async (label) => {
+    const edges = await page.evaluate(() => {
+      const left = (selector) => document.querySelector(selector)?.getBoundingClientRect().left;
+      return { search: left(".title-search"), cover: left("#shelves .tile"), banner: left("#attention-banner:not([hidden])") };
+    });
+    if (Math.abs(edges.search - edges.cover) > 1 || (edges.banner != null && Math.abs(edges.banner - edges.cover) > 1)) problems.push(`${width}x${height} ${label}: search ${edges.search} is not aligned with the first cover ${edges.cover} (banner ${edges.banner})`);
+  };
+  await aligned("sidebar shown");
+  await page.click("#collapse");
+  await page.waitForTimeout(100);
+  if (await page.evaluate(() => document.getElementById("sidebar").getClientRects().length > 0)) problems.push(`${width}x${height} the sidebar toggle did not hide the sidebar`);
+  await aligned("sidebar hidden");
+  await snap("sidebar-hidden");
+  await page.click("#collapse");
+  await page.click(width < 700 ? "#search-compact" : "#open-palette");
+  await page.waitForTimeout(150);
+  if (!(await page.evaluate(() => document.querySelector("dialog.palette, #palette-dialog")?.open))) problems.push(`${width}x${height} the search's Ctrl K button did not open the palette`);
+  await page.keyboard.press("Escape");
+  if (width === 1280)
+    console.log("main screen at 1280x800: " + JSON.stringify(await page.evaluate(() => {
+      const visible = (node) => {
+        const box = node.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.bottom > 0 && box.top < innerHeight && !node.closest("dialog:not([open]), [hidden]");
+      };
+      const all = [...document.querySelectorAll("button, input, select, summary")].filter(visible);
+      const games = all.filter((node) => node.matches(".tile")).length;
+      return { controls: all.length - games, gameButtons: games, badges: [...document.querySelectorAll(".cover-badge")].filter(visible).length };
+    })));
+
+  await page.fill("#home-search", "hades");
+  await page.waitForTimeout(100);
+  const searched = await page.evaluate(() => [...document.querySelectorAll("#shelves .tile")].map((tile) => tile.dataset.key));
+  if (searched.length !== 1) problems.push(`${width}x${height} search did not narrow the grid: ${searched.length}`);
+  await page.press("#home-search", "Enter");
+  await page.waitForTimeout(100);
+  if (await page.evaluate(() => document.getElementById("game-view").hidden || !/Hades/.test(document.querySelector("#game-view h1, #game-view .hero")?.textContent || ""))) problems.push(`${width}x${height} Enter in search did not open the first match`);
+  await page.fill("#home-search", "portal");
+  await page.waitForTimeout(100);
+  if (await page.evaluate(() => document.getElementById("grid-view").hidden)) problems.push(`${width}x${height} typing in search on a game page did not return to the grid`);
+  await page.press("#home-search", "Escape");
+  if (await page.evaluate(() => document.getElementById("home-search").value !== "" || document.querySelectorAll("#shelves .tile").length < 5)) problems.push(`${width}x${height} Esc did not clear the search`);
+  await page.evaluate(() => document.getElementById("home-search").blur());
+
+  const tile = page.locator("#shelves .tile").filter({ hasText: "Extraordinarily" }).first();
+  await tile.scrollIntoViewIfNeeded();
+  await tile.hover();
+  await snap("hover", 400);
+
+  await tile.click();
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => { document.querySelector("main").scrollTop = 0; });
+  await snap("game");
+  if (await page.evaluate(() => !document.getElementById("grid-view").hidden || document.getElementById("game-view").hidden)) problems.push(`${width}x${height} clicking a cover did not open the game`);
+  const backEdge = await page.evaluate(() => {
+    const back = document.getElementById("back-to-grid").getBoundingClientRect().left + 8;
+    const search = document.querySelector(".title-search").getBoundingClientRect().left;
+    return { back, search, hidden: document.querySelector(".title-search").getClientRects().length === 0 };
+  });
+  if (!backEdge.hidden && Math.abs(backEdge.back - backEdge.search) > 1) problems.push(`${width}x${height} the back link text ${backEdge.back} does not line up with search ${backEdge.search}`);
+
+  await page.evaluate(() => import("./settings.js").then((module) => module.openSettings("overview")));
+  await page.evaluate(() => document.querySelector("#settings-dialog input[type=number], #settings-dialog input")?.focus());
+  await snap("settings");
+  await page.evaluate(() => import("./activity.js").then((module) => { for (const text of ["First test notification", "Second test notification", "Test notification from Settings"]) module.toast(text, "good"); }));
+  await page.waitForTimeout(300);
+  const onTop = await page.evaluate(() => {
+    const item = [...document.querySelectorAll("#toasts .toast")].at(-1);
+    if (!item) return "no toast";
+    const box = item.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return item.contains(hit) ? "ok" : "covered by " + (hit?.id || hit?.className || hit?.tagName);
+  });
+  if (onTop !== "ok") problems.push(`${width}x${height} toast over Settings: ${onTop}`);
+  await snap("settings-toast", 50);
+  await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
+  await page.evaluate(() => { window.__replies.update_check = { version: "1.1.0", current: "1.0.0" }; return import("./updates.js").then((module) => module.checkForUpdates({ quiet: true })); });
+  await page.waitForTimeout(200);
+  const updateToast = await page.evaluate(() => [...document.querySelectorAll("#toasts .toast")].map((item) => item.querySelector(".toast-text").textContent + "|" + item.querySelector(".toast-undo").textContent));
+  if (updateToast.join() !== "Update available|Restart to update") problems.push(`x${height} update notice: ${JSON.stringify(updateToast)}`);
+  await snap("update-available", 50);
+  await page.evaluate(() => { window.__replies.update_check = null; });
+  await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
+
+  if (width < 2560) {
+    for (const panel of ["library", "streaming", "deck", "about"]) {
+      await page.evaluate((panel) => import("./settings.js").then((module) => module.openSettings(panel)), panel);
+      await snap("settings-" + panel, 300);
+      if (panel === "about") continue;
+      await page.evaluate(() => document.querySelectorAll("#settings-dialog details.advanced-section").forEach((item) => (item.open = true)));
+      await snap("settings-" + panel + "-advanced", 200);
+      await page.evaluate(() => document.querySelectorAll("#settings-dialog details.advanced-section").forEach((item) => (item.open = false)));
+    }
+    await page.evaluate(() => import("./settings.js").then((module) => module.openSettings("streaming")));
+    await page.waitForTimeout(300);
+    const rows = await page.evaluate(() => [...document.querySelectorAll("#clients-list .client-row")].map((row) => row.querySelectorAll("button").length + (row.matches("button") ? 1 : 0)));
+    if (!rows.length || rows.some((count) => count !== 1)) problems.push(`${width}x${height} device rows should have exactly one action: ${JSON.stringify(rows)}`);
+    await page.click("#clients-list .client-row");
+    await snap("client-sheet", 300);
+    const sheetState = await page.evaluate(() => [document.querySelectorAll("#client-dialog input[type=radio]").length, document.querySelector("#client-dialog .client-customize")?.open, document.querySelector("#client-dialog .text-danger")?.textContent, document.querySelector("#client-dialog .client-display")?.open, [...document.querySelectorAll("#client-dialog legend, #client-dialog summary, #client-dialog h3")].map((node) => node.textContent.split(" ·")[0])]);
+    if (sheetState[0] !== 2 || sheetState[1] !== false || !/Unpair/.test(sheetState[2]) || sheetState[3] !== false || sheetState[4].join() !== "Access,Customize,Display,Device") problems.push(`${width}x${height} device sheet: ${JSON.stringify(sheetState)}`);
+    await page.evaluate(() => { document.querySelectorAll("#client-dialog details").forEach((item) => (item.open = true)); });
+    await snap("client-sheet-customize", 200);
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(150);
+    if (await page.evaluate(() => document.getElementById("client-dialog").open)) problems.push(`${width}x${height} Escape did not close the device sheet`);
+    await page.evaluate(() => document.querySelector("dialog.settings")?.close());
+    await page.locator("body").focus().catch(() => {});
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("bitrate");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(400);
+    const jumped = await page.evaluate(() => [document.querySelector('.settings-panel[data-panel="deck"]').hidden, document.activeElement?.dataset.setting]);
+    if (jumped[0] || jumped[1] !== "deckBitrate") problems.push(`${width}x${height} Ctrl+K bitrate did not jump to the setting: ${JSON.stringify(jumped)}`);
+  }
+  if (width === 1280) {
+    for (const [link, target, key] of [["deck-settings", "deck", "deckEnabled"], ["sgdb-key", "library", null], ["games-folder", "library", "gamesFolder"]]) {
+      const state = await page.evaluate(async ([link, page]) => {
+        const module = await import("./settings.js");
+        await module.openLink(link);
+        await new Promise((done) => setTimeout(done, 100));
+        return [document.querySelector('.settings-panel[data-panel="' + page + '"]').hidden, document.activeElement?.dataset.setting ?? document.activeElement?.id];
+      }, [link, target]);
+      if (state[0] || (key && state[1] !== key)) problems.push(`deep link ${link} did not open ${target}: ${JSON.stringify(state)}`);
+    }
+  }
+  await page.evaluate(() => document.querySelector("dialog.settings")?.close());
+
+  await page.evaluate(() => import("./library.js").then((module) => module.showGrid()));
+  await page.click("#open-events");
+  await snap("events", 300);
+  const drawer = await page.evaluate(() => [document.getElementById("events-drawer").hidden, [...document.querySelectorAll("#activity-list .entry strong")].map((node) => node.textContent)[0], [...document.querySelectorAll("#activity-list .entry-action")].map((node) => node.textContent)]);
+  if (drawer[0] || !/Vibepollo|not/.test(drawer[1] || "")) problems.push(`${width}x${height} recent activity drawer should open with problems first: ${JSON.stringify(drawer)}`);
+  if (!drawer[2].includes("View sync steps")) problems.push(`${width}x${height} the drawer has no View sync steps action`);
+  await page.click("#events-all");
+  await snap("events-all", 200);
+  await page.locator("#activity-list .entry-action", { hasText: "View sync steps" }).first().click();
+  await page.waitForTimeout(300);
+  const stepsOpen = await page.evaluate(() => [document.getElementById("deck-run-dialog").open, document.getElementById("events-drawer").hidden]);
+  if (!stepsOpen[0] || !stepsOpen[1]) problems.push(`${width}x${height} View sync steps from the drawer: ${JSON.stringify(stepsOpen)}`);
+  await page.evaluate(() => document.getElementById("deck-run-dialog")?.close());
+  await page.click("#open-events");
+  await page.keyboard.press("Escape");
+  if (!(await page.evaluate(() => document.getElementById("events-drawer").hidden))) problems.push(`${width}x${height} Escape did not close the drawer`);
+
+  await page.evaluate(() => import("./deck-run.js").then((module) => module.openLastRun()));
+  await snap("steps", 400);
+  await page.evaluate(() => document.getElementById("deck-run-dialog")?.close());
+
+  if (width === 1280 || width === 1920) await collectionChecks(page, `${width}x${height}`, snap);
+  if (width === 1280) await refreshChecks(page, `${width}x${height}`);
+
+  await page.evaluate((name) => import("./uninstall.js").then((module) => module.openUninstall({ name, shortcut_id: 8, target: "D:\\Games\\Long\\game.exe" })), long);
+  await snap("uninstall", 400);
+  const confirmColors = await page.locator("#uninstall-confirm").evaluate((node) => { const style = getComputedStyle(node); return [style.color, style.backgroundColor]; });
+  if (confirmColors[0] === confirmColors[1]) fail("the Uninstall button's label has the same colour as its background: " + confirmColors[0]);
+  await page.evaluate(() => document.getElementById("uninstall-dialog")?.close());
+  await page.evaluate(() => import("./fix-all.js").then((module) => module.openFixAll()));
+  await snap("fix-all", 400);
+  await page.evaluate(() => document.getElementById("fix-all-dialog")?.close());
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["MZ"], "game.exe"));
+    document.dispatchEvent(new DragEvent("dragenter", { dataTransfer: data, bubbles: true }));
+  });
+  await snap("drop", 200);
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(["MZ"], "game.exe"));
+    document.dispatchEvent(new DragEvent("dragleave", { dataTransfer: data, bubbles: true }));
+  });
+  if (await page.evaluate(() => !document.getElementById("drop-overlay").hidden)) problems.push(`${width}x${height} drop overlay stays after the drag leaves`);
+  await page.evaluate(() => import("./setup.js").then((module) => module.openSetup()));
+  await snap("setup", 400);
+  await page.evaluate(() => document.getElementById("setup-dialog")?.close());
+  await page.evaluate(() => {
+    const original = window.__TAURI__.core.invoke;
+    window.__TAURI__.core.invoke = (command, args) => (command === "integrations" ? Promise.resolve({ steam: null, steamError: "Steam was not found on this PC" }) : original(command, args));
+    window.__restoreInvoke = () => (window.__TAURI__.core.invoke = original);
+  });
+  await page.evaluate(() => import("./setup.js").then((module) => module.openSetup()));
+  await snap("setup-fix", 400);
+  await page.evaluate(() => { window.__restoreInvoke(); document.getElementById("setup-dialog")?.close(); });
+  await page.mouse.move(0, 0);
+  await page.locator("body").focus().catch(() => {});
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("deck addr");
+  await snap("palette", 200);
+  await page.keyboard.press("Escape");
+  if (width === 1280) {
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("hades");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    const opened = await page.evaluate(() => [document.getElementById("featured")?.textContent, document.getElementById("palette-dialog").open]);
+    if (opened[0] !== "Hades" || opened[1]) problems.push("Ctrl+K, typing and Enter did not open Hades: " + JSON.stringify(opened));
+    await page.keyboard.press("Control+k");
+    await page.keyboard.type("setup");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(300);
+    if (!(await page.evaluate(() => document.getElementById("setup-dialog").open))) problems.push("the palette did not run Setup checklist from the keyboard");
+    await page.evaluate(() => document.getElementById("setup-dialog")?.close());
+  }
+  if (width === 1280) {
+    const undo = await page.evaluate(async () => {
+      const menu = await import("./game-menu.js");
+      const { store } = await import("./live.js");
+      const game = store.get().games.find((item) => item.name === "Hades");
+      window.__calls = [];
+      document.querySelectorAll(".toast").forEach((item) => item.remove());
+      const removal = menu.runBulk(false, "vibepollo", [game]);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const confirmOpen = document.getElementById("confirm-dialog").open;
+      window.__fitEvents["fit://delta"]({ payload: { seq: 900, status: { busy: true } } });
+      window.__fitEvents["fit://delta"]({ payload: { seq: 901, status: { busy: false, undo: 4242 } } });
+      await removal;
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const button = document.querySelector("#toasts .toast-undo");
+      const text = button?.closest(".toast").textContent;
+      button?.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      return { confirmOpen, text, calls: window.__calls.map(([command, args]) => command + (args?.id ? ":" + args.id : "")) };
+    });
+    if (undo.confirmOpen) problems.push("removal still asks for confirmation");
+    if (!undo.text?.includes("Stopped streaming")) problems.push("no Undo notification after a removal: " + undo.text);
+    if (!undo.calls.includes("undo_removal:4242")) problems.push("Undo did not call undo_removal: " + undo.calls.join(", "));
+    await page.evaluate(async () => {
+      const menu = await import("./game-menu.js");
+      const { store } = await import("./live.js");
+      await menu.setDeck([store.get().games[0]], false);
+    });
+    await snap("undo-toast", 300);
+    await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
+  }
+  await page.close();
+}
+const many = Array.from({ length: 500 }, (_, index) => ({
+  name: "Fake game " + String(index).padStart(3, "0"),
+  ...(index % 3 ? { app_id: 5000 + index } : { shortcut_id: 9000 + index, target: "D:\\Games\\Fake" + index + "\\game.exe" }),
+  vibepollo: index % 4 ? "synced" : null,
+  deck: index % 5 === 0,
+}));
+const perfMock = mock.replace(JSON.stringify(replies), JSON.stringify({ ...replies, snapshot: { ...replies.snapshot, games: many, log: [] } }));
+const perfPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+perfPage.on("pageerror", (error) => problems.push(`perf: page error ${error.message}`));
+await perfPage.addInitScript(perfMock);
+await perfPage.goto(base);
+await perfPage.waitForSelector("#shelves .tile", { timeout: 20000 });
+const timings = await perfPage.evaluate(async () => {
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+  const measure = async (action) => {
+    const runs = [];
+    for (let run = 0; run < 7; run++) {
+      await frame();
+      const start = performance.now();
+      await action(run);
+      await frame();
+      runs.push(performance.now() - start);
+    }
+    return Math.round(median(runs) * 10) / 10;
+  };
+  const delta = window.__fitEvents["fit://delta"];
+  let seq = 100;
+  return {
+    "game update": await measure((run) => delta({ payload: { seq: ++seq, upsert: [{ name: "Fake game 001 " + run, app_id: 5001, vibepollo: run % 2 ? "added" : "synced" }] } })),
+    "new activity": await measure((run) => delta({ payload: { seq: ++seq, append: [{ kind: "ok", message: "Pushed " + run, time: Math.floor(Date.now() / 1000), detail: "" }] } })),
+    "sidebar filter": await measure((run) => {
+      document.querySelectorAll("#game-index .nav-row")[run % 2 ? 1 : 0].click();
+    }),
+    "search typing": await measure((run) => {
+      const box = document.getElementById("home-search");
+      box.value = run % 2 ? "Fake game 1" : "";
+      box.dispatchEvent(new Event("input"));
+    }),
+    "open a game": await measure(async (run) => {
+      (await import("./library.js")).showGrid();
+      document.querySelectorAll("#shelves .tile")[run].click();
+    }),
+  };
+});
+await perfPage.close();
+for (const [name, ms] of Object.entries(timings)) {
+  console.log(`perf (500 games) ${name}: ${ms} ms`);
+  if (ms > 100) problems.push(`perf: ${name} took ${ms} ms with 500 games (limit 100 ms)`);
+}
+
+await browser.close();
+server.close();
+
+for (const file of shots) console.log(file);
+if (problems.length) {
+  console.log([...new Set(problems)].join("\n"));
+  process.exit(1);
+}
+console.log("No layout problems found in " + shots.length + " screenshots.");

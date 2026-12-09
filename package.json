@@ -1,0 +1,13 @@
+{
+  "name": "fit-steam-importer-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test ui-tests/",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.0",
+    "playwright": "^1.65.2"
+  }
+}

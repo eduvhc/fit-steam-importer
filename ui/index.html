@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fit Steam Importer</title>
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="boot.js"></script>
+  </head>
+  <body>
+    <header class="titlebar" data-tauri-drag-region>
+      <div class="title-lead" data-tauri-drag-region>
+        <div class="app-identity" data-tauri-drag-region>
+          <img src="assets/app.png" alt="" draggable="false" />
+        </div>
+        <button id="collapse" class="title-icon sidebar-toggle" type="button" aria-label="Hide sidebar" aria-expanded="true" title="Hide sidebar"><span class="icon i-sidebar" aria-hidden="true"></span></button>
+      </div>
+      <div class="title-tools" role="search">
+        <label class="title-search">
+          <span class="icon i-search search-icon" aria-hidden="true"></span>
+          <input type="search" id="home-search" aria-label="Search games" placeholder="Search games" autocomplete="off" />
+          <button id="open-palette" class="kbd-hint" type="button" aria-label="Open command palette (Ctrl+K)" title="Command palette">Ctrl K</button>
+        </label>
+        <button id="search-compact" class="title-icon search-compact" type="button" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)"><span class="icon i-search search-icon" aria-hidden="true"></span></button>
+      </div>
+      <div class="titlebar-fill" data-tauri-drag-region></div>
+      <button id="deck-chip" class="status-chip" type="button" hidden></button>
+      <button id="open-events" class="title-icon events-button" aria-label="Recent activity" title="Recent activity" aria-expanded="false" aria-controls="events-drawer">
+        <span class="icon" aria-hidden="true"></span><span id="events-dot" class="events-dot" hidden></span>
+      </button>
+      <button id="open-settings" class="title-icon" aria-label="Settings" title="Settings">
+        <span class="icon i-settings" aria-hidden="true"></span>
+      </button>
+      <div class="window-buttons" role="group" aria-label="Window controls">
+        <button id="minimize" aria-label="Minimize" title="Minimize">
+          <span class="icon i-min" aria-hidden="true"></span>
+        </button>
+        <button id="maximize" aria-label="Maximize" title="Maximize">
+          <span class="icon i-max" aria-hidden="true"></span>
+        </button>
+        <button id="close-window" aria-label="Close window" title="Close window">
+          <span class="icon i-close" aria-hidden="true"></span>
+        </button>
+      </div>
+    </header>
+    <div class="shell">
+      <aside id="sidebar">
+        <nav id="game-index" class="collection-nav" aria-label="Collections"></nav>
+      </aside>
+      <main>
+        <section id="page-library" class="page">
+          <section id="prompt" class="prompt" hidden aria-live="polite">
+            <strong id="prompt-game"></strong>
+            <p id="prompt-copy"></p>
+            <button id="accept" class="play">Confirm</button>
+            <button id="reject">Stop</button>
+          </section>
+          <div id="game-view" hidden>
+            <button id="back-to-grid" class="back-link" type="button">‹ <span id="back-label">All games</span></button>
+          <section class="hero" aria-labelledby="featured">
+            <img id="hero-image" hidden alt="" />
+            <div class="hero-copy">
+              <img id="game-logo" hidden alt="" />
+              <h1 id="featured">Your library</h1>
+            </div>
+          </section>
+          <div class="action-bar">
+            <button id="add-main" class="play">Add</button>
+            <div class="action-info">
+              <span id="hero-label">Library</span>
+              <strong id="game-name"></strong>
+            </div>
+            <button id="change-artwork" class="text-button" type="button" hidden>Change artwork</button>
+            <button id="remove-open" class="text-button danger" type="button" hidden aria-haspopup="dialog">Remove…</button>
+          </div>
+          <section class="availability-block" aria-labelledby="availability-heading">
+            <h2 id="availability-heading" class="shelf-title">Where it's available</h2>
+            <ol id="availability" class="availability"></ol>
+            <div id="game-attention" class="game-attention" role="status" hidden></div>
+            <dl class="game-meta">
+              <div><dt>Source</dt><dd id="info-source">–</dd></div>
+              <div><dt>Location</dt><dd id="hero-detail"></dd></div>
+            </dl>
+          </section>
+          <section class="game-activity" aria-labelledby="activity-heading">
+            <h2 id="activity-heading" class="shelf-title">Recent history</h2>
+            <ol id="activity"></ol>
+          </section>
+          </div>
+          <div id="grid-view">
+            <div id="attention-banner" class="attention-banner" role="status" hidden><span id="attention-text"></span><button id="fix-all" type="button" class="secondary-button small">Fix all</button></div>
+          <div id="home-empty" class="home-empty" hidden><strong></strong><span></span></div>
+            <div id="shelves"></div>
+            <p id="empty">Looking for games…</p>
+          </div>
+        </section>
+      </main>
+    </div>
+    <div id="game-menu" role="menu" aria-label="Game actions" hidden>
+      <button role="menuitem" data-action="add-steam">Add to Steam</button
+      ><button role="menuitem" data-action="add-vibepollo">Stream to TV &amp; Deck</button
+      ><button role="menuitem" data-action="add-both">Add to both</button
+      ><button role="menuitem" data-action="remove-steam" class="group-start danger-item">
+        Remove from Steam</button
+      ><button role="menuitem" data-action="remove-vibepollo" class="danger-item">Stop streaming</button
+      ><button role="menuitem" data-action="remove-both" class="danger-item">Remove from both</button
+      ><button role="menuitem" data-action="test" class="group-start">Test launch</button
+      ><button role="menuitem" data-action="admin">Remove administrator flag</button
+      ><button role="menuitem" data-action="rename">Rename…</button
+      ><button role="menuitem" data-action="artwork">Manage artwork…</button
+        ><button role="menuitem" data-action="explorer">Open in File Explorer</button
+      ><button role="menuitem" data-action="copy">Copy path</button
+      ><button role="menuitem" data-action="executable">Select another executable…</button
+      ><button role="menuitem" data-action="uninstall" class="danger-item">Uninstall…</button
+      ><button role="menuitem" data-action="deck-sync" class="group-start">Don&rsquo;t sync to Deck</button
+      ><button role="menuitem" data-action="collection-open" class="group-start submenu-toggle" aria-haspopup="true" aria-expanded="false">Add to collection <span aria-hidden="true">▸</span></button
+      ><div class="collection-targets" role="group" aria-label="Collections" hidden></div
+      ><button role="menuitem" data-action="collection-remove">Remove from collection</button>
+    </div>
+    <div id="collection-menu" role="menu" aria-label="Collection" hidden>
+      <button role="menuitem" data-action="rename">Rename</button
+      ><button role="menuitemcheckbox" data-action="syncPc" class="group-start" aria-checked="false">Sync to Steam (PC)</button
+      ><button role="menuitemcheckbox" data-action="syncDeck" aria-checked="false">Sync to Steam Deck</button
+      ><button role="menuitem" data-action="delete" class="group-start delete-collection">Delete collection</button>
+    </div>
+    <dialog id="remove-dialog" class="remove-dialog" aria-labelledby="remove-heading">
+      <form method="dialog">
+        <h2 id="remove-heading">Remove</h2>
+        <p class="setting-note">Removing from Steam or streaming offers Undo. Uninstall asks first.</p>
+        <div id="remove-choices" class="remove-choices"></div>
+        <div class="dialog-actions"><button value="cancel">Cancel</button></div>
+      </form>
+    </dialog>
+    <dialog id="artwork-dialog" class="artwork" aria-labelledby="artwork-heading">
+      <header class="artwork-head">
+        <div><span class="eyebrow">Manage artwork</span><h2 id="artwork-heading"></h2></div>
+        <div class="artwork-sources" role="tablist" aria-label="Source">
+          <button role="tab" data-source="steam">Steam</button
+          ><button role="tab" data-source="steamgriddb">SteamGridDB</button>
+        </div>
+        <button id="close-artwork" class="icon-button" type="button" aria-label="Close">✕</button>
+      </header>
+      <nav class="artwork-kinds" role="tablist" aria-label="Asset type">
+        <button role="tab" data-kind="capsule">Capsule</button
+        ><button role="tab" data-kind="wide">Wide capsule</button
+        ><button role="tab" data-kind="hero">Hero</button
+        ><button role="tab" data-kind="logo">Logo</button
+        ><button role="tab" data-kind="icon">Icon</button>
+      </nav>
+      <div class="artwork-filters" id="artwork-filters">
+        <label>Style <select id="sgdb-style"><option value="">Any</option></select></label>
+        <label>Size <select id="sgdb-size"><option value="">Any</option></select></label>
+        <label>Type <select id="sgdb-animation"><option value="static">Static</option><option value="animated">Animated</option><option value="any">Both</option></select></label>
+        <label class="check"><input type="checkbox" id="sgdb-nsfw" /> NSFW</label>
+        <label class="check"><input type="checkbox" id="sgdb-humor" /> Humor</label>
+        <label class="check"><input type="checkbox" id="sgdb-epilepsy" /> Epilepsy</label>
+        <label class="grow">Game <input id="sgdb-search" type="search" placeholder="Search SteamGridDB" /></label>
+      </div>
+      <p class="artwork-hint" id="artwork-hint" hidden><button type="button" class="info-link" id="artwork-connect"><span class="info-icon" aria-hidden="true">i</span>Community artwork from SteamGridDB — add your free API key</button></p>
+      <div class="artwork-body">
+        <aside class="artwork-current"><span>Current</span><div id="artwork-current" class="thumb-frame"></div><small id="artwork-match"></small></aside>
+        <div id="artwork-grid" class="artwork-grid" role="listbox" aria-label="Artwork"></div>
+      </div>
+      <footer class="artwork-foot">
+        <button id="artwork-upload" type="button">Upload local file…</button>
+        <button id="artwork-reset" type="button">Reset to default</button>
+        <label id="artwork-position-row" hidden>Logo position <select id="artwork-position">
+          <option value="BottomLeft">Bottom left</option><option value="UpperLeft">Top left</option><option value="CenterCenter">Center</option><option value="UpperCenter">Top center</option><option value="BottomCenter">Bottom center</option>
+        </select></label>
+        <span id="artwork-status" class="artwork-status" role="status"></span>
+        <button id="artwork-restart" type="button" hidden>Restart Steam</button>
+        <button id="artwork-apply" class="play" type="button" disabled>Apply</button>
+      </footer>
+    </dialog>
+    <dialog id="rename-dialog" aria-labelledby="rename-heading">
+      <form method="dialog">
+        <h2 id="rename-heading">Rename game</h2>
+        <label for="rename-input">Library name</label
+        ><input id="rename-input" required maxlength="200" autocomplete="off" />
+        <p id="rename-note"></p>
+        <div class="dialog-actions">
+          <button class="play" value="save">Save name</button
+          ><button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm-dialog" aria-labelledby="confirm-heading">
+      <form method="dialog">
+        <h2 id="confirm-heading">Remove games</h2>
+        <p id="confirm-copy" class="dialog-note"></p>
+        <ul id="confirm-list" class="confirm-list"></ul>
+        <div class="dialog-actions">
+          <button id="confirm-accept" class="play" value="accept">Remove</button
+          ><button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="settings-dialog" class="settings" aria-labelledby="settings-heading">
+      <div class="settings-window">
+        <nav class="settings-nav" aria-label="Settings pages">
+          <h2 id="settings-heading">Settings</h2>
+          <button data-panel="overview" aria-current="true"><span class="icon" aria-hidden="true"></span>Overview</button
+          ><button data-panel="library"><span class="icon" aria-hidden="true"></span>Library</button
+          ><button data-panel="streaming"><span class="icon" aria-hidden="true"></span>Streaming</button
+          ><button data-panel="deck"><span class="icon" aria-hidden="true"></span>Steam Deck</button
+          ><button data-panel="about" class="nav-foot"><span class="icon" aria-hidden="true"></span>About &amp; logs</button>
+        </nav>
+        <div class="settings-body">
+          <span id="settings-saved" class="settings-saved" role="status" aria-live="polite"></span>
+          <button id="close-settings" class="icon-button small settings-close" aria-label="Close settings">×</button>
+          <section class="settings-panel" data-panel="overview">
+            <h3>Overview</h3>
+            <p class="panel-intro">Everything Fit needs, at a glance.</p>
+            <div class="settings-group" data-section="status">
+              <div id="overview-cards" class="status-cards"></div>
+            </div>
+            <div class="settings-group" data-section="common">
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Scan when Fit starts</span><span class="setting-note">Finds new games when the window opens.</span></span>
+                <input id="scan-on-start" data-setting="scanOnStart" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Sync the Deck automatically</span><span class="setting-note">Updates the Deck when it comes online, never during a game.</span></span>
+                <input data-setting="deckAutoSync" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Restart Steam automatically</span><span class="setting-note">So new games show up, only when no game is running.</span></span>
+                <input id="restart" data-setting="restartIdleSteam" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+            </div>
+          </section>
+          <section class="settings-panel" data-panel="library" hidden>
+            <h3>Library</h3>
+            <p class="panel-intro">Where your games are and where their covers come from.</p>
+            <div class="settings-group" data-section="folder">
+              <div class="setting stacked">
+                <label for="root">Games folder</label>
+                <p class="setting-note">Each subfolder is one game.</p>
+                <div class="folder-row">
+                  <input id="root" data-setting="gamesFolder" spellcheck="false" /><button id="browse" type="button">Browse…</button
+                  ><button id="scan" type="button" class="play">Scan now</button>
+                </div>
+              </div>
+              <div id="extra-folders-row" class="setting stacked" hidden>
+                <span class="setting-name">Games from other folders</span>
+                <p class="setting-note">Added by dropping a game on Fit; scanned too.</p>
+                <ul id="extra-folders" class="extra-folders"></ul>
+              </div>
+              <div class="setting select-row">
+                <span><span class="setting-name">Sort games by</span><span class="setting-note">Order inside each collection.</span></span>
+                <select data-setting="sort">
+                  <option value="name">Alphabetical</option><option value="name-desc">Alphabetical, reversed</option><option value="status">Needs attention first</option>
+                </select>
+              </div>
+              <div class="setting stacked">
+                <label for="cover-size" class="setting-name">Cover size</label><p class="setting-note">Width of covers on the home page.</p>
+                <input id="cover-size" data-setting="coverSize" data-number type="range" min="100" max="260" step="10" />
+              </div>
+            </div>
+            <div class="settings-group" data-section="sgdb">
+              <h4>Artwork</h4>
+              <div id="sgdb-card"></div>
+              <form id="sgdb-key-form" class="key-form" hidden>
+                <input id="sgdb-key" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your SteamGridDB API key" aria-label="SteamGridDB API key" /><button class="play">Save key</button>
+              </form>
+            </div>
+            <details class="advanced-section page-advanced" data-section="advanced">
+              <summary>Advanced</summary>
+              <h5 class="advanced-subhead">Scanning</h5>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Rescan when the folder changes</span><span class="setting-note">Watches the games folder and Steam shortcuts.</span></span>
+                <input id="rescan-on-change" data-setting="rescanOnChange" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <div class="setting stacked">
+                <span class="setting-name">What gets skipped</span>
+                <p class="setting-note">Folders starting with _ or ., projects, and folders with a fit-import-ignore file.</p>
+              </div>
+              <h5 class="advanced-subhead">List</h5>
+              <div class="setting select-row">
+                <span><span class="setting-name">Collection order</span><span class="setting-note">Which collections come first in the list.</span></span>
+                <select data-setting="collectionOrder">
+                  <option value="local-first">Non-Steam games first</option><option value="steam-first">Steam games first</option>
+                </select>
+              </div>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Show status badges</span><span class="setting-note">Small markers on covers and in the list.</span></span>
+                <input data-setting="showBadges" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <div class="setting button-row">
+                <span><span class="setting-name">Collections on Steam (PC)</span><span class="setting-note">Writes collections marked Sync to Steam (PC).</span></span>
+                <button type="button" id="collections-sync-pc">Sync now</button>
+              </div>
+              <h5 class="advanced-subhead">Covers</h5>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Prefer Steam's local library cache</span><span class="setting-note">Use artwork Steam already downloaded first.</span></span>
+                <input data-setting="localCacheFirst" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Use SteamGridDB for missing covers</span><span class="setting-note">Tried before Fit draws a title card.</span></span>
+                <input data-setting="sgdbInFallback" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <div class="setting select-row">
+                <span><span class="setting-name">Preferred SteamGridDB style</span><span class="setting-note">Preselected in the artwork picker.</span></span>
+                <select data-setting="sgdbStyles">
+                  <option value="">Any style</option><option value="alternate">Alternate</option><option value="blurred">Blurred</option><option value="white_logo">White logo</option><option value="material">Material</option><option value="no_logo">No logo</option>
+                </select>
+              </div>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Static images only</span><span class="setting-note">Hide animated SteamGridDB artwork.</span></span>
+                <input data-setting="sgdbStaticOnly" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Show adult content</span><span class="setting-note">Include artwork marked NSFW.</span></span>
+                <input data-setting="sgdbNsfw" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Show humor</span><span class="setting-note">Include joke and meme artwork.</span></span>
+                <input data-setting="sgdbHumor" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Show flashing images</span><span class="setting-note">Artwork flagged as an epilepsy risk.</span></span>
+                <input data-setting="sgdbEpilepsy" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <div class="setting button-row">
+                <span><span class="setting-name">Regenerate all covers</span><span class="setting-note">Rebuilds Fit's streaming covers.</span></span>
+                <button id="regenerate-covers" type="button">Regenerate</button>
+              </div>
+              <p id="moonlight-note" class="context-note" hidden>Moonlight keeps box art it already downloaded. If a device still shows an old cover, clear its box-art cache.</p>
+              <div class="setting button-row">
+                <span><span class="setting-name">Covers folder</span><span class="setting-note">The _covers folder inside the games folder.</span></span>
+                <button data-open="covers" type="button">Open folder</button>
+              </div>
+              <h5 class="advanced-subhead">Launch test</h5>
+              <div class="setting select-row">
+                <span><span class="setting-name">Wait for a game window</span><span class="setting-note">How long a launch test waits.</span></span>
+                <span class="stepper"><button type="button" class="stepper-button" data-step="-10" aria-label="Less">−</button><input type="number" data-setting="windowTimeout" data-number min="30" max="600" step="10" aria-label="Wait for a game window in seconds" /><span class="stepper-unit">s</span><button type="button" class="stepper-button" data-step="10" aria-label="More">+</button></span>
+              </div>
+              <div class="setting select-row">
+                <span><span class="setting-name">Window must stay responsive for</span><span class="setting-note">Before Fit asks if the menu opened.</span></span>
+                <span class="stepper"><button type="button" class="stepper-button" data-step="-1" aria-label="Less">−</button><input type="number" data-setting="settleSeconds" data-number min="2" max="30" step="1" aria-label="Window must stay responsive for in seconds" /><span class="stepper-unit">s</span><button type="button" class="stepper-button" data-step="1" aria-label="More">+</button></span>
+              </div>
+              <div class="setting select-row">
+                <span><span class="setting-name">Grace period when closing</span><span class="setting-note">Time a game gets to quit.</span></span>
+                <span class="stepper"><button type="button" class="stepper-button" data-step="-1" aria-label="Less">−</button><input type="number" data-setting="closeGrace" data-number min="3" max="60" step="1" aria-label="Grace period when closing in seconds" /><span class="stepper-unit">s</span><button type="button" class="stepper-button" data-step="1" aria-label="More">+</button></span>
+              </div>
+              <h5 class="advanced-subhead">Uninstall</h5>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Delete permanently</span><span class="setting-note">Uninstall skips the Recycle Bin.</span></span>
+                <input id="uninstall-permanent" data-setting="uninstallPermanent" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+            </details>
+          </section>
+          <section class="settings-panel" data-panel="streaming" hidden>
+            <h3>Streaming</h3>
+            <p class="panel-intro">Vibepollo streams your games to the TV and the Deck.</p>
+            <div class="settings-group" data-section="connection">
+              <div id="streaming-card"></div>
+            </div>
+            <div class="settings-group" data-section="devices">
+              <h4>Devices</h4>
+              <div id="clients-list" class="client-list"></div>
+            </div>
+            <details class="advanced-section page-advanced" data-section="advanced">
+              <summary>Advanced</summary>
+              <h5 class="advanced-subhead">Connection</h5>
+              <dl id="vibepollo-details" class="about"></dl>
+              <div class="setting button-row">
+                <span><span class="setting-name">Force Steam sync</span><span class="setting-note">Vibepollo reads the Steam library again now.</span></span>
+                <button id="vibepollo-force-sync" type="button">Force sync</button>
+              </div>
+              <h5 class="advanced-subhead">Cover sync</h5>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Send picked capsules to Vibepollo</span><span class="setting-note">A picked capsule also becomes the streaming cover.</span></span>
+                <input data-setting="artworkToVibepollo" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <div class="setting select-row">
+                <span><span class="setting-name">Maximum cover file size</span><span class="setting-note">Larger covers are re-encoded.</span></span>
+                <select data-setting="maxCoverKb" data-number>
+                  <option value="512">512 KB</option><option value="1024">1 MB</option><option value="2048">2 MB</option>
+                </select>
+              </div>
+            </details>
+          </section>
+          <section class="settings-panel" data-panel="deck" hidden>
+            <h3>Steam Deck</h3>
+            <p class="panel-intro">Your streaming games, in the Deck's own library.</p>
+            <div class="settings-group" data-section="connection">
+              <div id="deck-card"></div>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Steam Deck integration</span><span class="setting-note">Shows the Deck on games and in Fit's actions.</span></span>
+                <input data-setting="deckEnabled" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <label class="setting select-row">
+                <span><span class="setting-name">Deck address</span><span class="setting-note">IP address or name of the Deck.</span></span>
+                <input data-setting="deckHost" spellcheck="false" />
+              </label>
+              <label class="setting select-row">
+                <span><span class="setting-name">Deck user</span><span class="setting-note">SSH user; keys come from your SSH agent.</span></span>
+                <input data-setting="deckUser" spellcheck="false" />
+              </label>
+            </div>
+            <details class="advanced-section page-advanced" data-section="advanced">
+              <summary>Advanced</summary>
+              <h5 class="advanced-subhead">Stream options</h5>
+              <label class="setting select-row">
+                <span><span class="setting-name">PC name in Moonlight</span><span class="setting-note">Empty reads it from the Deck.</span></span>
+                <input data-setting="deckMoonlightHost" spellcheck="false" placeholder="Automatic" />
+              </label>
+              <div class="setting select-row">
+                <span><span class="setting-name">Stream resolution</span><span class="setting-note">Default uses Moonlight's setting.</span></span>
+                <select data-setting="deckResolution"><option value="">Moonlight's setting</option><option value="1280x800">1280×800</option><option value="1280x720">1280×720</option><option value="1920x1080">1920×1080</option><option value="2560x1440">2560×1440</option><option value="3840x2160">3840×2160</option></select>
+              </div>
+              <div class="setting select-row">
+                <span><span class="setting-name">Stream frame rate</span><span class="setting-note">Default uses Moonlight's setting.</span></span>
+                <select data-setting="deckFps"><option value="">Moonlight's setting</option><option value="30">30 FPS</option><option value="40">40 FPS</option><option value="60">60 FPS</option><option value="90">90 FPS</option><option value="120">120 FPS</option></select>
+              </div>
+              <div class="setting select-row">
+                <span><span class="setting-name">Stream bitrate</span><span class="setting-note">Default uses Moonlight's setting.</span></span>
+                <select data-setting="deckBitrate"><option value="">Moonlight's setting</option><option value="10000">10 Mbps</option><option value="20000">20 Mbps</option><option value="40000">40 Mbps</option><option value="80000">80 Mbps</option></select>
+              </div>
+              <h5 class="advanced-subhead">Collections</h5>
+              <label class="setting select-row">
+                <span><span class="setting-name">Steam games collection</span><span class="setting-note">Deck collection for PC Steam games.</span></span>
+                <input data-setting="deckSteamCollection" />
+              </label>
+              <label class="setting select-row">
+                <span><span class="setting-name">Other games collection</span><span class="setting-note">Deck collection for every other game.</span></span>
+                <input data-setting="deckLocalCollection" />
+              </label>
+              <label class="setting toggle-row">
+                <span><span class="setting-name">Kind collections on the Deck</span><span class="setting-note">Keep the two collections above.</span></span>
+                <input data-setting="deckKindCollections" type="checkbox" role="switch" /><span class="switch" aria-hidden="true"></span>
+              </label>
+              <div class="setting excluded-setting">
+                <span><span class="setting-name">Excluded apps</span><span class="setting-note">Never synced to the Deck.</span></span>
+                <ul id="deck-excluded" class="excluded-list"></ul>
+              </div>
+              <div class="danger-zone" data-section="danger">
+                <h5 class="advanced-subhead">Danger zone</h5>
+              <div class="setting button-row">
+                <span><span class="setting-name">Remove all from the Deck</span><span class="setting-note">Deletes every shortcut Fit put on the Deck.</span></span>
+                <button id="deck-remove-all" type="button" class="secondary-button danger">Remove all</button>
+              </div>
+              </div>
+            </details>
+          </section>
+          <section class="settings-panel" data-panel="about" hidden>
+            <h3>About &amp; logs</h3>
+            <p class="panel-intro">Version, files and the technical log.</p>
+              <dl class="about">
+                <dt>Version</dt><dd id="about-version"></dd>
+                <dt>Games folder</dt><dd id="about-games"></dd>
+              </dl>              <div class="setting button-row">
+                <span><span class="setting-name">Check for updates</span><span class="setting-note">Fit also checks quietly once a day.</span></span>
+                <button id="check-updates" type="button">Check now</button>
+              </div>
+
+              <div class="setting button-row">
+                <span><span class="setting-name">Setup checklist</span><span class="setting-note">Checks Steam, streaming, the Deck and the folder.</span></span>
+                <button id="open-setup" type="button">Open</button>
+              </div>
+              <div class="setting button-row">
+                <span><span class="setting-name">Read me</span><span class="setting-note">How Fit works, including icon credits.</span></span>
+                <button data-open="readme" type="button">Open README</button>
+              </div>
+            <h4>Files and logs</h4>
+              <dl id="steam-details" class="about"></dl>
+              <div class="setting button-row">
+                <span><span class="setting-name">Restart Steam</span><span class="setting-note">Steam on this PC reads new shortcuts.</span></span>
+                <button id="restart-steam" type="button">Restart Steam</button>
+              </div>
+              <div class="setting button-row">
+                <span><span class="setting-name">App data folder</span><span class="setting-note">%LOCALAPPDATA%\local.fit.steamimporter</span></span>
+                <button data-open="data" type="button">Open folder</button>
+              </div>
+              <div class="setting button-row">
+                <span><span class="setting-name">Technical log</span><span class="setting-note">debug.log with every scan step.</span></span>
+                <button data-open="log" type="button">Open log</button>
+              </div>
+              <div class="setting select-row">
+                <span><span class="setting-name">Keep history</span><span class="setting-note">Older entries are dropped from the history.</span></span>
+                <select data-setting="historyLength" data-number>
+                  <option value="100">Last 100 events</option><option value="200">Last 200 events</option><option value="500">Last 500 events</option><option value="1000">Last 1000 events</option>
+                </select>
+              </div>
+              <div class="setting stacked">
+                <span class="setting-name">Command line</span>
+                <p class="setting-note">"Fit Steam Importer.exe" --cli help lists the read-only checks.</p>
+              </div>
+            <h4>Icon credits</h4>
+            <p class="setting-note">Interface icons come from Lucide (ISC licence); the README lists every icon and its owner.</p>
+            <div class="danger-zone" data-section="danger">
+              <h5 class="advanced-subhead">Danger zone</h5>
+              <div class="setting button-row">
+                <span><span class="setting-name">Clear history</span><span class="setting-note">Empties the history; the log is kept.</span></span>
+                <button id="settings-clear-activity" type="button" class="secondary-button danger">Clear</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </dialog>
+    <dialog id="client-dialog" class="client-sheet" aria-labelledby="client-sheet-title"></dialog>
+    <dialog id="uninstall-dialog" class="deck-run uninstall" aria-labelledby="uninstall-heading">
+      <header class="deck-run-header">
+        <h2 id="uninstall-heading">Uninstall</h2>
+        <p class="deck-run-outcome">Fit removes exactly what is listed here.</p>
+      </header>
+      <div class="uninstall-body">
+        <h3>Removed</h3>
+        <ul id="uninstall-items" class="uninstall-list"></ul>
+        <section id="uninstall-leftovers-section">
+          <h3>Leftovers (optional)</h3>
+          <p class="uninstall-note">Found by the exact game name. Tick only what you want gone. Folders marked Saves hold your progress.</p>
+          <ul id="uninstall-leftovers" class="uninstall-list"></ul>
+        </section>
+        <p id="uninstall-summary" class="uninstall-summary"></p>
+      </div>
+      <div class="dialog-actions">
+        <button id="uninstall-confirm" class="danger" type="button">Uninstall</button
+        ><button id="uninstall-cancel" type="button">Cancel</button>
+      </div>
+    </dialog>
+    <dialog id="deck-run-dialog" class="deck-run" aria-labelledby="deck-run-heading">
+      <header class="deck-run-header">
+        <h2 id="deck-run-heading">Steam Deck</h2>
+        <p id="deck-run-outcome" class="deck-run-outcome" aria-live="polite"></p>
+      </header>
+      <ol id="deck-run-steps" class="run-steps"></ol>
+      <div class="dialog-actions">
+        <button id="deck-run-cancel" type="button" hidden>Cancel</button
+        ><button id="deck-run-close" class="play" type="button">Close</button>
+      </div>
+    </dialog>
+    <dialog id="setup-dialog" class="deck-run setup" aria-labelledby="setup-heading">
+      <header class="deck-run-header">
+        <h2 id="setup-heading">Setup checklist</h2>
+        <p id="setup-summary" class="deck-run-outcome" aria-live="polite"></p>
+      </header>
+      <ol id="setup-steps" class="setup-steps"></ol>
+      <div class="dialog-actions">
+        <button id="setup-close" class="play" type="button">Done</button>
+      </div>
+    </dialog>
+    <dialog id="palette-dialog" class="palette" aria-label="Command palette">
+      <input id="palette-input" type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" placeholder="Search games and actions" spellcheck="false" autocomplete="off" />
+      <ul id="palette-list" class="palette-list" role="listbox" aria-label="Results"></ul>
+      <p id="palette-empty" class="palette-empty" hidden>Nothing matches.</p>
+      <p class="palette-hint"><kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to run · <kbd>Esc</kbd> to close</p>
+    </dialog>
+    <div id="drop-overlay" class="drop-overlay" hidden><div class="drop-card"><span class="drop-plus" aria-hidden="true">+</span><strong>Add to library</strong><span>Drop a game folder or its .exe</span></div></div>
+    <dialog id="fix-all-dialog" class="deck-run" aria-labelledby="fix-all-heading">
+      <header class="deck-run-header">
+        <h2 id="fix-all-heading">Fix all</h2>
+        <p id="fix-all-outcome" class="deck-run-outcome" aria-live="polite"></p>
+      </header>
+      <ol id="fix-all-steps" class="run-steps"></ol>
+      <div class="dialog-actions">
+        <button id="fix-all-stop" type="button">Stop after this step</button
+        ><button id="fix-all-close" class="play" type="button">Close</button>
+      </div>
+    </dialog>
+    <dialog id="sign-in-dialog" aria-labelledby="sign-in-heading">
+      <form method="dialog">
+        <h2 id="sign-in-heading">Sign in to Vibepollo</h2>
+        <p class="dialog-note">
+          Use the user name and password of the Vibepollo web UI on this PC.
+          Fit keeps them in Windows Credential Manager.
+        </p>
+        <label for="sign-in-user">User name</label
+        ><input id="sign-in-user" required autocomplete="username" />
+        <label for="sign-in-password">Password</label
+        ><input
+          id="sign-in-password"
+          type="password"
+          required
+          autocomplete="current-password"
+        />
+        <p id="sign-in-error" class="dialog-error" role="alert"></p>
+        <div class="dialog-actions">
+          <button class="play" value="sign-in">Sign in</button
+          ><button value="cancel" formnovalidate>Cancel</button>
+        </div>
+      </form>
+    </dialog>
+    <aside id="events-drawer" class="events-drawer" aria-labelledby="events-heading" hidden>
+      <header class="events-head">
+        <h2 id="events-heading">Recent activity</h2>
+        <button id="events-all" class="secondary-button small" type="button" aria-pressed="false">Show all</button>
+        <button id="close-events" class="icon-button small" type="button" aria-label="Close recent activity">×</button>
+      </header>
+      <div id="current" class="current"></div>
+      <ol id="activity-list" class="entry-list"></ol>
+    </aside>
+    <div id="toasts" popover="manual" aria-live="polite"></div>
+    <footer id="downloads-bar" class="downloads-bar">
+      <button id="open-activity" class="bar-button" aria-label="Open recent activity">
+        <span class="bar-icon" aria-hidden="true"></span>
+        <span class="bar-text">
+          <span id="status" role="status">Starting…</span>
+          <span id="bar-detail"></span>
+        </span>
+        <span class="bar-progress" id="bar-progress" hidden>
+          <span class="bar-track"><span id="bar-fill" class="bar-fill"></span></span>
+          <span id="bar-count" class="bar-count"></span>
+        </span>
+      </button>
+    </footer>
+  </body>
+</html>

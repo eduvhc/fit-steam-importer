@@ -1,0 +1,360 @@
+use crate::*;
+use serde::Serialize;
+use serde_json::{json, Value};
+use std::{
+    collections::{hash_map::DefaultHasher, HashMap},
+    hash::{Hash, Hasher},
+    net::{TcpStream, ToSocketAddrs},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    thread,
+    time::{Duration, Instant},
+};
+use tauri::{Emitter, Manager};
+
+pub const CHANNEL: &str = "fit://delta";
+pub const DECK_EVERY: Duration = Duration::from_secs(15);
+pub const DECK_LONGEST: Duration = Duration::from_secs(120);
+
+#[derive(Serialize, Default, Clone)]
+pub struct Delta {
+    pub seq: u64,
+    pub upsert: Vec<Game>,
+    pub remove: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<Value>,
+    pub append: Vec<activity::Activity>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reset: Option<Vec<activity::Activity>>,
+}
+
+impl Delta {
+    pub fn is_empty(&self) -> bool {
+        self.upsert.is_empty() && self.remove.is_empty() && self.order.is_none() && self.status.is_none() && self.append.is_empty() && self.reset.is_none()
+    }
+}
+
+#[derive(Default)]
+pub struct Differ {
+    seq: u64,
+    games: HashMap<String, String>,
+    order: Vec<String>,
+    status: Value,
+    log: Vec<String>,
+}
+
+pub type Live = Arc<Mutex<Differ>>;
+
+fn status_of(view: &Snapshot) -> Value {
+    json!({
+        "busy": view.busy,
+        "waiting": view.waiting,
+        "outcome": view.outcome,
+        "progress": view.progress,
+        "prompt": view.prompt,
+        "deck_online": view.deck_online,
+        "vibepollo_apps": view.vibepollo_apps,
+        "undo": view.undo,
+        "deck_note": view.deck_note,
+    })
+}
+
+fn entry_id(entry: &activity::Activity) -> String {
+    serde_json::to_string(entry).unwrap_or_default()
+}
+
+impl Differ {
+    pub fn prime(&mut self, view: &mut Snapshot) {
+        self.seq += 1;
+        view.seq = self.seq;
+        self.games = view.games.iter().map(|game| (game.key(), serde_json::to_string(game).unwrap_or_default())).collect();
+        self.order = view.games.iter().map(Game::key).collect();
+        self.status = status_of(view);
+        self.log = view.log.iter().map(entry_id).collect();
+    }
+
+    pub fn diff(&mut self, view: &Snapshot) -> Delta {
+        let mut delta = Delta::default();
+        let mut seen = HashMap::with_capacity(view.games.len());
+        for game in &view.games {
+            let key = game.key();
+            let body = serde_json::to_string(game).unwrap_or_default();
+            if self.games.get(&key) != Some(&body) { delta.upsert.push(game.clone()); }
+            seen.insert(key, body);
+        }
+        delta.remove = self.order.iter().filter(|key| !seen.contains_key(*key)).cloned().collect();
+        let order: Vec<String> = view.games.iter().map(Game::key).collect();
+        if order != self.order { delta.order = Some(order.clone()); }
+        let status = status_of(view);
+        if status != self.status { delta.status = Some(status.clone()); }
+        let log: Vec<String> = view.log.iter().map(entry_id).collect();
+        if log != self.log {
+            let kept = self.log.last().and_then(|last| log.iter().rposition(|entry| entry == last));
+            match kept {
+                Some(index) if log[..=index].ends_with(&self.log[self.log.len() - (index + 1).min(self.log.len())..]) => delta.append = view.log[index + 1..].to_vec(),
+                None if self.log.is_empty() => delta.append = view.log.clone(),
+                _ => delta.reset = Some(view.log.clone()),
+            }
+        }
+        if !delta.is_empty() {
+            self.seq += 1;
+            delta.seq = self.seq;
+            self.games = seen;
+            self.order = order;
+            self.status = status;
+            self.log = log;
+        }
+        delta
+    }
+}
+
+pub fn view(running: &Running) -> Snapshot {
+    let mut view = running.view.clone();
+    if let Some(held) = &running.held { view.games = held.clone(); }
+    let excluded = settings::current().deck_excluded_games;
+    for game in &mut view.games {
+        game.deck = on_deck(&running.deck, &game.key());
+        game.deck_excluded = excluded.contains(&game.key());
+    }
+    view
+}
+
+pub struct Watch {
+    last: Option<u64>,
+    pending: Option<(u64, Instant)>,
+    quiet: Duration,
+}
+
+impl Watch {
+    pub fn new(quiet: Duration) -> Self { Self { last: None, pending: None, quiet } }
+
+    pub fn observe(&mut self, print: u64, now: Instant) -> bool {
+        let Some(last) = self.last else {
+            self.last = Some(print);
+            return false;
+        };
+        if print == last {
+            self.pending = None;
+            return false;
+        }
+        match self.pending {
+            Some((seen, since)) if seen == print => {
+                if now.duration_since(since) < self.quiet { return false; }
+                self.last = Some(print);
+                self.pending = None;
+                true
+            }
+            _ => {
+                self.pending = Some((print, now));
+                if self.quiet.is_zero() {
+                    self.last = Some(print);
+                    self.pending = None;
+                    return true;
+                }
+                false
+            }
+        }
+    }
+}
+
+pub fn folder_print(root: &Path, files: &[PathBuf]) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    if root.is_dir() {
+        for folder in catalog::game_folders(root) {
+            folder.hash(&mut hasher);
+            stamp(&folder).hash(&mut hasher);
+        }
+    }
+    for file in files { stamp(file).hash(&mut hasher); }
+    hasher.finish()
+}
+
+pub fn apps_print(apps: &Value) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    for app in apps["apps"].as_array().into_iter().flatten() {
+        app["name"].as_str().hash(&mut hasher);
+        app["uuid"].as_str().hash(&mut hasher);
+        app["image-path"].as_str().hash(&mut hasher);
+        app["cmd"].as_str().hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+pub fn reachable(host: &str, port: u16, timeout: Duration) -> bool {
+    let host = host.trim();
+    if host.is_empty() { return false; }
+    let target = if host.contains(':') && !host.starts_with('[') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
+    let Ok(addresses) = target.to_socket_addrs() else { return false };
+    addresses.into_iter().any(|address| TcpStream::connect_timeout(&address, timeout).is_ok())
+}
+
+pub struct Probe {
+    pub online: Option<bool>,
+    next: Option<Instant>,
+    delay: Duration,
+}
+
+impl Default for Probe {
+    fn default() -> Self { Self { online: None, next: None, delay: DECK_EVERY } }
+}
+
+impl Probe {
+    pub fn due(&self, now: Instant) -> bool { self.next.is_none_or(|next| now >= next) }
+
+    pub fn delay(&self) -> Duration { self.delay }
+
+    pub fn record(&mut self, online: bool, now: Instant) -> bool {
+        self.delay = if online { DECK_EVERY } else if self.online == Some(false) { (self.delay * 2).min(DECK_LONGEST) } else { DECK_EVERY };
+        self.next = Some(now + self.delay);
+        let changed = self.online != Some(online);
+        self.online = Some(online);
+        changed
+    }
+}
+
+fn watched_files(running: &Running) -> Vec<PathBuf> {
+    let mut files = vec![PathBuf::from(vibepollo::APPS)];
+    if let Some(vdf) = &running.steam_vdf { files.push(vdf.clone()); }
+    if let Some(grid) = &running.grid { files.push(grid.clone()); }
+    files
+}
+
+fn pump(app: &tauri::AppHandle, shared: &Shared, live: &Live) {
+    let Ok(mut differ) = live.lock() else { return };
+    let delta = {
+        let Ok(running) = shared.lock() else { return };
+        differ.diff(&view(&running))
+    };
+    if !delta.is_empty() { let _ = app.emit(CHANNEL, &delta); }
+}
+
+fn rescan(app: &tauri::AppHandle, shared: &Shared, reason: &str) {
+    let settings = settings::current();
+    if !settings.rescan_on_change { return; }
+    let Some(root) = shared.lock().ok().and_then(|running| running.root.clone()) else { return };
+    let Ok(dir) = app.path().app_local_data_dir() else { return };
+    log(shared, format!("Change noticed ({reason}), refreshing the library"));
+    let _ = start_job(shared.clone(), root, "scan".into(), false, dir.join("launch-tests.json"));
+}
+
+pub fn start(app: tauri::AppHandle) {
+    let shared = app.state::<Shared>().inner().clone();
+    let live = app.state::<Live>().inner().clone();
+    {
+        let (app, shared) = (app.clone(), shared.clone());
+        thread::spawn(move || {
+            let mut folders = Watch::new(Duration::from_millis(1500));
+            let mut apps = Watch::new(Duration::ZERO);
+            let mut last_folders = Instant::now() - Duration::from_secs(5);
+            let mut last_apps = Instant::now() - Duration::from_secs(60);
+            loop {
+                pump(&app, &shared, &live);
+                let now = Instant::now();
+                let (busy, root, files) = match shared.lock() {
+                    Ok(running) => (running.view.busy, running.root.clone(), watched_files(&running)),
+                    Err(_) => return,
+                };
+                if now.duration_since(last_folders) >= Duration::from_secs(1) {
+                    last_folders = now;
+                    if let Some(root) = root.filter(|_| !busy) {
+                        if folders.observe(folder_print(&root, &files), now) { rescan(&app, &shared, "games folder or Steam files"); }
+                    }
+                }
+                if now.duration_since(last_apps) >= Duration::from_secs(30) && !busy {
+                    last_apps = now;
+                    if let Ok(list) = vibepollo::current_apps() {
+                        let count = list["apps"].as_array().map_or(0, Vec::len);
+                        if let Ok(mut running) = shared.lock() { running.view.vibepollo_apps = Some(count); }
+                        if apps.observe(apps_print(&list), now) { rescan(&app, &shared, "Vibepollo apps"); }
+                    }
+                }
+                thread::sleep(Duration::from_millis(120));
+            }
+        });
+    }
+    thread::spawn(move || {
+        let mut probe = Probe::default();
+        let mut auto = AutoSync::default();
+        loop {
+            let settings = settings::current();
+            let now = Instant::now();
+            if !settings.deck_enabled || settings.deck_host.trim().is_empty() {
+                if probe.online.is_some() {
+                    probe = Probe::default();
+                    if let Ok(mut running) = shared.lock() { running.view.deck_online = None; }
+                }
+            } else if probe.due(now) {
+                let online = reachable(&settings.deck_host, 22, Duration::from_millis(1500));
+                let changed = probe.record(online, Instant::now());
+                if changed {
+                    if let Ok(mut running) = shared.lock() { running.view.deck_online = Some(online); }
+                    let _ = app.emit("fit://deck", json!({ "online": online }));
+                }
+                if auto.observe(online, changed) {
+                    auto.deferred = try_auto_sync(&app, &shared);
+                }
+            }
+            thread::sleep(Duration::from_millis(500));
+        }
+    });
+}
+
+#[derive(Default)]
+pub struct AutoSync {
+    pub seen: bool,
+    pub deferred: bool,
+}
+
+impl AutoSync {
+    pub fn observe(&mut self, online: bool, changed: bool) -> bool {
+        let first = !self.seen;
+        self.seen = true;
+        if !online {
+            self.deferred = false;
+            return false;
+        }
+        (changed && !first) || self.deferred
+    }
+}
+
+pub fn pending_deck_changes(games: &[Game]) -> usize {
+    games.iter().filter(|game| (game.vibepollo.is_some() && !game.deck_excluded) != game.deck).count()
+}
+
+pub fn auto_sync_allowed(settings: &settings::Settings) -> bool {
+    settings.deck_enabled && settings.deck_auto_sync && std::env::var_os("FIT_NO_AUTO_SYNC").is_none()
+}
+
+fn note(shared: &Shared, text: Option<&str>) {
+    if let Ok(mut running) = shared.lock() { running.view.deck_note = text.map(str::to_owned); }
+}
+
+fn try_auto_sync(app: &tauri::AppHandle, shared: &Shared) -> bool {
+    if !auto_sync_allowed(&settings::current()) { return false; }
+    let (busy, pending) = match shared.lock() {
+        Ok(running) => (running.view.busy, pending_deck_changes(&view(&running).games)),
+        Err(_) => return false,
+    };
+    if busy { return true; }
+    if pending == 0 { return false; }
+    let running = Backend::real().and_then(|backend| deck_files(&backend)).and_then(|files| deck::game_running(files.as_ref()));
+    match running {
+        Ok(true) => {
+            note(shared, Some("A game is running on the Deck · the update waits"));
+            log(shared, "Deck online with changes waiting, but a game is running there; the automatic update waits");
+            true
+        }
+        Ok(false) => {
+            note(shared, None);
+            log(shared, format!("Deck online with {pending} change(s) waiting; updating it automatically"));
+            if let Err(error) = start_deck_sync(shared.clone(), app.clone(), false, true) { log(shared, format!("Automatic Deck update did not start: {error}")); }
+            false
+        }
+        Err(error) => {
+            log(shared, format!("Automatic Deck update skipped: {error}"));
+            false
+        }
+    }
+}
