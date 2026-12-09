@@ -231,11 +231,32 @@ Game artwork is fetched at runtime from Steam. The app does not download, run, o
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request to `main` on `windows-latest`. It installs stable Rust with clippy (`dtolnay/rust-toolchain`), caches `src-tauri/target` (`Swatinem/rust-cache`), runs `npm ci` and `npx playwright install chromium`, then runs the same script you run locally:
+`.github/workflows/ci.yml` runs on every push and pull request to `main` as four parallel jobs, each running one group of the same script you run locally (`scripts	est.ps1 -CI -Only <group>`; with no `-Only` it runs everything):
 
-    powershell -ExecutionPolicy Bypass -File scripts\test.ps1 -CI
+| Job | Runner | What |
+| --- | --- | --- |
+| Format and clippy | windows-latest | `cargo fmt --check`, `cargo clippy -D warnings` |
+| Rust tests and CLI smoke test | windows-latest | `cargo nextest run` (plain `cargo test` locally when nextest is not installed), the CLI smoke test |
+| UI tests, types and screenshots | windows-latest | `tsc`, the node UI tests, the Playwright screenshots (Chromium cached) |
+| Dependencies | ubuntu-latest | `cargo deny` (RustSec advisories, licenses, sources; `src-tauri/deny.toml`) and `cargo machete` (unused dependencies) |
 
-`-CI` makes Playwright required (a missing install fails instead of skipping the screenshots); everything else is identical: `cargo test`, `cargo clippy -D warnings`, the node UI tests, the Playwright screenshots against the mocked `__TAURI__`, and the CLI smoke test. No step talks to a real Steam, Vibepollo or Deck; the Rust tests use the fakes in `fakes.rs`, and the smoke test uses a throwaway `FIT_DATA_DIR`. The screenshots are uploaded as the `screenshots` workflow artifact for a week.
+`-CI` makes Playwright required (a missing install fails instead of skipping the screenshots). No step talks to a real Steam, Vibepollo or Deck; the Rust tests use the fakes in `fakes.rs`, and the smoke test uses a throwaway `FIT_DATA_DIR`. The screenshots are uploaded as the `screenshots` workflow artifact for a week.
+
+Other workflows: **CodeQL** (Rust, JavaScript/TypeScript and the workflows themselves, on push, pull requests and weekly) and **OpenSSF Scorecard** (weekly). Dependabot (`.github/dependabot.yml`) opens one grouped pull request a week each for cargo, npm and GitHub Actions; the pinned specta release candidates are updated by hand.
+
+Every action is pinned to a commit SHA with its version in a comment, workflows default to read-only `contents`, and checkout does not keep credentials. To bump an action, take the new tag's commit from its releases page and update both the SHA and the comment (Dependabot does this for you).
+
+### Toolchain
+
+- **Rust**: `rust-toolchain.toml` pins the stable release (with rustfmt and clippy); rustup installs it on first use. Bump it after each stable release once `scripts	est.ps1` passes. Fit is built and tested only with that pinned toolchain; there is no separate MSRV policy (edition 2024 and let-chains need Rust 1.88 or newer).
+- **Formatting**: `src-tauri/rustfmt.toml` keeps lines up to 200 columns; run `cargo fmt` before committing.
+- **Node**: `.nvmrc` (the current LTS major) for the UI tests, `tsc` and the Tauri CLI.
+- **Tauri**: core, CLI and plugins (dialog, updater, process) are on the current 2.x releases.
+- **WebView2**: Fit uses the Evergreen WebView2 runtime that ships with Windows 10 and 11 and updates itself; the NSIS installer downloads the bootstrapper only if it is missing.
+
+### Conventions
+
+Commit and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/), versions follow [SemVer](https://semver.org/), and CHANGELOG.md stays [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). See CONTRIBUTING.md.
 
 ## Releases
 
@@ -245,7 +266,7 @@ Game artwork is fetched at runtime from Steam. The app does not download, run, o
 - the updater signatures (`.sig`) and `latest.json`, pointing the updater at the NSIS installer;
 - release notes: the version's section from **CHANGELOG.md**, followed by a short install note (including the SmartScreen hint). The build stops if CHANGELOG.md has no section for the tag's version, so before tagging, move the **Unreleased** notes under a new `## [x.y.z] - date` heading and update the compare links at the bottom.
 
-The installers are not Authenticode-signed, so SmartScreen warns on first run. Updates are signed separately with the updater key below.
+The installers are not Authenticode-signed, so SmartScreen warns on first run. Each installer gets a signed [build provenance attestation](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations); check one with `gh attestation verify <file> --repo eduvhc/fit-steam-importer`. Updates are signed separately with the updater key below.
 
 ### One-time setup: the updater signing key
 

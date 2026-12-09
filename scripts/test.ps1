@@ -1,6 +1,8 @@
 param(
     # CI: no local toolchain or installed app; Playwright must be present instead of being skipped.
-    [switch]$CI
+    [switch]$CI,
+    # CI runs these groups as parallel jobs; locally the default runs everything.
+    [ValidateSet('all', 'rust', 'lint', 'ui')][string]$Only = 'all'
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'toolchain.ps1')
@@ -14,8 +16,17 @@ function Step($name, [scriptblock]$body) {
     catch { Write-Host "FAILED: $name ($_)" -ForegroundColor Red; $script:failed += $name }
 }
 
-Step 'cargo test' { & $script:Cargo test --manifest-path $Manifest --locked }
-Step 'cargo clippy' { & $script:Cargo clippy --manifest-path $Manifest --all-targets --locked -- -D warnings }
+$rust = $Only -in 'all', 'rust'; $lint = $Only -in 'all', 'lint'; $ui = $Only -in 'all', 'ui'
+if ($rust) {
+    # cargo-nextest when installed (CI); its runner does not run doctests, and Fit has none.
+    $nextest = [bool](Get-Command cargo-nextest -ErrorAction SilentlyContinue)
+    Step 'cargo test' { if ($nextest) { & $script:Cargo nextest run --manifest-path $Manifest --locked --no-fail-fast } else { & $script:Cargo test --manifest-path $Manifest --locked } }
+}
+if ($lint) {
+    Step 'cargo fmt' { & $script:Cargo fmt --manifest-path $Manifest --check }
+    Step 'cargo clippy' { & $script:Cargo clippy --manifest-path $Manifest --all-targets --locked -- -D warnings }
+}
+if ($ui) {
 Step 'Type check (tsc)' { Push-Location $Repo; try { npx --no-install tsc -p jsconfig.json } finally { Pop-Location } }
 Step 'UI tests' { Push-Location $Repo; try { node --test "ui-tests/*.test.js" } finally { Pop-Location } }
 if (Test-Path (Join-Path $Repo 'node_modules\playwright')) {
@@ -25,7 +36,8 @@ if (Test-Path (Join-Path $Repo 'node_modules\playwright')) {
     }
 } elseif ($CI) { Write-Host 'FAILED: Screenshots and overflow (Playwright is not installed; run npm ci)' -ForegroundColor Red; $failed += 'Screenshots and overflow' }
 else { Write-Host '== Screenshots and overflow: skipped, Playwright is not installed' -ForegroundColor DarkGray }
-Step 'CLI smoke test' {
+}
+if ($rust) { Step 'CLI smoke test' {
     $exe = Join-Path $Repo 'src-tauri\target\debug\fit-steam-importer.exe'
     $data = Join-Path ([IO.Path]::GetTempPath()) ("fit-smoke-" + [guid]::NewGuid())
     New-Item -ItemType Directory $data | Out-Null
@@ -39,7 +51,7 @@ Step 'CLI smoke test' {
         if ($usage.ExitCode -ne 2) { throw "unknown command exited $($usage.ExitCode) instead of 2" }
         $global:LASTEXITCODE = 0
     } finally { Remove-Item Env:FIT_DATA_DIR -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $data }
-}
+} }
 
 if ($failed.Count) { Write-Host "Failed: $($failed -join ', ')" -ForegroundColor Red; exit 1 }
 Write-Host 'All checks passed.' -ForegroundColor Green
