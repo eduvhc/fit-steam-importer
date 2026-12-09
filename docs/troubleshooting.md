@@ -2,6 +2,53 @@
 
 Most problems show up in two places: a **Needs attention** banner at the top of the library, and the **clock** button in the title bar, which opens recent activity. A red dot on the clock means something failed.
 
+## Run the troubleshooter
+
+Open **Settings → About & logs → Troubleshoot**, type *troubleshoot* in the search box, or click **Troubleshoot** on any error message. Fit checks, one at a time:
+
+- the settings file;
+- Steam on this PC, and whether its shortcuts file can be read and written;
+- your collections;
+- Vibepollo, and whether it accepts the saved sign-in;
+- the network and the Steam store, where covers come from;
+- the Deck, if it is turned on: found on the network, SSH port open, sign-in, free space, and Steam;
+- updates.
+
+Each line turns ✓, ! or ✕. A problem comes with one button that fixes it where that is safe (**Retry**, **Check again**, **Set up connection**, **Sign in**, **Repair**, **Restore**) and a **Help** link to the matching section below. The summary at the top says *Everything looks good*, or where to start.
+
+## Report a problem
+
+Click **Report problem** on an error message or in the troubleshooter, or open **Settings → About & logs → Report a problem**. Fit shows exactly what would be shared: the version, Windows, the error, the troubleshooter results, the last Deck run, recent log lines and Fit's checks. IP addresses, Steam IDs, user and computer names, folders under your user profile, emails, passwords, tokens and keys are removed first.
+
+- **Open on GitHub** opens a prefilled issue in your browser. Read it, then submit it yourself.
+- **Save report** saves the same details as a zip in Downloads, to attach to the issue.
+
+Fit never uploads anything on its own.
+
+## Settings were reset
+
+If the settings file is damaged, Fit starts with its defaults and keeps the damaged file as `settings.json.broken` in the app data folder. In the troubleshooter, **Repair** writes a clean settings file; **Restore** puts the old one back.
+
+## Steam was not found
+
+Install Steam, start it and sign in once, then click **Check again**.
+
+## Steam files are locked or damaged
+
+Fit never writes Steam's shortcuts file while Steam is running, and never rewrites a file it cannot read. If the file is read-only, clear **Read-only** in its Properties. If it is damaged, restart Steam so it rebuilds it.
+
+## Collections are missing
+
+If the collections file is damaged, Fit keeps it as `collections.json.broken` in the app data folder and starts from an empty list.
+
+## Covers do not download
+
+Covers come from the Steam store and SteamGridDB. With no internet, or when the store asks Fit to slow down, games still work and covers arrive on the next scan. Click **Retry** in the troubleshooter once the connection is back.
+
+## The Deck is full
+
+Free some space on the Deck, then sync again. A sync never leaves a half-written file: each file on the Deck is only replaced once it is complete, and a retried sync picks up where it stopped.
+
 ## Fix all
 
 ![Fix all working through its list](media/features/fix-all.png)

@@ -87,6 +87,9 @@ const mock = `window.__TAURI__ = {
 const sizes = [[800, 600], [1280, 800], [1920, 1080], [2560, 1440]];
 const problems = [];
 const shots = [];
+const hoverOut = path.join(out, "hover");
+fs.mkdirSync(hoverOut, { recursive: true });
+const hoverPairs = [];
 
 function checkLayout() {
   const found = [];
@@ -352,6 +355,69 @@ for (const [width, height] of sizes) {
 
   await page.mouse.move(0, 0);
   await snap("home");
+  // Hover audit: every title-bar button and a cover keep their box, stay inside it, don't touch neighbours,
+  // animate briefly and only tint.
+  {
+    const targets = await page.evaluate(() => {
+      const list = [...document.querySelectorAll(".titlebar button, .titlebar .kbd-hint")].filter((node) => node.offsetParent && node.getBoundingClientRect().width > 0);
+      const card = document.querySelector("#shelves .tile");
+      if (card) list.push(card);
+      return list.map((node, index) => { node.dataset.hoverAudit = index; return index; });
+    });
+    for (const index of targets) {
+      const selector = `[data-hover-audit="${index}"]`;
+      const measure = () => page.evaluate((selector) => {
+        const node = document.querySelector(selector);
+        const box = node.getBoundingClientRect();
+        const style = getComputedStyle(node);
+        const kids = [...node.querySelectorAll("*")].filter((kid) => kid.getBoundingClientRect().width > 0).map((kid) => Object.assign(kid.getBoundingClientRect().toJSON(), { name: kid.className }));
+        const pseudo = ["::before", "::after"].map((name) => getComputedStyle(node, name)).filter((p) => p.content !== "none" && p.position === "absolute").map((p) => [parseFloat(p.top), parseFloat(p.right), parseFloat(p.width), parseFloat(p.height)]);
+        const parent = node.parentElement;
+        const neighbours = [...parent.children].filter((other) => other !== node && other.offsetParent && !other.matches(".titlebar-fill, [data-tauri-drag-region]")).map((other) => other.getBoundingClientRect()).filter((rect) => rect.width > 0);
+        const layers = [];
+        for (let up = node; up; up = up.parentElement) {
+          const value = (getComputedStyle(up).backgroundColor.match(/[\d.]+/g) || []).map(Number);
+          const alpha = value.length > 3 ? value[3] : value.length ? 1 : 0;
+          if (alpha > 0) layers.push([...value.slice(0, 3), alpha]);
+          if (alpha >= 1) break;
+        }
+        let mix = [23, 26, 33];
+        for (const [r, g, b, a] of layers.reverse()) mix = [r, g, b].map((v, i) => v * a + mix[i] * (1 - a));
+        const bg = `rgb(${mix.map(Math.round).join(", ")})`;
+        return {
+          name: node.id || node.className, box: [box.x, box.y, box.width, box.height], color: style.color, bg, own: style.backgroundColor,
+          transition: style.transitionDuration.split(",").map((value) => parseFloat(value) * (value.includes("ms") ? 1 : 1000)),
+          transform: style.transform,
+          outside: kids.filter((kid) => kid.left < box.left - 0.5 || kid.right > box.right + 0.5 || kid.top < box.top - 0.5 || kid.bottom > box.bottom + 0.5).map((kid) => kid.name).concat(pseudo.filter(([top, right, w, h]) => top < 0 || right < 0 || w > box.width || h > box.height).map(() => "pseudo")),
+          overlap: neighbours.filter((rect) => rect.left < box.right - 0.5 && rect.right > box.left + 0.5 && rect.top < box.bottom - 0.5 && rect.bottom > box.top + 0.5).length,
+        };
+      }, selector);
+      await page.mouse.move(0, 0);
+      await page.waitForTimeout(220);
+      const before = await measure();
+      const handle = await page.$(selector);
+      const clip = (box) => ({ x: Math.max(0, box[0] - 8), y: Math.max(0, box[1] - 8), width: box[2] + 16, height: box[3] + 16 });
+      if (width === 1280) await page.screenshot({ path: path.join(hoverOut, `${index}-normal.png`), clip: clip(before.box) });
+      await handle.hover();
+      await page.waitForTimeout(260);
+      const after = await measure();
+      if (width === 1280) { await page.screenshot({ path: path.join(hoverOut, `${index}-hover.png`), clip: clip(after.box) }); hoverPairs.push([index, before.name]); }
+      const where = `${width}x${height} hover ${before.name}`;
+      if (before.box[2] !== after.box[2] || before.box[3] !== after.box[3] || (!/tile/.test(before.name) && (before.box[0] !== after.box[0] || before.box[1] !== after.box[1]))) problems.push(`${where}: size or place changed ${JSON.stringify([before.box, after.box])}`);
+      if (after.outside.length) problems.push(`${where}: ${after.outside.join(", ")} spill out of the hover box`);
+      if (after.overlap && !/tile/.test(before.name)) problems.push(`${where}: overlaps a neighbour`);
+      const longest = Math.max(...after.transition);
+      if (!/tile/.test(before.name) && (longest < 80 || longest > 400)) problems.push(`${where}: transition ${longest} ms`);
+      const rgb = (text) => (text.match(/[\d.]+/g) || [0, 0, 0]).slice(0, 3).map(Number);
+      const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const contrast = (a, b) => { const [x, y] = [lum(rgb(a)), lum(rgb(b))].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+      const hue = (c) => { const [r, g, b] = rgb(c).map((v) => v / 255); const max = Math.max(r, g, b), min = Math.min(r, g, b); if (max - min < 0.15) return null; const d = max - min; return ((max === r ? (g - b) / d : max === g ? 2 + (b - r) / d : 4 + (r - g) / d) * 60 + 360) % 360; };
+      if (!/tile/.test(before.name) && contrast(after.color, after.bg) < 3) problems.push(`${where}: icon contrast ${contrast(after.color, after.bg).toFixed(2)} on hover`);
+      const [h1, h2] = [hue(before.own), hue(after.own)];
+      if (h1 != null && h2 != null && Math.min(Math.abs(h1 - h2), 360 - Math.abs(h1 - h2)) > 40) problems.push(`${where}: hover changes hue family`);
+    }
+    await page.mouse.move(0, 0);
+  }
   const fill = () => {
     const shelves = document.getElementById("shelves");
     const grid = shelves.querySelector(".grid");
@@ -622,7 +688,93 @@ for (const [width, height] of sizes) {
   const trust = await page.evaluate(() => [document.getElementById("deck-setup-trust").hidden, document.getElementById("deck-setup-result").dataset.tone]);
   if (trust[0] || trust[1] !== "bad") problems.push(`${width}x${height} a host key change should offer Trust the new key: ${JSON.stringify(trust)}`);
   await snap("deck-setup-host-key", 100);
-  await page.evaluate(() => { window.__restoreDeckInvoke(); document.getElementById("deck-setup-dialog").close(); });  if (width === 1280) {
+  await page.evaluate(() => { window.__restoreDeckInvoke(); document.getElementById("deck-setup-dialog").close(); });
+
+  if (width === 1280) {
+    // Chaos: one screenshot per failure state, all from mocked replies.
+    const ok = (id, label, detail) => ({ id, label, state: "pass", detail });
+    const bad = (id, label, detail, fix, state = "fail") => ({ id, label, state, detail, fix, doc: "https://github.com/eduvhc/fit-steam-importer/blob/main/docs/troubleshooting.md#x" });
+    const healthy = [
+      ok("settings", "Settings file", "Saved and readable."), ok("steam", "Steam on this PC", "12 shortcut(s), readable and writable."),
+      ok("collections", "Collections", "Saved and readable."), ok("vibepollo", "Vibepollo", "Signed in · 14 app(s)"), ok("network", "Network and artwork sources", "The Steam store answers."),
+      ok("deck-found", "Deck on the network", "steamdeck.local answers to its name."), ok("deck-ssh", "SSH port on the Deck", "Port 22 is open."),
+      ok("deck-sign-in", "Signing in to the Deck", "Signed in as deck."), ok("deck-space", "Space on the Deck", "41.2 GB free."), ok("deck-steam", "Steam on the Deck", "Steam is installed and signed in."),
+    ];
+    const skip = (ids) => Object.fromEntries(ids.map((id) => [id, { state: "skip", detail: "Needs a working sign-in first." }]));
+    const states = {
+      "all-good": {},
+      "ssh-not-configured": { "deck-found": bad("deck-found", "Deck on the network", "No Deck address yet. Open Set up connection and use Find my Deck.", "deck-setup"), ...skip(["deck-ssh", "deck-sign-in", "deck-space", "deck-steam"]) },
+      "wrong-password": { "deck-sign-in": bad("deck-sign-in", "Signing in to the Deck", "Wrong Deck password. Open Settings → Steam Deck → Set up connection and enter the Deck password again.", "deck-setup"), ...skip(["deck-space", "deck-steam"]) },
+      "host-key-changed": { "deck-sign-in": bad("deck-sign-in", "Signing in to the Deck", "The Deck's SSH host key changed. If you reset or reinstalled the Deck, choose Trust the new key.", "deck-setup"), ...skip(["deck-space", "deck-steam"]) },
+      "deck-offline": { "deck-ssh": bad("deck-ssh", "SSH port on the Deck", "The Deck did not answer on port 22. Wake it and try again.", "retry"), "deck-sign-in": bad("deck-sign-in", "Signing in to the Deck", "Deck asleep or offline. Wake the Steam Deck and keep it on the same network as this PC.", "retry"), ...skip(["deck-space", "deck-steam"]) },
+      "ssh-off": { "deck-ssh": bad("deck-ssh", "SSH port on the Deck", "SSH is off on the Deck. In Desktop Mode, open Konsole and run sudo systemctl enable --now sshd.", "retry"), ...skip(["deck-sign-in", "deck-space", "deck-steam"]) },
+      "deck-disk-full": { "deck-space": bad("deck-space", "Space on the Deck", "Only 12 MB free. Free some space on the Deck; artwork needs room.", "retry") },
+      "steam-missing": { steam: bad("steam", "Steam on this PC", "Steam was not found in the registry. Install Steam or sign in to it once, then check again.", "redetect-steam") },
+      "steam-locked": { steam: bad("steam", "Steam on this PC", "Steam's shortcuts file is read-only, so Fit cannot add games. Clear Read-only in its Properties.", "redetect-steam", "warn") },
+      "settings-damaged": { settings: bad("settings", "Settings file", "The settings file is damaged, so Fit is using its defaults. Repair saves a copy of the damaged file and writes a clean one.", "repair-settings") },
+      "collections-damaged": { collections: bad("collections", "Collections", "The collections file is damaged. Fit keeps a copy and starts from an empty list the next time you change one.", "retry") },
+      "vibepollo-down": { vibepollo: bad("vibepollo", "Vibepollo", "Vibepollo is not answering. Make sure it is running on this PC, then retry.", "retry") },
+      "vibepollo-auth": { vibepollo: bad("vibepollo", "Vibepollo", "Vibepollo did not accept the saved password. Sign in again.", "vibepollo-sign-in") },
+      "vibepollo-garbage": { vibepollo: bad("vibepollo", "Vibepollo", "Vibepollo answered with something Fit does not understand. Update Vibepollo, then retry.", "retry") },
+      "no-network": { network: bad("network", "Network and artwork sources", "No internet connection, so Fit cannot download covers. Your games still work; check the connection and retry.", "retry") },
+      "rate-limited": { network: bad("network", "Network and artwork sources", "The Steam store asked Fit to slow down. Covers will load again in a few minutes.", "retry", "warn") },
+    };
+    states["everything-down"] = { ...states["steam-missing"], ...states["vibepollo-down"], ...states["no-network"], ...states["deck-offline"], ...states["settings-damaged"] };
+    await page.evaluate((healthy) => {
+      const original = window.__TAURI__.core.invoke;
+      window.__chaos = {};
+      window.__TAURI__.core.invoke = (command, args) => {
+        if (command === "troubleshoot_items") return Promise.resolve(healthy.map(({ id, label }) => ({ id, label })).concat([{ id: "updates", label: "Updates" }]));
+        if (command === "troubleshoot_check") {
+          const base = healthy.find((item) => item.id === args.id);
+          return new Promise((resolve) => setTimeout(() => resolve({ ...base, ...(window.__chaos[args.id] || {}) }), 5));
+        }
+        if (command === "update_check") return Promise.resolve(null);
+        if (command === "report_preview") return Promise.resolve({ summary: "Fit Steam Importer 1.0.0\nWindows 11 Pro 25H2 (build 26300)\n\n" + (args.context || "") + "\n\nLast Deck run: sync · failed\n  Connect Failed: Deck asleep or offline\n  Host: deck@<ip>", files: [{ name: "report.txt", text: "Checks\n[ok] Steam C:\\Users\\<user>\\Steam" }, { name: "debug.log", text: "12:01 scan · 14 games\n12:02 Deck <ip> timed out" }] });
+        return original(command, args);
+      };
+      window.__restoreChaos = () => (window.__TAURI__.core.invoke = original);
+    }, healthy);
+    for (const [name, failing] of Object.entries(states)) {
+      await page.evaluate(async ([failing]) => {
+        window.__chaos = failing;
+        const module = await import("./support.js");
+        document.getElementById("troubleshoot-dialog").close();
+        await module.openTroubleshoot();
+      }, [failing]);
+      await page.waitForTimeout(150);
+      const seen = await page.evaluate(() => ({
+        open: document.getElementById("troubleshoot-dialog").open,
+        summary: document.getElementById("troubleshoot-summary").textContent,
+        rows: [...document.querySelectorAll("#troubleshoot-steps .setup-row")].map((row) => [row.dataset.state, row.querySelector(".support-tools .play, .support-tools .secondary-button")?.textContent || "", row.textContent]),
+      }));
+      const failed = seen.rows.filter(([state]) => state === "fail" || state === "warn");
+      if (!seen.open) problems.push(`chaos ${name}: the troubleshooter did not open`);
+      if (name === "all-good" ? seen.summary !== "Everything looks good." : !/need(s)? attention/.test(seen.summary)) problems.push(`chaos ${name}: summary ${JSON.stringify(seen.summary)}`);
+      if (failed.some(([, fix]) => !fix)) problems.push(`chaos ${name}: a problem without a fix: ${JSON.stringify(failed)}`);
+      if (seen.rows.some(([state, , text]) => state === "running" || /os error|panicked|undefined/.test(text))) problems.push(`chaos ${name}: raw or stuck rows ${JSON.stringify(seen.rows)}`);
+      await snap(`chaos-${name}`, 50);
+    }
+    await page.evaluate(() => document.getElementById("troubleshoot-dialog").close());
+    await page.evaluate(async () => {
+      document.querySelectorAll(".toast").forEach((item) => item.remove());
+      (await import("./activity.js")).toast("Could not reach Vibepollo at https://localhost:47990/api/apps: error sending request for url (https://localhost:47990/api/apps): connection refused (os error 10061)", "bad");
+    });
+    await page.waitForTimeout(100);
+    const toastSeen = await page.evaluate(() => {
+      const item = [...document.querySelectorAll("#toasts .toast")].pop();
+      return { text: item?.querySelector(".toast-text")?.textContent, buttons: [...(item?.querySelectorAll("button.toast-undo") || [])].map((button) => button.textContent) };
+    });
+    if (toastSeen.text !== "Could not reach Vibepollo.") problems.push("chaos error toast shows raw text: " + JSON.stringify(toastSeen));
+    if (toastSeen.buttons.join("|") !== "Troubleshoot|Report problem") problems.push("chaos error toast actions: " + JSON.stringify(toastSeen));
+    await snap("chaos-error-toast", 50);
+    await page.evaluate(() => [...document.querySelectorAll("#toasts .toast button.toast-undo")].pop()?.click());
+    await page.waitForTimeout(300);
+    const report = await page.evaluate(() => ({ open: document.getElementById("report-dialog").open, title: document.getElementById("report-title").value, summary: document.getElementById("report-summary").textContent, files: document.querySelectorAll("#report-files details").length }));
+    if (!report.open || !report.title || !report.summary.includes("<ip>") || report.files !== 2 || /os error/.test(report.summary)) problems.push("report preview: " + JSON.stringify(report));
+    await snap("report-preview", 50);
+    await page.evaluate(() => { document.getElementById("report-dialog").close(); window.__restoreChaos(); document.querySelectorAll(".toast").forEach((item) => item.remove()); });
+  }  if (width === 1280) {
     await page.keyboard.press("Control+k");
     await page.keyboard.type("hades");
     await page.keyboard.press("Enter");
@@ -724,6 +876,7 @@ for (const [name, ms] of Object.entries(timings)) {
 
 await browser.close();
 server.close();
+fs.writeFileSync(path.join(hoverOut, "pairs.json"), JSON.stringify(hoverPairs));
 
 for (const file of shots) console.log(file);
 if (problems.length) {

@@ -1,5 +1,6 @@
 import { invoke, byId, gameKey } from "./common.js";
 import { iconTile } from "./icons.js";
+import { cleanError } from "./support-model.js";
 import { AREAS, areaOf, tileFor, freshEntries, toastLifetime, TOAST_LIMIT, TOAST_FRESH_SECONDS, toneOf, titleOf, groupByDay, drawerEntries, unseenProblems, GAME_HISTORY, relativeTime, exactTime, actionsFor } from "./activity-model.js";
 
 let seen = null;
@@ -196,9 +197,22 @@ export function toast(content, tone = "neutral", key = null) {
     item.dataset.tone = tone;
     const text = document.createElement("span");
     text.className = "toast-text";
-    text.textContent = content;
-    text.title = content;
+    text.textContent = tone === "bad" ? cleanError(content) : content;
     item.append(text);
+    if (tone === "bad") {
+      console.warn(content);
+      for (const [label, open] of [
+        ["Troubleshoot", (support) => support.openTroubleshoot()],
+        ["Report problem", (support) => support.openReport({ error: content })],
+      ]) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "toast-undo toast-quiet";
+        button.textContent = label;
+        button.onclick = () => import("./support.js").then(open);
+        item.append(button);
+      }
+    }
   } else {
     item.dataset.tone = content.dataset.tone;
     if (content.dataset.life) item.dataset.life = content.dataset.life;

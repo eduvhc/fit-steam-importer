@@ -184,16 +184,8 @@ select:disabled {
   color: var(--muted);
   background: transparent;
 }
-.title-icon:hover:enabled {
-  background: #ffffff12;
-}
-.title-icon:hover:enabled {
-  color: var(--bright);
-}
 .window-buttons {
   display: flex;
-}
-.window-buttons {
   margin-left: 4px;
 }
 .window-buttons button {
@@ -2286,16 +2278,14 @@ dialog[open] { animation: dialog-in 0.22s var(--ease); }
 #fix-all-steps .run-step { grid-template-columns: 28px 1fr auto; }
 .toast-undo { margin-left: 4px; padding: 3px 10px; border-radius: 6px; border: 1px solid rgb(102 192 244 / 0.5); background: rgb(102 192 244 / 0.14); color: var(--accent); font-weight: 600; cursor: pointer; flex: none; }
 .toast-undo:hover, .toast-undo:focus-visible { background: rgb(102 192 244 / 0.28); }
-.status-chip { align-self: center; margin-right: 8px; padding: 3px 10px 3px 38px; border-radius: 999px; border: 1px solid rgb(255 255 255 / 0.1); background: rgb(255 255 255 / 0.04); color: var(--muted); font-size: 12px; position: relative; cursor: pointer; white-space: nowrap; }
-.status-chip::after { content: ""; position: absolute; left: 9px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px; background: var(--text); -webkit-mask: url("icons/steamdeck.svg") center / contain no-repeat; mask: url("icons/steamdeck.svg") center / contain no-repeat; }
-.status-chip::before { content: ""; position: absolute; z-index: 1; left: 27px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #8b929a; }
+/* Deck status: a title-bar icon button like Activity and Settings, with its dot as a corner badge inside the button. */
+.status-chip { position: relative; font-size: 0; }
+.status-chip::after { content: ""; width: 16px; height: 16px; background: currentColor; -webkit-mask: url("icons/steamdeck.svg") center / contain no-repeat; mask: url("icons/steamdeck.svg") center / contain no-repeat; }
+.status-chip::before { content: ""; position: absolute; top: 4px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #8b929a; box-shadow: 0 0 0 2px var(--frame); }
 .status-chip[data-tone="on"]::before { background: #5bd87a; }
 .status-chip[data-tone="busy"]::before { background: var(--accent); animation: chip-pulse 1.2s ease-in-out infinite; }
 .status-chip[data-tone="wait"]::before { background: #e8b84a; }
-.status-chip:hover { color: var(--text); border-color: rgb(255 255 255 / 0.2); }
 @keyframes chip-pulse { 50% { opacity: 0.35; } }
-@media (prefers-reduced-motion: reduce) { .status-chip[data-tone="busy"]::before { animation: none; } }
-@media (max-width: 860px) { .status-chip { display: none; } }
 .drop-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgb(12 16 22 / 0.72); backdrop-filter: blur(3px); pointer-events: none; }
 .drop-overlay[hidden] { display: none; }
 .drop-card { display: grid; justify-items: center; gap: 6px; padding: 36px 56px; border: 2px dashed var(--accent); border-radius: 16px; background: rgb(102 192 244 / 0.08); color: var(--muted); text-align: center; }
@@ -2517,11 +2507,6 @@ dialog.remove-dialog { width: min(420px, 92vw); }
 /* Title bar: a wide search aligned with the grid, and the Deck status as a small icon with a dot. */
 .title-tools { flex: 1 1 680px; max-width: 680px; }
 .title-search { flex: 1 1 auto; }
-.status-chip { display: grid; place-items: center; width: 32px; height: 28px; margin: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; font-size: 0; color: var(--muted); }
-.status-chip::after { left: 50%; margin-left: -8px; width: 16px; height: 16px; margin-top: -8px; background: currentColor; }
-.status-chip::before { left: auto; right: 6px; top: auto; bottom: 5px; margin-top: 0; box-shadow: 0 0 0 2px var(--bg, #171a21); }
-.status-chip:hover, .status-chip:focus-visible { background: #ffffff12; color: var(--text); }
-@media (max-width: 860px) { .status-chip { display: grid; } }
 .title-tools { position: relative; }
 .search-results { position: absolute; z-index: 60; top: calc(100% + 6px); left: 0; width: min(100%, 520px); max-height: min(60vh, 420px); overflow-y: auto; padding: 6px; border-radius: var(--r); background: #1b222c; box-shadow: var(--shadow-2), inset 0 0 0 1px var(--stroke); }
 .search-results[hidden] { display: none; }
@@ -2559,3 +2544,39 @@ dialog.remove-dialog { width: min(420px, 92vw); }
 .deck-setup-result[data-tone="bad"] { color: #ffb4a8; }
 .deck-setup-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .deck-setup-links [hidden], .deck-setup-actions [hidden] { display: none; }
+
+/* Troubleshoot and Report a problem: the setup checklist rows inside the Deck sheet frame */
+.support-sheet { width: min(680px, calc(100vw - 32px)); }
+.support-sheet .setup-row { grid-template-columns: auto 1fr auto; }
+.support-sheet .setup-row[data-state="fail"] { border-color: rgb(229 87 87 / 0.5); }
+.support-sheet .setup-row[data-state="warn"] { border-color: rgb(232 184 74 / 0.45); }
+.support-sheet .setup-row[data-state="pass"] .setup-mark { background: #1a9fff26; color: var(--accent); }
+.support-sheet .setup-row[data-state="fail"] .setup-mark { background: rgb(229 87 87 / 0.2); color: #ff8a8a; }
+.support-sheet .setup-row[data-state="warn"] .setup-mark { background: rgb(232 184 74 / 0.2); color: var(--warn); }
+.support-sheet .setup-row[data-state="running"] { opacity: 0.75; }
+.support-sheet .setup-status { white-space: normal; overflow-wrap: anywhere; }
+.support-tools { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.support-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; padding: 12px 20px 18px; }
+#troubleshoot-summary[data-tone="good"] { color: #7fd36b; }
+#troubleshoot-summary[data-tone="bad"] { color: #ff8a8a; }
+#troubleshoot-summary[data-tone="warn"] { color: var(--warn); }
+.report-body { display: grid; gap: 6px; padding: 0 20px; }
+.report-body input, .report-body textarea { width: 100%; box-sizing: border-box; font: inherit; color: var(--text); background: rgb(255 255 255 / 0.05); border: 1px solid rgb(255 255 255 / 0.12); border-radius: 6px; padding: 7px 9px; }
+.report-preview { margin: 0; max-height: 180px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; background: rgb(0 0 0 / 0.25); border-radius: 6px; padding: 8px 10px; }
+.report-files { display: grid; gap: 4px; font-size: 13px; }
+.report-files summary { cursor: pointer; color: var(--muted); }
+.toast-quiet { border-color: rgb(255 255 255 / 0.18); background: transparent; color: var(--muted); font-weight: 500; }
+.link-button { background: none; border: none; color: var(--accent); cursor: pointer; text-decoration: underline; padding: 2px 4px; }
+
+/* One hover for every icon button in the title bar and on cards: same box, same tint, same timing. */
+:root { --icon-hover-bg: #ffffff14; --icon-radius: 6px; --hover-time: 130ms; }
+.title-icon, .window-buttons button, .icon-button.small, .kbd-hint, .toast-undo, .entry-action {
+  border-radius: var(--icon-radius);
+  transition: background-color var(--hover-time) ease, color var(--hover-time) ease, border-color var(--hover-time) ease;
+}
+.title-icon:hover:enabled, .title-icon:focus-visible, .icon-button.small:hover:enabled, .icon-button.small:focus-visible { background: var(--icon-hover-bg); color: var(--bright); }
+.title-tools { margin-right: 10px; }
+/* Room for the hover lift inside the tile, so the cover never leaves its own box. */
+.tile { padding-top: 4px; }
+
+.kbd-hint:hover:enabled { background: var(--icon-hover-bg); }

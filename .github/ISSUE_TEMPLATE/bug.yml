@@ -1,0 +1,23 @@
+name: Problem report
+description: Something in Fit Steam Importer did not work. "Report a problem" in Settings → About & logs fills this in for you.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Fit removes IP addresses, Steam IDs, user names, emails and passwords before it fills this form; please check before you submit.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details from Fit
+      description: Version, Windows, the error, the troubleshooter results and the last Deck run. Already redacted.
+      render: text
+  - type: markdown
+    attributes:
+      value: If you saved a report zip with **Save report**, drag it into the box above to attach it.

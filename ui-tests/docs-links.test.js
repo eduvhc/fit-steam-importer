@@ -43,3 +43,11 @@ test("the docs hold no private network addresses", () => {
     assert.doesNotMatch(text, /\b(?:192\.168|10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b/, page);
   }
 });
+
+test("every troubleshooter Help link points at a real section", () => {
+  const source = fs.readFileSync(path.join(root, "src-tauri/src/troubleshoot.rs"), "utf8");
+  const wanted = new Set([...source.matchAll(/Some\("([a-z0-9-]+)"\)\)/g)].map((match) => match[1]).filter((name) => name.includes("-") && !["redetect-steam", "deck-setup", "vibepollo-sign-in", "repair-settings", "restore-settings", "clear-store-cache"].includes(name)));
+  const have = anchors(path.join(root, "docs/troubleshooting.md"));
+  assert.ok(wanted.size >= 7, [...wanted].join(","));
+  for (const anchor of wanted) assert.ok(have.has(anchor), anchor);
+});

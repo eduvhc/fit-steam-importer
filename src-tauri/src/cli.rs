@@ -334,7 +334,7 @@ fn webview2() -> Option<String> {
         .into_iter().find_map(|(hive, path)| RegKey::predef(hive).open_subkey(path).ok()?.get_value::<String, _>("pv").ok().filter(|version| !version.is_empty() && version != "0.0.0.0"))
 }
 
-fn doctor(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
+pub fn doctor(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
     let settings = settings::current();
     let mut checks = Vec::new();
     let mut check = |name, result: Result<String>| checks.push(match result { Ok(detail) => Check { name, ok: true, detail }, Err(detail) => Check { name, ok: false, detail } });

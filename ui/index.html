@@ -25,7 +25,7 @@
         <button id="search-compact" class="title-icon search-compact" type="button" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)"><span class="icon i-search search-icon" aria-hidden="true"></span></button>
       </div>
       <div class="titlebar-fill" data-tauri-drag-region></div>
-      <button id="deck-chip" class="status-chip" type="button" hidden></button>
+      <button id="deck-chip" class="title-icon status-chip" type="button" hidden></button>
       <button id="open-events" class="title-icon events-button" aria-label="Recent activity" title="Recent activity" aria-expanded="false" aria-controls="events-drawer">
         <span class="icon" aria-hidden="true"></span><span id="events-dot" class="events-dot" hidden></span>
       </button>
@@ -461,6 +461,14 @@
               </div>
 
               <div class="setting button-row">
+                <span><span class="setting-name">Troubleshoot</span><span class="setting-note">Checks Steam, streaming, the network and the Deck, with a fix for each problem.</span></span>
+                <button id="open-troubleshoot" type="button">Run</button>
+              </div>
+              <div class="setting button-row">
+                <span><span class="setting-name">Report a problem</span><span class="setting-note">Shows exactly what is shared, with private details removed.</span></span>
+                <button id="open-report" type="button">Report</button>
+              </div>
+              <div class="setting button-row">
                 <span><span class="setting-name">Setup checklist</span><span class="setting-note">Checks Steam, streaming, the Deck and the folder.</span></span>
                 <button id="open-setup" type="button">Open</button>
               </div>
@@ -546,6 +554,38 @@
       <div class="dialog-actions">
         <button id="setup-close" class="play" type="button">Done</button>
       </div>
+    </dialog>
+    <dialog id="troubleshoot-dialog" class="deck-run support-sheet" aria-labelledby="troubleshoot-heading">
+      <header class="deck-run-header">
+        <h2 id="troubleshoot-heading">Troubleshoot</h2>
+        <p id="troubleshoot-summary" class="deck-run-outcome" role="status" aria-live="polite"></p>
+      </header>
+      <ol id="troubleshoot-steps" class="setup-steps"></ol>
+      <footer class="support-actions">
+        <button id="troubleshoot-again" type="button" class="secondary-button">Check again</button>
+        <button id="troubleshoot-report" type="button" class="secondary-button">Report problem</button>
+        <button id="troubleshoot-close" type="button" class="play">Done</button>
+      </footer>
+    </dialog>
+    <dialog id="report-dialog" class="deck-run support-sheet" aria-labelledby="report-heading">
+      <header class="deck-run-header">
+        <h2 id="report-heading">Report a problem</h2>
+        <p class="deck-run-outcome">Nothing leaves this PC until you submit the issue yourself. Private details are already removed below.</p>
+      </header>
+      <div class="report-body">
+        <label class="setting-name" for="report-title">Title</label>
+        <input id="report-title" type="text" maxlength="120" spellcheck="true" />
+        <label class="setting-name" for="report-what">What happened?</label>
+        <textarea id="report-what" rows="3" placeholder="What you did, and what you expected"></textarea>
+        <span class="setting-name">What will be shared</span>
+        <pre id="report-summary" class="report-preview" tabindex="0"></pre>
+        <div id="report-files" class="report-files"></div>
+      </div>
+      <footer class="support-actions">
+        <button id="report-save" type="button" class="secondary-button">Save report</button>
+        <button id="report-open" type="button" class="play">Open on GitHub</button>
+        <button id="report-close" type="button" class="secondary-button">Cancel</button>
+      </footer>
     </dialog>
     <dialog id="deck-setup-dialog" class="deck-run deck-setup" aria-labelledby="deck-setup-heading">
       <header class="deck-run-header">

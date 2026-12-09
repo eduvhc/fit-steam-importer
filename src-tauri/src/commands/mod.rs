@@ -7,3 +7,4 @@ pub mod library;
 pub mod settings;
 pub mod vibepollo;
 pub mod uninstall;
+pub mod support;
