@@ -1,7 +1,7 @@
 use crate::Text;
 use crate::Result;
 use serde::{Deserialize, Serialize};
-use std::{fs, path::Path, sync::RwLock};
+use std::{path::Path, sync::RwLock};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -135,9 +135,7 @@ pub fn current() -> Settings {
 }
 
 pub fn load(dir: &Path) -> Settings {
-    let settings = fs::read(dir.join("settings.json")).ok()
-        .and_then(|bytes| serde_json::from_slice::<Settings>(&bytes).ok())
-        .unwrap_or_default().sanitized();
+    let settings = crate::collections::load::<Settings>(&dir.join("settings.json")).sanitized();
     if let Ok(mut value) = CURRENT.write() { *value = Some(settings.clone()); }
     settings
 }
@@ -166,7 +164,7 @@ mod tests {
     fn settings_round_trip_and_tolerate_missing_fields() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load(dir.path()), Settings::default());
-        fs::write(dir.path().join("settings.json"), r#"{"gamesFolder":"E:\\Games","showBadges":false}"#).unwrap();
+        std::fs::write(dir.path().join("settings.json"), r#"{"gamesFolder":"E:\\Games","showBadges":false}"#).unwrap();
         let loaded = load(dir.path());
         assert_eq!((loaded.games_folder.as_str(), loaded.show_badges, loaded.restart_idle_steam), (r"E:\Games", false, true));
         let saved = save(dir.path(), Settings { sort: "status".into(), ..loaded }).unwrap();

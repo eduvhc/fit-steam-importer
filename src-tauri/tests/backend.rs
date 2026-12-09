@@ -563,3 +563,221 @@ fn a_healthy_cover_is_left_alone_and_the_capsule_only_fills_a_gap() {
     let steam_game = Game { app_id: Some(400), ..game.clone() };
     assert_eq!(vibepollo::refresh_grid_capsule(&grid, &steam_game, &cover).expect("steam"), None, "Steam's own artwork was touched");
 }
+
+// ---------------------------------------------------------------------------------------------
+// Chaos: every flow under each failure, with fakes only. Each test checks three things:
+// the flow finishes (no panic, no hang), the user gets one plain sentence, and real files are
+// untouched or a retry finishes the job.
+// ---------------------------------------------------------------------------------------------
+
+fn plain(error: &str) -> String {
+    let problem = fit::steps::friendly(error);
+    assert_ne!(problem.title, "The step failed", "no plain words for: {error}");
+    problem.title
+}
+
+#[test]
+fn chaos_no_network_scan_finishes_without_covers_and_writes_nothing() {
+    let world = World::new(FakeProcesses::default());
+    world.web.go_offline();
+    let before = fs::read(world.shortcuts()).expect("vdf");
+    let games = world.scan();
+    assert!(games.iter().any(|game| game.name == "Alpha Game"));
+    assert_eq!(fs::read(world.shortcuts()).expect("vdf"), before);
+    assert!(world.vibepollo.writes().is_empty());
+    let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "network");
+    assert_eq!((check.state, check.fix), (fit::troubleshoot::State::Fail, Some("retry")));
+    assert!(check.detail.contains("No internet connection"), "{}", check.detail);
+}
+
+#[test]
+fn chaos_rate_limited_store_is_a_warning_and_the_scan_still_finishes() {
+    let world = World::new(FakeProcesses::default());
+    world.web.answer_all(429);
+    let games = world.scan();
+    assert!(games.iter().any(|game| game.name == "Alpha Game"));
+    let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "network");
+    assert_eq!(check.state, fit::troubleshoot::State::Warn);
+    assert!(check.detail.contains("slow down"));
+}
+
+#[test]
+fn chaos_vibepollo_down_scan_finishes_and_adding_explains_it() {
+    let world = World::new(FakeProcesses::default());
+    world.vibepollo.fail_with("Could not reach Vibepollo at https://localhost:47990: error sending request: connection refused (os error 10061)");
+    let games = world.scan();
+    assert!(games.iter().any(|game| game.name == "Alpha Game"));
+    let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "vibepollo");
+    assert_eq!((check.state, check.fix), (fit::troubleshoot::State::Fail, Some("retry")));
+    assert!(check.detail.contains("not answering"), "{}", check.detail);
+}
+
+#[test]
+fn chaos_vibepollo_garbage_or_signed_out_never_panics() {
+    let world = World::new(FakeProcesses::default());
+    world.vibepollo.answer_garbage();
+    let games = world.scan();
+    assert!(!games.is_empty());
+    let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "vibepollo");
+    assert_eq!(check.fix, Some("retry"));
+    assert!(check.detail.contains("does not understand"), "{}", check.detail);
+    let backend = Backend { vibepollo: Arc::new(FakeVibepollo { signed_out: true, ..FakeVibepollo::default() }), ..world.backend.clone() };
+    let check = fit::troubleshoot::check(&backend, Some(&world.data), "vibepollo");
+    assert_eq!(check.fix, Some("vibepollo-sign-in"));
+}
+
+#[test]
+fn chaos_steam_missing_gives_one_clear_answer() {
+    let world = World::new(FakeProcesses::default());
+    let backend = Backend { steam: Arc::new(fit::fakes::MissingSteam), ..world.backend.clone() };
+    let error = fit::run_job(&backend, world.games.clone(), "scan", false, None, world.history(), &world.state).expect_err("no Steam");
+    assert!(error.contains("Steam"), "{error}");
+    assert!(!world.state.lock().expect("state").view.busy, "the spinner stayed on");
+    let check = fit::troubleshoot::check(&backend, Some(&world.data), "steam");
+    assert_eq!((check.state, check.fix), (fit::troubleshoot::State::Fail, Some("redetect-steam")));
+}
+
+#[test]
+fn chaos_corrupt_shortcuts_file_is_never_overwritten() {
+    let world = World::new(FakeProcesses::default());
+    let garbage = b"\x00shortcuts\x00\x00\x01broken".to_vec();
+    fs::write(world.shortcuts(), &garbage).expect("garbage");
+    let _ = fit::run_job(&world.backend, world.games.clone(), "scan", false, None, world.history(), &world.state);
+    let game = Game::new("Alpha Game".into(), world.games.join("Alpha Game").join("Alpha.exe"), world.games.join("Alpha Game"), 111, Vec::new());
+    assert!(world.steam_now().commit(&[(game, Vec::new())]).is_err());
+    assert_eq!(fs::read(world.shortcuts()).expect("vdf"), garbage, "a damaged shortcuts.vdf was rewritten");
+    let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "steam");
+    assert_eq!(check.state, fit::troubleshoot::State::Fail);
+    assert!(!world.state.lock().expect("state").view.busy);
+}
+
+#[test]
+fn chaos_read_only_shortcuts_file_is_explained_and_left_alone() {
+    let world = World::new(FakeProcesses::default());
+    let before = fs::read(world.shortcuts()).expect("vdf");
+    let mut permissions = fs::metadata(world.shortcuts()).expect("meta").permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(world.shortcuts(), permissions.clone()).expect("read-only");
+    let game = Game::new("Alpha Game".into(), world.games.join("Alpha Game").join("Alpha.exe"), world.games.join("Alpha Game"), 111, Vec::new());
+    let error = world.steam_now().commit(&[(game, Vec::new())]).expect_err("read-only");
+    assert_eq!(plain(&error), "Fit could not write a file");
+    assert_eq!(fs::read(world.shortcuts()).expect("vdf"), before);
+    assert_eq!(fit::troubleshoot::check(&world.backend, Some(&world.data), "steam").state, fit::troubleshoot::State::Warn);
+    #[allow(clippy::permissions_set_readonly_false)]
+    permissions.set_readonly(false);
+    fs::set_permissions(world.shortcuts(), permissions).expect("writable");
+}
+
+#[test]
+fn chaos_damaged_collections_are_kept_before_starting_over() {
+    let world = World::new(FakeProcesses::default());
+    let file = world.data.join("collections.json");
+    fs::write(&file, b"{\"collections\": [ {\"name\": \"FPS\"").expect("broken");
+    let store: collections::Store = collections::load(&file);
+    assert!(store.collections.is_empty());
+    assert_eq!(fs::read(world.data.join("collections.json.broken")).expect("kept"), b"{\"collections\": [ {\"name\": \"FPS\"");
+    let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "collections");
+    assert_eq!(check.state, fit::troubleshoot::State::Fail);
+    collections::save(&file, &store).expect("save");
+    assert_eq!(fit::troubleshoot::check(&world.backend, Some(&world.data), "collections").state, fit::troubleshoot::State::Warn);
+}
+
+#[test]
+fn chaos_damaged_settings_are_kept_repaired_and_restorable() {
+    let dir = tempfile::tempdir().expect("dir");
+    let world = World::new(FakeProcesses::default());
+    fs::write(dir.path().join("settings.json"), b"{ not json").expect("broken");
+    let loaded = fit::settings::load(dir.path());
+    assert_eq!(loaded.deck_auth, "agent");
+    assert!(dir.path().join("settings.json.broken").is_file());
+    let check = fit::troubleshoot::check(&world.backend, Some(dir.path()), "settings");
+    assert_eq!((check.state, check.fix), (fit::troubleshoot::State::Fail, Some("repair-settings")));
+    fit::troubleshoot::repair_settings(dir.path()).expect("repair");
+    let check = fit::troubleshoot::check(&world.backend, Some(dir.path()), "settings");
+    assert_eq!((check.state, check.fix), (fit::troubleshoot::State::Warn, Some("restore-settings")));
+    fit::troubleshoot::restore_settings(dir.path()).expect("restore");
+    assert_eq!(fs::read(dir.path().join("settings.json")).expect("back"), b"{ not json");
+    fit::settings::load(&world.data);
+}
+
+#[test]
+fn chaos_deck_disk_full_mid_sync_keeps_the_deck_consistent_and_a_retry_finishes() {
+    use fit::steps::{Status, StepId};
+    let world = World::new(FakeProcesses::default());
+    let before = world.deck.file(".local/share/Steam/userdata/5555/config/shortcuts.vdf");
+    world.deck.fail_writes_after(1, "bash: line 1: cat: write error: No space left on device");
+    let run = deck_run(&world, &Recorder::new(None));
+    assert_eq!(run.outcome, "failed");
+    let failed = run.steps.iter().find(|step| step.status == Status::Failed).expect("failed step");
+    assert_eq!(failed.problem.as_ref().expect("problem").title, "The Deck is full");
+    assert_eq!(world.deck.file(".local/share/Steam/userdata/5555/config/shortcuts.vdf"), before, "shortcuts changed after a failed upload");
+    world.deck.heal();
+    let again = deck_run(&world, &Recorder::new(None));
+    assert_eq!(again.outcome, "done", "{:?}", again.steps.iter().map(|step| (step.id, step.status)).collect::<Vec<_>>());
+    assert!(again.steps.iter().all(|step| step.id != StepId::Verify || step.status == Status::Done));
+}
+
+#[test]
+fn chaos_deck_disconnect_half_way_then_retry_ends_with_nothing_left_to_do() {
+    let world = World::new(FakeProcesses::default());
+    world.deck.fail_writes_after(3, "client_loop: send disconnect: Connection reset by peer");
+    let run = deck_run(&world, &Recorder::new(None));
+    assert_eq!(run.outcome, "failed");
+    let failed = run.steps.iter().find(|step| step.problem.is_some()).expect("problem");
+    assert_eq!(failed.problem.as_ref().expect("problem").title, "Deck asleep or offline");
+    world.deck.heal();
+    assert_eq!(deck_run(&world, &Recorder::new(None)).outcome, "done");
+    let games = world.scan();
+    let plan = fit::deck_plan(&world.backend, &games, &world.games, Some(world.data.as_path()), false, |_, _, _| {}).expect("plan");
+    let files: Box<dyn deck::Files + Send> = Box::new(world.deck.clone());
+    let preview = deck::preview(files.as_ref(), &plan.wanted, &plan.config).expect("preview");
+    assert_eq!((preview.added, preview.updated), (0, 0), "a retried sync left work behind");
+}
+
+#[test]
+fn chaos_deck_sign_in_failures_point_to_the_setup_helper() {
+    let world = World::new(FakeProcesses::default());
+    for (error, title) in [
+        ("The Deck did not accept the password. (deck@steamdeck: Permission denied (password).)", "Wrong Deck password"),
+        ("Host key verification failed. WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!", "The Deck's SSH host key changed"),
+        ("ssh: Could not resolve hostname steamdeck.local: No such host is known.", "Deck not found"),
+        ("ssh: connect to host steamdeck.local port 22: Connection refused", "SSH is off on the Deck"),
+        ("ssh: connect to host steamdeck.local port 22: Connection timed out", "Deck asleep or offline"),
+        ("Enter the Deck's address and user name first.", "Deck address missing"),
+    ] {
+        assert_eq!(plain(error), title, "{error}");
+        world.deck.fail_with(error);
+        let check = fit::troubleshoot::check(&world.backend, Some(&world.data), "deck-sign-in");
+        assert_eq!(check.state, fit::troubleshoot::State::Fail, "{error}");
+        assert!(check.detail.starts_with(title), "{}", check.detail);
+        assert!(check.fix.is_some());
+        assert_eq!(fit::troubleshoot::check(&world.backend, Some(&world.data), "deck-space").state, fit::troubleshoot::State::Skip);
+    }
+    world.deck.heal();
+    world.deck.set_free_kb(10_000);
+    assert_eq!(fit::troubleshoot::check(&world.backend, Some(&world.data), "deck-space").state, fit::troubleshoot::State::Fail);
+    world.deck.set_free_kb(5_000_000);
+    assert_eq!(fit::troubleshoot::check(&world.backend, Some(&world.data), "deck-space").state, fit::troubleshoot::State::Pass);
+    assert_eq!(fit::troubleshoot::check(&world.backend, Some(&world.data), "deck-steam").state, fit::troubleshoot::State::Pass);
+}
+
+#[test]
+fn chaos_everything_down_at_once_still_finishes_every_flow() {
+    let world = World::new(FakeProcesses::with_running(&["steam.exe"]));
+    world.web.go_offline();
+    world.vibepollo.fail_with("connection refused (os error 10061)");
+    world.deck.fail_with("ssh: connect to host steamdeck.local port 22: Connection timed out");
+    fs::write(world.data.join("collections.json"), b"oops").expect("broken");
+    let before = fs::read(world.shortcuts()).expect("vdf");
+    let games = world.scan();
+    assert!(!games.is_empty());
+    let plan = bulk::plan(&games, &[find(&games, "Alpha Game").key()], true, bulk::Target::Both);
+    let failed = fit::apply_plan(&world.backend, &world.games, &plan, false, false, &world.history(), &world.state);
+    assert!(failed, "adding with Steam running and Vibepollo down should report a failure");
+    assert_eq!(fs::read(world.shortcuts()).expect("vdf"), before);
+    assert!(!world.state.lock().expect("state").view.busy);
+    for item in fit::troubleshoot::items(true) {
+        let check = fit::troubleshoot::check(&world.backend, Some(&world.data), item.id);
+        assert!(!check.detail.is_empty() && !check.detail.contains("os error"), "{}: {}", item.id, check.detail);
+    }
+}

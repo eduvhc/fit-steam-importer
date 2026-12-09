@@ -88,6 +88,12 @@ pub trait Sink {
 pub struct Silent;
 impl Sink for Silent { fn emit(&self, _: &Event) {} }
 
+/// One plain sentence for any error: the same words in errors, the troubleshooter and reports.
+pub fn sentence(error: &str) -> String {
+    let problem = friendly(error);
+    format!("{}. {}", problem.title, problem.hint)
+}
+
 pub fn friendly(error: &str) -> Problem {
     let lower = error.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| lower.contains(word));
@@ -103,11 +109,13 @@ pub fn friendly(error: &str) -> Problem {
         ("Deck not found", "Check the Deck's address, or use Find my Deck in Settings → Steam Deck → Set up connection.")
     } else if has(&["ssh is not turned on", "connection refused"]) {
         ("SSH is off on the Deck", "In Desktop Mode, open Konsole and run sudo systemctl enable --now sshd.")
-    } else if has(&["agent refused", "permission denied", "did not provide a key", "no identities", "too many authentication failures"]) {
+    } else if has(&["no space left", "disk full", "not enough space", "disk quota"]) {
+        ("The Deck is full", "Free some space on the Deck, then sync again. Nothing was half written: each file is only replaced once it is complete.")
+    } else if has(&["access is denied", "os error 5", "read-only", "being used by another process", "os error 32"]) {
+        ("Fit could not write a file", "Another program has it open, or it is read-only. Close Steam and try again; nothing was changed.")
+    } else if has(&["agent refused", "permission denied (publickey", "did not provide a key", "no identities", "too many authentication failures"]) {
         ("SSH key unavailable — unlock Bitwarden", "Fit signs in with a key from your SSH agent. Unlock Bitwarden (or start the OpenSSH agent) and try again.")
-    } else if has(&["host key verification failed", "remote host identification has changed"]) {
-        ("The Deck's SSH host key changed", "Remove the Deck's old line from .ssh\\known_hosts in your user folder, then try again.")
-    } else if has(&["timed out", "did not answer", "no route", "not reachable", "network is unreachable", "could not resolve", "connection refused", "connection reset", "connection closed"]) {
+    } else if has(&["timed out", "did not answer", "no route", "not reachable", "network is unreachable", "connection reset", "connection closed"]) {
         ("Deck asleep or offline", "Wake the Steam Deck, keep it on the same network as this PC, and check its address in Settings → Integrations.")
     } else if has(&["openssh could not start"]) {
         ("OpenSSH client missing", "Add the OpenSSH Client optional feature in Windows Settings → System → Optional features.")

@@ -175,8 +175,26 @@ pub fn sanitize(mut store: Store) -> Store {
     store
 }
 
+/// Suffix of the copy Fit keeps when it finds a damaged file, before it starts over with an empty one.
+pub const BROKEN: &str = ".broken";
+
+/// Reads a JSON file. A damaged file is copied to `<name>.broken` first, so starting over never loses it.
 pub fn load<T: Default + for<'a> Deserialize<'a>>(file: &Path) -> T {
-    fs::read(file).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    let Ok(bytes) = fs::read(file) else { return T::default() };
+    match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(_) => {
+            keep_broken(file, &bytes);
+            T::default()
+        }
+    }
+}
+
+pub fn keep_broken(file: &Path, bytes: &[u8]) {
+    let mut name = file.as_os_str().to_owned();
+    name.push(BROKEN);
+    let copy = std::path::PathBuf::from(name);
+    if fs::read(&copy).ok().as_deref() != Some(bytes) { let _ = crate::system::write_atomic(&copy, bytes); }
 }
 
 pub fn save<T: Serialize>(file: &Path, value: &T) -> Result<()> {

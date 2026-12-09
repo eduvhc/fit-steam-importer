@@ -16,10 +16,6 @@ fn set_auth(dir: &std::path::Path, auth: &str) -> Result<()> {
     settings::save(dir, settings::Settings { deck_auth: auth.into(), ..settings::current() }).map(|_| ())
 }
 
-fn problem(error: String) -> String {
-    let problem = steps::friendly(&error);
-    format!("{}. {}", problem.title, problem.hint)
-}
 
 #[tauri::command]
 pub(crate) fn deck_sign_in(state: State<'_, Shared>) -> Result<DeckSignIn> {
@@ -59,7 +55,7 @@ pub(crate) async fn deck_use_key(state: State<'_, Shared>) -> Result<()> {
         let current = settings::current();
         if !deck_ssh::has_password() { return Err("Save the Deck password first; Fit needs it once to install the key.".into()); }
         let password = Connection::new(&current.deck_user, &current.deck_host, Auth::Password(deck_ssh::CREDENTIAL.into()), Some(&dir))?;
-        deck_ssh::use_key(&password, &dir.join(deck_ssh::KEY_FILE)).map_err(problem)?;
+        deck_ssh::use_key(&password, &dir.join(deck_ssh::KEY_FILE)).map_err(|error| steps::sentence(&error))?;
         set_auth(&dir, "key")
     }).await
 }
@@ -77,7 +73,7 @@ pub(crate) async fn deck_check() -> Result<String> {
     blocking(|| {
         let current = settings::current();
         let connection = Connection::from_settings(&current.deck_user, &current.deck_host)?;
-        let reply = connection.run("echo ok", &[]).map_err(problem)?;
+        let reply = connection.run("echo ok", &[]).map_err(|error| steps::sentence(&error))?;
         if String::from_utf8_lossy(&reply).trim() != "ok" { return Err("The Deck answered, but not as expected.".into()); }
         Ok(format!("Connected to {} as {}.", current.deck_host, current.deck_user))
     }).await

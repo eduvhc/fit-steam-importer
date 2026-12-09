@@ -251,7 +251,7 @@ impl Files for Ssh {
     }
 
     fn write(&self, path: &str, bytes: &[u8]) -> Result<()> {
-        self.call(&format!("f={}; mkdir -p \"$(dirname \"$f\")\" && cat > \"$f.fit-tmp\" && mv \"$f.fit-tmp\" \"$f\"", sh(path)), bytes).map(|_| ())
+        self.call(&format!("f={}; mkdir -p \"$(dirname \"$f\")\" && {{ cat > \"$f.fit-tmp\" && mv \"$f.fit-tmp\" \"$f\"; }} || {{ rm -f \"$f.fit-tmp\"; exit 1; }}", sh(path)), bytes).map(|_| ())
     }
 
     fn shell(&self, script: &str) -> Result<String> {

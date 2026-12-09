@@ -3,6 +3,7 @@ use serde::Serialize;
 use std::{path::PathBuf, sync::{mpsc, Arc, Mutex}, thread};
 
 
+#[derive(Clone)]
 pub struct Backend {
     pub steam: Arc<dyn system::SteamFinder>,
     pub web: Arc<dyn system::Web>,
