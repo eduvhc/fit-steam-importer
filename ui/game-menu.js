@@ -7,6 +7,9 @@ import { collectionsView, removeFrom, toggleIn } from "./collections.js";
 import { checklist } from "./collections-model.js";
 import { invoke, gameKey } from "./common.js";
 import { store, waitIdle } from "./live.js";
+import { offered, preferred, affected, removeChoices } from "./game-menu-model.js";
+
+export { offered, preferred, removeChoices };
 
 const menu = document.getElementById("game-menu");
 let context;
@@ -53,31 +56,6 @@ function showCollectionItems(games) {
   );
   extra.lastChild.setAttribute("role", "menuitem");
   extra.lastChild.dataset.action = "collection-new";
-}
-
-const steamApplies = (game, add) =>
-  game.app_id == null &&
-  (add ? game.shortcut_id == null && game.store_id != null : game.shortcut_id != null);
-const vibepolloApplies = (game, add) =>
-  add ? !game.vibepollo && (game.app_id != null || !!game.target) : game.vibepollo === "added";
-
-export function offered(games, add) {
-  const steam = games.some((game) => steamApplies(game, add));
-  const vibepollo = games.some((game) => vibepolloApplies(game, add));
-  return [steam && "steam", vibepollo && "vibepollo", steam && vibepollo && "both"].filter(Boolean);
-}
-
-export function preferred(games, add) {
-  const options = offered(games, add);
-  return options.includes("both") ? "both" : options[0];
-}
-
-function affected(games, add, target) {
-  return games.filter(
-    (game) =>
-      (target !== "vibepollo" && steamApplies(game, add)) ||
-      (target !== "steam" && vibepolloApplies(game, add)),
-  );
 }
 
 const removedFrom = { steam: "Removed from Steam", vibepollo: "Stopped streaming", both: "Removed from Steam and streaming" };
@@ -342,15 +320,6 @@ async function offerUndo(games, target) {
   const id = state.undo;
   const who = games.length === 1 ? games[0].name : games.length + " games";
   undoToast(who + " · " + removedFrom[target], () => invoke("library_undo_removal", { id, restart: !!settings().restartIdleSteam }));
-}
-
-const REMOVE_LABELS = { "remove-steam": "Remove from Steam", "remove-vibepollo": "Stop streaming", "remove-both": "Remove from Steam and streaming", "deck-sync": "Don’t sync to Deck", uninstall: "Uninstall…" };
-
-export function removeChoices(games, { deckEnabled = false, excluded = [], idle = true } = {}) {
-  const choices = idle ? offered(games, false).map((target) => "remove-" + target) : [];
-  if (deckEnabled && games.some((game) => game.vibepollo) && !games.every((game) => excluded.includes(gameKey(game)))) choices.push("deck-sync");
-  if (idle && games.length === 1 && games[0].app_id == null) choices.push("uninstall");
-  return choices.map((id) => ({ id, label: REMOVE_LABELS[id] }));
 }
 
 export function openRemove(games) {
