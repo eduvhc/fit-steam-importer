@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/eduvhc/fit-steam-importer/security/advisories/new
+    about: Please do not open a public issue for security problems.
+  - name: Questions and ideas
+    url: https://github.com/eduvhc/fit-steam-importer/discussions
+    about: Ask or suggest something.
