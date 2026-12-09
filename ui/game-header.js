@@ -216,13 +216,16 @@ function renderAttention(game, reason) {
   box.hidden = !reason;
   if (!reason) return box.replaceChildren();
   const text = document.createElement("span");
-  text.textContent = "Needs attention: " + reason;
-  box.replaceChildren(glyph("attention"), text);
+  text.textContent = reason;
+  const icon = document.createElement("span");
+  icon.className = "callout-icon";
+  icon.setAttribute("aria-hidden", "true");
+  box.replaceChildren(icon, text);
   const fix = game.cover_issue ? { id: "fix-cover", label: "Fix" } : game.app_id == null ? { id: "executable", label: "Choose executable" } : null;
   if (fix) {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "attention-fix";
+    button.className = "callout-action";
     button.textContent = fix.label;
     button.onclick = () => runPrimary(fix, game);
     box.append(button);

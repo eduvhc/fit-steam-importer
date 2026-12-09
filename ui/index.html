@@ -77,7 +77,7 @@
           <section class="availability-block" aria-labelledby="availability-heading">
             <h2 id="availability-heading" class="shelf-title">Where it's available</h2>
             <ol id="availability" class="availability"></ol>
-            <div id="game-attention" class="game-attention" role="status" hidden></div>
+            <div id="game-attention" class="game-attention callout" data-tone="warn" role="status" hidden></div>
             <dl class="game-meta">
               <div><dt>Source</dt><dd id="info-source">–</dd></div>
               <div><dt>Location</dt><dd id="hero-detail"></dd></div>
@@ -89,7 +89,7 @@
           </section>
           </div>
           <div id="grid-view">
-            <div id="attention-banner" class="attention-banner" role="status" hidden><span id="attention-text"></span><button id="fix-all" type="button" class="secondary-button small">Fix all</button></div>
+            <div id="attention-banner" class="attention-banner callout" data-tone="warn" role="status" hidden><span class="callout-icon" aria-hidden="true"></span><span id="attention-text"></span><button id="fix-all" type="button" class="callout-action">Fix all</button><button id="attention-dismiss" type="button" class="callout-dismiss" aria-label="Hide until something new needs attention" title="Hide">×</button></div>
           <div id="home-empty" class="home-empty" hidden><strong></strong><span></span></div>
             <div id="shelves"></div>
             <p id="empty">Looking for games…</p>

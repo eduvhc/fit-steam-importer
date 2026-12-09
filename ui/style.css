@@ -2548,3 +2548,71 @@ h1 { font-size: var(--t-2xl); font-weight: 650; line-height: 1.08; letter-spacin
   .tile:hover .art { transform: none; }
   .art, .find-art, .toast { transition: none; animation: none; }
 }
+
+/* Callouts: one compact, inline pattern for every notice (warn, bad, ok, info). A soft tint of the tone,
+   an icon in the tone, the sentence in the normal text colour, and the action right after the words. */
+.callout {
+  --tone: var(--warn);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--s-3) 0 0;
+  padding: 4px 4px 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--tone) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 22%, transparent);
+  color: var(--text);
+  font-size: var(--t-sm);
+  line-height: 1.3;
+}
+.callout[hidden] { display: none; }
+.callout[data-tone="bad"] { --tone: var(--bad); }
+.callout[data-tone="ok"] { --tone: var(--ok); }
+.callout[data-tone="info"] { --tone: var(--accent); }
+.callout > span:not(.callout-icon) { flex: 0 1 auto; min-width: 0; text-align: left; }
+.callout-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--tone);
+  -webkit-mask: url("icons/fluent-warning.svg") center / contain no-repeat;
+  mask: url("icons/fluent-warning.svg") center / contain no-repeat;
+}
+.callout[data-tone="info"] .callout-icon { -webkit-mask-image: url("icons/fluent-info.svg"); mask-image: url("icons/fluent-info.svg"); }
+.callout[data-tone="ok"] .callout-icon { -webkit-mask-image: url("icons/fluent-checkmark-circle.svg"); mask-image: url("icons/fluent-checkmark-circle.svg"); }
+.callout-action {
+  flex: none;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+.callout-action:hover { background: #ffffff14; color: var(--blue-hover); }
+.callout-action:focus-visible, .callout-dismiss:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.callout-dismiss {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+.callout-dismiss:hover { background: #ffffff14; color: var(--text); }
+.attention-banner.callout { margin: var(--s-3) var(--inset) 0; padding-block: 3px; }
+#grid-view > .attention-banner.callout:first-child { margin-top: var(--s-3); }
+.game-attention.callout { margin-top: var(--s-3); }
+
+/* Toasts and errors follow the same tone language: a tinted ring instead of a thick stripe. */
+.toast[data-tone="bad"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bad) 45%, transparent), var(--shadow-2); background: color-mix(in srgb, var(--bad) 8%, #2a2e36f7); }
+.toast[data-tone="warn"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn) 45%, transparent), var(--shadow-2); background: color-mix(in srgb, var(--warn) 7%, #2a2e36f7); }
+.dialog-error:not(:empty) { width: fit-content; max-width: 100%; padding: 4px 10px; border-radius: var(--r-sm); background: color-mix(in srgb, var(--bad) 11%, transparent); color: #ff9a90; }

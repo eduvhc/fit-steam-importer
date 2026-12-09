@@ -4,6 +4,9 @@
 import { setBusy } from "./game-menu.js";
 import { onSettingsChange, settings } from "./settings.js";
 import { gridView, attentionText } from "./home-model.js";
+/** The attention count the user hid; the note comes back when the count changes. */
+let dismissedAt = 0;
+let shownCount = 0;
 import { renderDrawer } from "./activity.js";
 import { byId, gameKey } from "./common.js";
 import { onCollections, loadCollections } from "./collections.js";
@@ -88,7 +91,8 @@ function renderShelf() {
   ]);
   byId("grid-view").dataset.collection = active?.user ? active.id : "";
   const banner = byId("attention-banner");
-  banner.hidden = !result.attention;
+  banner.hidden = !result.attention || dismissedAt === result.attention;
+  shownCount = result.attention;
   byId("attention-text").textContent = attentionText(result.attention);
   const empty = byId("home-empty");
   empty.hidden = !result.empty || state.busy;
@@ -119,6 +123,10 @@ byId("collapse").onclick = () => {
   button.title = label;
 };
 byId("back-to-grid").onclick = () => showGrid();
+byId("attention-dismiss").onclick = () => {
+  dismissedAt = shownCount;
+  byId("attention-banner").hidden = true;
+};
 byId("fix-all").onclick = () => import("./fix-all.js").then((module) => module.openFixAll());
 
 onCollections(() => renderShelf());
