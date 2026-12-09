@@ -25,3 +25,11 @@ test("report context lists the error and each check", () => {
 test("every fix the backend can suggest has a button label", () => {
   for (const fix of ["retry", "redetect-steam", "deck-setup", "vibepollo-sign-in", "clear-store-cache", "repair-settings", "restore-settings"]) assert.ok(FIX_LABELS[fix], fix);
 });
+
+test("command errors carry a kind and still read as their message", async () => {
+  const { FitError } = await import("../ui/common.js");
+  const busy = new FitError({ kind: "busy", message: "Wait for the current operation to finish." });
+  assert.equal(String(busy), "Wait for the current operation to finish.");
+  assert.equal(cleanError(busy), "Wait for the current operation to finish.");
+  assert.equal(cleanError(new FitError({ kind: "io", message: "Access is denied. (os error 5)" })), "Access is denied.");
+});

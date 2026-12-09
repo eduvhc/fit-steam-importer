@@ -9,7 +9,7 @@ fn flags(hive: &RegKey, target: &Path) -> Result<String> {
     match hive.open_subkey(LAYERS).and_then(|key| key.get_value(target.as_os_str())) {
         Ok(value) => Ok(value),
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(String::new()),
-        Err(e) => Err(format!("Could not read Windows compatibility settings: {e}")),
+        Err(e) => Err(format!("Could not read Windows compatibility settings: {e}").into()),
     }
 }
 
@@ -35,13 +35,13 @@ pub fn clear_user_flag(target: &Path) -> Result<String> {
     let machine = flags(&RegKey::predef(HKEY_LOCAL_MACHINE), target)?;
     let mut message = "The current-user administrator flag is already clear.".to_string();
     if flags(&user, target)?.split_whitespace().any(is_admin) {
-        let key = user.open_subkey_with_flags(LAYERS, KEY_QUERY_VALUE | KEY_SET_VALUE).map_err(|e| e.to_string())?;
-        let current: String = key.get_value(target.as_os_str()).map_err(|e| e.to_string())?;
+        let key = user.open_subkey_with_flags(LAYERS, KEY_QUERY_VALUE | KEY_SET_VALUE)?;
+        let current: String = key.get_value(target.as_os_str())?;
         let remaining: Vec<_> = current.split_whitespace().filter(|flag| !is_admin(flag)).collect();
         if remaining.iter().all(|flag| matches!(*flag, "~" | "#" | "!")) {
-            key.delete_value(target.as_os_str()).map_err(|e| e.to_string())?;
+            key.delete_value(target.as_os_str())?;
         } else {
-            key.set_value(target.as_os_str(), &remaining.join(" ")).map_err(|e| e.to_string())?;
+            key.set_value(target.as_os_str(), &remaining.join(" "))?;
         }
         message = "Removed Run as administrator for your Windows account.".into();
     }

@@ -103,7 +103,7 @@ pub(crate) async fn collections_sync_pc(state: State<'_, Shared>) -> Result<Stri
     blocking(move || {
         let (games, dir, deck) = {
             let running = shared.lock().text()?;
-            if running.view.busy { return Err("Wait for the current operation to finish.".into()); }
+            if running.view.busy { return Err(crate::AppError::busy()); }
             (running.view.games.clone(), running.data_dir.clone().ok_or("The app data folder is not ready.")?, running.deck.clone())
         };
         let file = dir.join("collections.json");

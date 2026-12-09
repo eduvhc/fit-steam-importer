@@ -145,7 +145,7 @@ pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 /// Only Fit's own GitHub pages open from the app.
 pub fn open_link(url: &str) -> Result<()> {
     if !url.starts_with(&format!("{REPO}/")) { return Err("Fit only opens its own GitHub pages.".into()); }
-    std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|error| format!("Could not open the browser: {error}"))
+    std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|error| format!("Could not open the browser: {error}").into())
 }
 
 #[cfg(test)]

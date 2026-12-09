@@ -115,7 +115,7 @@ pub(crate) async fn deck_test(app: tauri::AppHandle) -> Result<String> {
             .and_then(|files| deck::test_connection(files.as_ref(), &deck_config(), &mut tracker));
         let run = tracker.finish(&result);
         if let Some(dir) = &dir { steps::save_last(dir, &run); }
-        result.map_err(|error| plain_error(&error))
+        result.map_err(|error| plain_error(&error).into())
     }).await
 }
 
@@ -243,7 +243,7 @@ pub(crate) fn start_deck_sync(shared: Shared, app: tauri::AppHandle, remove: boo
     let active = steps::Active::claim()?;
     let (games, root, dir) = {
         let mut running = shared.lock().text()?;
-        if running.view.busy { return Err("Wait for the current operation to finish.".into()); }
+        if running.view.busy { return Err(crate::AppError::busy()); }
         running.view.busy = true;
         running.view.outcome = None;
         (running.view.games.clone(), running.root.clone().unwrap_or_else(|| PathBuf::from(settings::current().games_folder)), running.data_dir.clone())

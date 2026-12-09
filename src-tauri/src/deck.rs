@@ -38,7 +38,7 @@ fn object(bytes: &[u8], pos: &mut usize, depth: u8) -> Result<Fields> {
                 *pos += 4;
                 Node::Int(u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
             }
-            other => return Err(format!("shortcuts.vdf has an unknown field type {other}.")),
+            other => return Err(format!("shortcuts.vdf has an unknown field type {other}.").into()),
         };
         fields.push((key, node));
     }
@@ -347,7 +347,7 @@ pub fn verify(files: &dyn Files, wanted: &[Wanted], report: &Report, tracker: &m
     tracker.detail(format!("Fit shortcuts on the Deck: {found} of {}", expected.len()));
     tracker.detail(format!("Shortcuts in total: {}", entries.len()));
     if found != expected.len() || ours != found {
-        return Err(format!("Verification found {found} of {} Fit shortcuts and {} left over on the Deck.", expected.len(), ours - found));
+        return Err(format!("Verification found {found} of {} Fit shortcuts and {} left over on the Deck.", expected.len(), ours - found).into());
     }
     tracker.done(format!("{found} Fit shortcuts confirmed"));
     Ok(())

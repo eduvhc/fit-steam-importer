@@ -116,7 +116,7 @@ pub fn status(apps: &Value, game: &Game, root: &Path) -> Option<&'static str> {
 
 fn read_apps(file: &Path) -> Result<Value> {
     let original = fs::read(file).map_err(|error| format!("Could not read Vibepollo apps.json: {error}"))?;
-    serde_json::from_slice(&original).map_err(|error| format!("Vibepollo apps.json is not valid JSON: {error}"))
+    serde_json::from_slice(&original).map_err(|error| format!("Vibepollo apps.json is not valid JSON: {error}").into())
 }
 
 fn cover(tile: &Tile, covers: &Path, steam: &Steam, catalog: &Catalog) -> Result<(PathBuf, Option<crate::covers::Chosen>)> {
@@ -190,7 +190,7 @@ impl Api {
         api.refresh_csrf()?;
         let response = api.send(reqwest::Method::POST, "/api/auth/login", Some(&json!({"username": username, "password": password, "remember_me": false})))?;
         if !response.0.is_success() || response.1["status"] != true {
-            return Err(response.1["error"].as_str().map_or_else(|| "Vibepollo rejected the sign-in.".to_owned(), |error| format!("Vibepollo sign-in failed: {error}")));
+            return Err(response.1["error"].as_str().map_or_else(|| "Vibepollo rejected the sign-in.".to_owned(), |error| format!("Vibepollo sign-in failed: {error}")).into());
         }
         api.refresh_csrf()?;
         Ok(api)
@@ -238,7 +238,7 @@ impl Request for Api {
         let (status, data) = self.send(method, path, body)?;
         if status == reqwest::StatusCode::UNAUTHORIZED { return Err(SIGN_IN.into()); }
         if !status.is_success() || data["status"] == false {
-            return Err(format!("Vibepollo returned {status}: {}", data["error"].as_str().unwrap_or("request failed")));
+            return Err(format!("Vibepollo returned {status}: {}", data["error"].as_str().unwrap_or("request failed")).into());
         }
         Ok(data)
     }
@@ -384,7 +384,7 @@ fn repair_some(api: &mut dyn Request, library: Library<'_>, games: &[Game], forc
                 let name = app["name"].as_str().unwrap_or("Vibepollo app");
                 let result = (|| {
                     let bytes = fs::read(&path).unwrap_or_default();
-                    let inspected = if force { Err("Regenerated on request".to_owned()) } else { crate::covers::inspect(&bytes) };
+                    let inspected = if force { Err(crate::AppError::from("Regenerated on request")) } else { crate::covers::inspect(&bytes) };
                     let detail = match inspected {
                         Ok((_, crate::covers::Shape::Portrait)) if bytes.len() <= crate::covers::max_png() && bytes.starts_with(b"\x89PNG") => return Ok(None),
                         Ok((image, shape)) => {

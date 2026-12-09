@@ -63,7 +63,7 @@ impl Reader<'_> {
                 2 => Value::Number(u32::from_le_bytes(self.take(4)?.try_into().map_err(|_| "shortcuts.vdf is truncated.".to_owned())?)),
                 3 | 4 | 6 => { self.take(4)?; Value::Other },
                 7 | 10 => { self.take(8)?; Value::Other },
-                _ => return Err(format!("Unsupported Steam VDF value type {kind}")),
+                _ => return Err(format!("Unsupported Steam VDF value type {kind}").into()),
             };
             entries.push((key, value));
         }
@@ -265,14 +265,14 @@ impl Steam {
         match fs::read(&self.shortcuts) {
             Ok(data) => Ok(data),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(EMPTY.to_vec()),
-            Err(error) => Err(error.to_string()),
+            Err(error) => Err(error.into()),
         }
     }
 
     pub fn installed(&self) -> Result<Vec<Shortcut>> { parse(&self.raw()?) }
 
     pub fn running(&self) -> Result<bool> {
-        self.processes.is_running("steam.exe").map_err(|error| format!("Could not check whether Steam is running: {error}"))
+        self.processes.is_running("steam.exe").map_err(|error| format!("Could not check whether Steam is running: {error}").into())
 
     }
 
@@ -342,7 +342,7 @@ impl Steam {
             }
             let id = shortcut_id(game);
             if current.iter().any(|row| row.id == id) || games.iter().any(|(other, _)| shortcut_id(other) == id) {
-                return Err(format!("Shortcut ID collision for {}.", game.name));
+                return Err(format!("Shortcut ID collision for {}.", game.name).into());
             }
             append_record(&mut data, next, game);
             next = next.checked_add(1).ok_or("Steam shortcut index overflow")?;
@@ -364,7 +364,7 @@ impl Steam {
                     match fs::OpenOptions::new().create_new(true).write(true).open(&file) {
                         Ok(mut output) => { written.push(file); output.write_all(&image.bytes).text()?; }
                         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-                        Err(error) => return Err(error.to_string()),
+                        Err(error) => return Err(error.into()),
                     }
                 }
             }

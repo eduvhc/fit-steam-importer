@@ -14,6 +14,8 @@ export const MARKS = { pass: "✓", warn: "!", fail: "✕", skip: "–", running
 
 // Errors reach the UI as text. Keep the plain sentence; the technical part stays in the log.
 export function cleanError(raw) {
+  // A busy reply is already a plain request to wait; keep it word for word.
+  if (raw?.kind === "busy") return raw.message;
   let text = String(raw ?? "").replace(/^Error:\s*/, "").trim();
   const colon = text.indexOf(": ");
   if (colon >= 12 && !/[.!?]/.test(text.slice(0, colon))) text = text.slice(0, colon);

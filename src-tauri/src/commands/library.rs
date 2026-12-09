@@ -70,7 +70,7 @@ pub(crate) fn library_bulk_job(add: bool, target: bulk::Target, keys: Vec<String
     spawn_job(&shared, |running| {
         let root = running.root.clone().ok_or("Scan the games folder first.")?;
         let plan = bulk::plan(&running.view.games, &keys, add, target);
-        if plan.total() == 0 { return Err(bulk::nothing_to_do(add, target)); }
+        if plan.total() == 0 { return Err(bulk::nothing_to_do(add, target).into()); }
         if !plan.vibepollo.is_empty() && !signed_in { return Err(vibepollo::SIGN_IN.into()); }
         Ok((root, plan))
     }, move |shared, (root, plan)| {
@@ -116,7 +116,7 @@ pub(crate) fn library_undo_removal(id: u64, restart: bool, state: State<'_, Shar
     let backend = Backend::real()?;
     let root = {
         let mut running = shared.lock().text()?;
-        if running.view.busy { return Err("Wait for the current operation to finish.".into()); }
+        if running.view.busy { return Err(crate::AppError::busy()); }
         running.view.busy = true;
         running.view.outcome = None;
         running.root.clone()

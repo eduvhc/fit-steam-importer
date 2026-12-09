@@ -12,7 +12,7 @@ const MIN_BYTES: usize = 6 * 1024;
 pub enum Shape { Portrait, Landscape }
 
 pub fn inspect(bytes: &[u8]) -> Result<(DynamicImage, Shape)> {
-    if bytes.len() < MIN_BYTES { return Err(format!("image is only {} bytes, which is a placeholder", bytes.len())); }
+    if bytes.len() < MIN_BYTES { return Err(format!("image is only {} bytes, which is a placeholder", bytes.len()).into()); }
     if bytes.len() > 16 * 1024 * 1024 { return Err("image is larger than 16 MB".into()); }
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().text()?;
     let mut limits = image::Limits::default();
@@ -21,11 +21,11 @@ pub fn inspect(bytes: &[u8]) -> Result<(DynamicImage, Shape)> {
     reader.limits(limits);
     let image = reader.decode().map_err(|error| format!("image could not be read: {error}"))?;
     let (width, height) = image.dimensions();
-    if width < 120 || height < 120 { return Err(format!("image is only {width}x{height}")); }
+    if width < 120 || height < 120 { return Err(format!("image is only {width}x{height}").into()); }
     let ratio = f64::from(height) / f64::from(width);
     let shape = if (1.3..=1.7).contains(&ratio) { Shape::Portrait }
         else if (0.4..=0.65).contains(&ratio) { Shape::Landscape }
-        else { return Err(format!("image is {width}x{height}, not a cover shape")); };
+        else { return Err(format!("image is {width}x{height}, not a cover shape").into()); };
     if uniform(&image) { return Err("image is a single flat colour".into()); }
     Ok((image, shape))
 }

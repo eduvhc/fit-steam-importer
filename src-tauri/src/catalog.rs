@@ -342,7 +342,7 @@ impl Catalog {
                         match self.match_title(&hints) {
                             Ok(matched) => matched,
                             Err(reason) => {
-                                let mut game = Game::review(display_name.clone().unwrap_or_else(|| folder_name.clone()), reason);
+                                let mut game = Game::review(display_name.clone().unwrap_or_else(|| folder_name.clone()), reason.to_string());
                                 game.target = target;
                                 game.cwd = cwd;
                                 game.args = settings.args;
@@ -356,7 +356,7 @@ impl Catalog {
                     game.cover = self.fetch_artwork(store_id, true).ok().and_then(|images| images.first().and_then(|image| thumbnail(&image.bytes)));
                     Ok(game)
                 })();
-                let mut game = discovered.unwrap_or_else(|error| Game::review(display_name.unwrap_or(folder_name), error));
+                let mut game = discovered.unwrap_or_else(|error| Game::review(display_name.unwrap_or(folder_name), error.to_string()));
                 game.folder = folder.clone();
                 report(game.clone());
                 games.push(game);
@@ -428,7 +428,7 @@ impl Catalog {
     pub fn search(&self, term: &str) -> Result<u32> {
         self.store_search(term)?.iter().find(|item| item["type"] == "app")
             .and_then(|item| item["id"].as_u64()).and_then(|id| u32::try_from(id).ok())
-            .ok_or_else(|| format!("No Steam match for {term}."))
+            .ok_or_else(|| format!("No Steam match for {term}.").into())
     }
 
     pub fn app_meta(&self, id: u32) -> Result<crate::collections::Meta> {

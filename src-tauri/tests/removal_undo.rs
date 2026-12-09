@@ -52,7 +52,7 @@ impl Request for Recorder {
                 self.posts.push(body.cloned().unwrap());
                 Ok(json!({ "status": true }))
             }
-            _ => Err(format!("unexpected {method} {path}")),
+            _ => Err(format!("unexpected {method} {path}").into()),
         }
     }
 }

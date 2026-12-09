@@ -1,7 +1,22 @@
 const QUIET = new Set(["library_snapshot", "activity_record", "settings_get", "game_menu_state", "library_hero_art", "collections_view", "deck_last_run", "settings_integrations", "clients_list", "deck_exclusions"]);
 
+/** An error from a Fit command: `kind` (busy, io, json, network, message) and the plain `message`. */
+export class FitError extends Error {
+  constructor({ kind, message }) {
+    super(message);
+    this.kind = kind;
+  }
+  toString() {
+    return this.message;
+  }
+}
+
+const asFitError = (error) => (error && typeof error === "object" && typeof error.kind === "string" && typeof error.message === "string" ? new FitError(error) : error);
+
 export function invoke(command, args) {
-  const reply = window.__TAURI__.core.invoke(command, args);
+  const reply = window.__TAURI__.core.invoke(command, args).catch((error) => {
+    throw asFitError(error);
+  });
   const button = QUIET.has(command) ? null : globalThis.document?.activeElement?.closest?.("button, [role=menuitem]");
   if (!button?.classList) return reply;
   button.classList.add("pending");

@@ -193,13 +193,13 @@ pub fn restore_settings(dir: &Path) -> Result<String> {
     let copy = dir.join(format!("settings.json{}", collections::BROKEN));
     let bytes = std::fs::read(&copy).map_err(|_| "There is no saved copy to restore.".to_owned())?;
     crate::system::write_atomic(&dir.join("settings.json"), &bytes)?;
-    std::fs::remove_file(&copy).map_err(|error| error.to_string())?;
+    std::fs::remove_file(&copy)?;
     settings::load(dir);
     Ok("The old settings file is back. If it is still damaged, Fit uses its defaults again.".into())
 }
 
 pub fn clear_store_cache(dir: &Path) -> Result<String> {
     let file = dir.join("meta.json");
-    if file.exists() { std::fs::remove_file(&file).map_err(|error| error.to_string())?; }
+    if file.exists() { std::fs::remove_file(&file)?; }
     Ok("Cleared the cached store details. Fit downloads them again when needed.".into())
 }

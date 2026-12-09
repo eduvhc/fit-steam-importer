@@ -88,13 +88,13 @@ fn plain(path: PathBuf) -> PathBuf {
 }
 
 fn inside(base: &Path, path: &Path) -> Result<PathBuf> {
-    if std::fs::symlink_metadata(path).is_err() { return Err(format!("{} does not exist.", path.display())); }
-    if is_link(path) { return Err(format!("{} is a link or junction. Fit only removes real folders.", path.display())); }
+    if std::fs::symlink_metadata(path).is_err() { return Err(format!("{} does not exist.", path.display()).into()); }
+    if is_link(path) { return Err(format!("{} is a link or junction. Fit only removes real folders.", path.display()).into()); }
     let resolved = path.canonicalize().text()?;
-    if resolved.parent().is_none() { return Err(format!("{} is a drive root.", path.display())); }
+    if resolved.parent().is_none() { return Err(format!("{} is a drive root.", path.display()).into()); }
     let resolved = plain(resolved);
     let base = plain(base.canonicalize().text()?);
-    if resolved == base || !resolved.starts_with(&base) { return Err(format!("{} is outside {}.", path.display(), base.display())); }
+    if resolved == base || !resolved.starts_with(&base) { return Err(format!("{} is outside {}.", path.display(), base.display()).into()); }
     Ok(resolved)
 }
 
@@ -105,7 +105,7 @@ pub fn guard(root: &Path, path: &Path) -> Result<PathBuf> {
 
 pub fn guard_leftover(places: &Places, path: &Path) -> Result<PathBuf> {
     let roots = places.roots();
-    roots.iter().find_map(|root| inside(root, path).ok()).ok_or_else(|| format!("{} is not in a place Fit cleans up.", path.display()))
+    roots.iter().find_map(|root| inside(root, path).ok()).ok_or_else(|| format!("{} is not in a place Fit cleans up.", path.display()).into())
 }
 
 pub fn size_of(path: &Path) -> u64 {
@@ -243,13 +243,13 @@ fn recycle(path: &Path) -> Result<()> {
         lpszProgressTitle: std::ptr::null(),
     };
     let code = unsafe { SHFileOperationW(&raw mut operation) };
-    if code != 0 || operation.fAnyOperationsAborted != 0 { return Err(format!("Windows could not move {} to the Recycle Bin (code {code}).", path.display())); }
-    if path.exists() { return Err(format!("{} is still there after moving it to the Recycle Bin.", path.display())); }
+    if code != 0 || operation.fAnyOperationsAborted != 0 { return Err(format!("Windows could not move {} to the Recycle Bin (code {code}).", path.display()).into()); }
+    if path.exists() { return Err(format!("{} is still there after moving it to the Recycle Bin.", path.display()).into()); }
     Ok(())
 }
 
 #[cfg(not(windows))]
-fn recycle(path: &Path) -> Result<()> { Err(format!("The Recycle Bin is not available for {}.", path.display())) }
+fn recycle(path: &Path) -> Result<()> { Err(format!("The Recycle Bin is not available for {}.", path.display()).into()) }
 
 pub struct Actions<'a> {
     pub processes: &'a dyn Processes,
@@ -279,7 +279,7 @@ pub fn execute(game: &Game, plan: &Plan, context: &Context, actions: &Actions, c
     let has = |kind: &str| plan.items.iter().any(|item| item.kind == kind);
     tracker.begin(StepId::Check, "")?;
     let folder = guard(context.root, &game.folder)?;
-    if let Some(image) = running_image(actions.processes, &folder)? { return Err(format!("{image} is running. Close the game, then try again.")); }
+    if let Some(image) = running_image(actions.processes, &folder)? { return Err(format!("{image} is running. Close the game, then try again.").into()); }
     let chosen: Vec<&Item> = plan.leftovers.iter().filter(|item| item.path.as_ref().is_some_and(|path| choice.leftovers.contains(path))).collect();
     if chosen.len() != choice.leftovers.len() { return Err("A chosen leftover is not in the preview. Open the preview again.".into()); }
     tracker.detail(format!("Folder: {}", folder.display()));
@@ -328,7 +328,7 @@ pub fn execute(game: &Game, plan: &Plan, context: &Context, actions: &Actions, c
         }
         tracker.progress(index + 1, chosen.len(), freed, format!("{}/{}", index + 1, chosen.len()));
     }
-    if !failed.is_empty() { return Err(format!("{} leftover(s) could not be removed: {}", failed.len(), failed.join("; "))); }
+    if !failed.is_empty() { return Err(format!("{} leftover(s) could not be removed: {}", failed.len(), failed.join("; ")).into()); }
     tracker.done(format!("{} leftover(s) removed", chosen.len()));
     Ok(freed)
 }

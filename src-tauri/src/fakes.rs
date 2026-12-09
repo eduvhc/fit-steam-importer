@@ -87,7 +87,7 @@ impl Web for FakeWeb {
         let key = if pairs.is_empty() { url.to_owned() } else { format!("{url}?{}", pairs.join("&")) };
         locked(&self.requests).push(key.clone());
         match *locked(&self.outage) {
-            Some(None) => return Err(format!("error sending request for url ({url}): dns error: No such host is known. (os error 11001)")),
+            Some(None) => return Err(format!("error sending request for url ({url}): dns error: No such host is known. (os error 11001)").into()),
             Some(Some(status)) => return Ok(Response { status, body: b"<html>Too Many Requests</html>".to_vec() }),
             None => {}
         }
@@ -145,7 +145,7 @@ impl Vibepollo for FakeVibepollo {
 
 impl Request for FakeVibepollo {
     fn request(&mut self, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
-        if let Some(error) = locked(&self.failure).clone() { return Err(error); }
+        if let Some(error) = locked(&self.failure).clone() { return Err(error.into()); }
         if *locked(&self.garbage) { return Ok(json!("<html><body>502 Bad Gateway</body></html>")); }
         let mut server = locked(&self.server);
         server.log.push(format!("{method} {path}"));
@@ -230,7 +230,7 @@ impl FakeDeck {
     pub fn set_free_kb(&self, kb: u64) { *locked(&self.free_kb) = Some(kb); }
 
     fn check(&self) -> Result<()> {
-        match locked(&self.failure).clone() { Some(error) => Err(error), None => Ok(()) }
+        match locked(&self.failure).clone() { Some(error) => Err(error.into()), None => Ok(()) }
     }
 
     pub fn signed_in(user: &str, host: &str) -> Self {
@@ -255,7 +255,7 @@ impl crate::deck::Files for FakeDeck {
     fn write(&self, path: &str, bytes: &[u8]) -> Result<()> {
         self.check()?;
         if let Some((left, error)) = locked(&self.write_budget).as_mut() {
-            if *left == 0 { return Err(error.clone()); }
+            if *left == 0 { return Err(error.clone().into()); }
             *left -= 1;
         }
         locked(&self.files).insert(path.into(), bytes.to_vec());

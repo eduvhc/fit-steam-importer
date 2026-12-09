@@ -106,7 +106,7 @@ pub fn main(args: &[String]) -> i32 {
     };
     let data = data_dir();
     if let Some(dir) = &data { settings::load(dir); }
-    let result = Backend::real().and_then(|mut backend| {
+    let result = Backend::real().map_err(anyhow::Error::from).and_then(|mut backend| {
         backend.read_only = true;
         let root = options.games.clone().unwrap_or_else(|| PathBuf::from(settings::current().games_folder));
         match options.command.as_str() {
@@ -124,7 +124,7 @@ pub fn main(args: &[String]) -> i32 {
             i32::from(!report.ok)
         }
         Err(error) => {
-            if options.json { out(&json!({"error": error}).to_string()); } else { err(&format!("Error: {error}")); }
+            if options.json { out(&json!({"error": error.to_string()}).to_string()); } else { err(&format!("Error: {error}")); }
             1
         }
     }
@@ -139,7 +139,7 @@ pub struct Report {
 fn quiet_state() -> Shared { Arc::new(Mutex::new(Running::default())) }
 
 fn scanned_state(backend: &Backend, root: &Path, data: Option<&Path>) -> Result<(Shared, PathBuf)> {
-    if !root.is_dir() { return Err(format!("The games folder {} does not exist.", root.display())); }
+    if !root.is_dir() { return Err(format!("The games folder {} does not exist.", root.display()).into()); }
     let state = quiet_state();
     let history = data.map_or_else(|| PathBuf::from("launch-tests.json"), |dir| dir.join("launch-tests.json"));
     crate::run_job(backend, root.to_owned(), "scan", false, None, history.clone(), &state)?;
@@ -154,11 +154,11 @@ fn scanned(backend: &Backend, root: &Path, data: Option<&Path>) -> Result<(Vec<G
     Ok((games, running.view.log.clone()))
 }
 
-fn uninstall_game(backend: &Backend, root: &Path, data: Option<&Path>, name: &str, json: bool, yes: bool) -> Result<Report> {
+fn uninstall_game(backend: &Backend, root: &Path, data: Option<&Path>, name: &str, json: bool, yes: bool) -> anyhow::Result<Report> {
     let (state, _) = scanned_state(backend, root, data)?;
     let games = state.lock().text()?.view.games.clone();
     let wanted = crate::uninstall::normalize(name);
-    let game = games.iter().find(|game| crate::uninstall::normalize(&game.name) == wanted || game.key() == name).cloned().ok_or_else(|| format!("No game named {name} was found."))?;
+    let game = games.iter().find(|game| crate::uninstall::normalize(&game.name) == wanted || game.key() == name).cloned().ok_or_else(|| anyhow::anyhow!("No game named {name} was found."))?;
     let deck_keys: std::collections::BTreeSet<String> = data.and_then(|dir| std::fs::read(dir.join("deck.json")).ok()).and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
     let places = crate::uninstall::Places::real();
     let plan = crate::uninstall_plan(backend, &game, root, data, &deck_keys, &places)?;
@@ -197,7 +197,7 @@ fn uninstall_game(backend: &Backend, root: &Path, data: Option<&Path>, name: &st
         Ok(freed) => { data_json["freed"] = json!(freed); Ok(Report { data: data_json, text: format!("Uninstalled {} · {} freed.", game.name, steps::bytes(freed)), ok: true }) }
         Err(error) => {
             let problem = steps::friendly(&error);
-            data_json["error"] = json!(error);
+            data_json["error"] = json!(error.to_string());
             Ok(Report { data: data_json, text: format!("{}. {}", problem.title, problem.hint), ok: false })
         }
     }
@@ -219,7 +219,7 @@ fn game_json(game: &Game) -> Value {
     })
 }
 
-fn scan(backend: &Backend, root: &Path, data: Option<&Path>) -> Result<Report> {
+fn scan(backend: &Backend, root: &Path, data: Option<&Path>) -> anyhow::Result<Report> {
     let (games, events) = scanned(backend, root, data)?;
     let count = |test: &dyn Fn(&Game) -> bool| games.iter().filter(|game| test(game)).count();
     let counts = json!({
@@ -256,12 +256,12 @@ fn status(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
             "libraryGames": steam.library_apps().len(),
             "running": steam.running().ok(),
         }),
-        Err(error) => json!({"found": false, "error": error}),
+        Err(error) => json!({"found": false, "error": error.to_string()}),
     };
     let user = backend.vault.load(credentials::TARGET).map(|(user, _)| user);
     let vibepollo = match backend.vibepollo.connect().and_then(|mut api| vibepollo::apps(api.as_mut())) {
         Ok(apps) => json!({"url": vibepollo::Api::BASE, "user": user, "connected": true, "apps": apps["apps"].as_array().map_or(0, Vec::len)}),
-        Err(error) => json!({"url": vibepollo::Api::BASE, "user": user, "connected": false, "error": error}),
+        Err(error) => json!({"url": vibepollo::Api::BASE, "user": user, "connected": false, "error": error.to_string()}),
     };
     let sgdb = backend.vault.load(credentials::SGDB).is_some();
     let games = json!({"path": root, "exists": root.is_dir(), "folders": crate::catalog::game_folders(root).len()});
@@ -295,7 +295,7 @@ impl steps::Sink for Printer {
     }
 }
 
-fn plan_sync(backend: &Backend, root: &Path, data: Option<&Path>, json: bool, dry_run: bool) -> Result<Report> {
+fn plan_sync(backend: &Backend, root: &Path, data: Option<&Path>, json: bool, dry_run: bool) -> anyhow::Result<Report> {
     let settings = settings::current();
     let (games, _) = scanned(backend, root, data)?;
     let plan = crate::deck_plan(backend, &games, root, data, false, |_, _, _| {})?;
@@ -309,7 +309,7 @@ fn plan_sync(backend: &Backend, root: &Path, data: Option<&Path>, json: bool, dr
         Ok(report) => report,
         Err(error) => {
             let problem = steps::friendly(&error);
-            return Ok(Report { text: format!("{}. {}", problem.title, problem.hint), data: json!({"deck": target, "error": error, "problem": problem, "steps": run.steps}), ok: false });
+            return Ok(Report { text: format!("{}. {}", problem.title, problem.hint), data: json!({"deck": target, "error": error.to_string(), "problem": problem, "steps": run.steps}), ok: false });
         }
     };
     let wanted: Vec<Value> = plan.wanted.iter().map(|item| json!({"title": item.title, "launch": if item.steam { "steam" } else { "executable" }, "artwork": item.art.len(), "shortcutId": deck::appid(&item.title)})).collect();
@@ -337,10 +337,10 @@ fn webview2() -> Option<String> {
 pub fn doctor(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
     let settings = settings::current();
     let mut checks = Vec::new();
-    let mut check = |name, result: Result<String>| checks.push(match result { Ok(detail) => Check { name, ok: true, detail }, Err(detail) => Check { name, ok: false, detail } });
+    let mut check = |name, result: Result<String>| checks.push(match result { Ok(detail) => Check { name, ok: true, detail }, Err(detail) => Check { name, ok: false, detail: detail.to_string() } });
     check("App data folder", data.filter(|dir| dir.is_dir()).map(|dir| dir.display().to_string()).ok_or_else(|| "Not created yet. Open Fit once.".into()));
     check("WebView2 runtime", webview2().map(|version| format!("Version {version}")).ok_or_else(|| "Microsoft Edge WebView2 Runtime is not installed.".into()));
-    check("Games folder", if root.is_dir() { Ok(format!("{} ({} game folders)", root.display(), crate::catalog::game_folders(root).len())) } else { Err(format!("{} does not exist.", root.display())) });
+    check("Games folder", if root.is_dir() { Ok(format!("{} ({} game folders)", root.display(), crate::catalog::game_folders(root).len())) } else { Err(format!("{} does not exist.", root.display()).into()) });
     let located = backend.steam.locate();
     check("Steam", located.as_ref().map(|steam| format!("{} · {}", steam.root.display(), if steam.running().unwrap_or(false) { "running" } else { "not running" })).map_err(Clone::clone));
     check("Steam shortcuts", located.as_ref().map_err(Clone::clone).and_then(|steam| steam.installed().map(|rows| format!("{} shortcut(s) in {}", rows.len(), steam.shortcuts.display()))));
@@ -393,7 +393,7 @@ pub fn utc(ms: u64) -> String {
     format!("{year:04}-{month:02}-{day:02} {hour:02}:{minute:02} UTC")
 }
 
-fn client_list(backend: &Backend) -> Result<Report> {
+fn client_list(backend: &Backend) -> anyhow::Result<Report> {
     let mut api = backend.vibepollo.connect()?;
     let list = clients::list_with(api.as_mut())?;
     let mut text = format!("{} paired client(s)\n", list.len());

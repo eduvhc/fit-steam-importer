@@ -29,7 +29,7 @@ pub struct Response {
 
 impl Response {
     pub fn success(self) -> Result<Vec<u8>> {
-        if (200..300).contains(&self.status) { Ok(self.body) } else { Err(format!("HTTP status {}", self.status)) }
+        if (200..300).contains(&self.status) { Ok(self.body) } else { Err(format!("HTTP status {}", self.status).into()) }
     }
 
     pub fn json(self) -> Result<Value> {
@@ -113,7 +113,7 @@ impl Processes for WindowsProcesses {
     fn start(&self, program: &Path, args: &[&str]) -> Result<()> {
         crate::steam::hidden(program).args(args)
             .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-            .spawn().map(|_| ()).map_err(|error| format!("Could not start {}: {error}", program.display()))
+            .spawn().map(|_| ()).map_err(|error| format!("Could not start {}: {error}", program.display()).into())
     }
 }
 

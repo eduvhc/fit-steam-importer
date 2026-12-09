@@ -13,7 +13,7 @@ pub struct GameRef {
 }
 
 fn lookup(state: &Shared, game: &GameRef) -> Result<Game> {
-    state.lock().map_err(|e| e.to_string())?.view.games.iter()
+    state.lock()?.view.games.iter()
         .find(|row| row.folder == game.folder && row.target == game.target && row.shortcut_id == game.shortcut_id)
         .cloned().ok_or_else(|| "The collection changed. Select the game again.".into())
 }
@@ -23,7 +23,7 @@ pub fn game_open_folder(game: GameRef, state: State<'_, Shared>) -> Result<()> {
     let game = lookup(&state, &game)?;
     let directory = game.target.parent().filter(|p| p.is_dir()).unwrap_or(&game.folder);
     if !directory.is_dir() { return Err("The game folder no longer exists.".into()); }
-    Command::new("explorer.exe").arg(directory).spawn().map_err(|e| e.to_string())?;
+    Command::new("explorer.exe").arg(directory).spawn()?;
     log(&state, format!("Opened in File Explorer · {}\n{}", game.name, directory.display()));
     Ok(())
 }
@@ -33,19 +33,19 @@ fn write_override(folder: &Path, field: &str, value: &str) -> Result<()> {
     let mut settings: Map<String, Value> = match fs::read(&file) {
         Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| format!("Could not read fit-import.json: {e}"))?,
         Err(e) if e.kind() == ErrorKind::NotFound => Map::new(),
-        Err(e) => return Err(e.to_string()),
+        Err(e) => return Err(e.into()),
     };
     settings.insert(field.into(), Value::String(value.to_owned()));
-    let mut temp = tempfile::NamedTempFile::new_in(folder).map_err(|e| e.to_string())?;
-    serde_json::to_writer_pretty(&mut temp, &settings).map_err(|e| e.to_string())?;
-    temp.write_all(b"\n").and_then(|()| temp.as_file().sync_all()).map_err(|e| e.to_string())?;
-    temp.persist(&file).map_err(|e| e.to_string())?;
+    let mut temp = tempfile::NamedTempFile::new_in(folder)?;
+    serde_json::to_writer_pretty(&mut temp, &settings)?;
+    temp.write_all(b"\n").and_then(|()| temp.as_file().sync_all())?;
+    temp.persist(&file)?;
     Ok(())
 }
 
 fn change_launcher(game: &Game, selected: &Path, restart: bool, state: &Shared) -> Result<()> {
-    let folder = game.folder.canonicalize().map_err(|e| e.to_string())?;
-    let selected = selected.canonicalize().map_err(|e| e.to_string())?;
+    let folder = game.folder.canonicalize()?;
+    let selected = selected.canonicalize()?;
     let relative = selected.strip_prefix(&folder).map_err(|_| "Choose an executable inside this game's folder.")?;
     if !selected.is_file() || !catalog::executable(&selected) { return Err("Choose a game executable (.exe).".into()); }
     let path = game.folder.join(relative);
@@ -70,14 +70,14 @@ async fn with_game_edit<F, T: Send + 'static>(shared: Shared, game: GameRef, ope
 where F: FnOnce(&Game, &Shared) -> Result<T> + Send + 'static {
     let game = lookup(&shared, &game)?;
     {
-        let mut running = shared.lock().map_err(|e| e.to_string())?;
-        if running.view.busy { return Err("Wait for the current operation to finish.".into()); }
+        let mut running = shared.lock()?;
+        if running.view.busy { return Err(crate::AppError::busy()); }
         running.view.busy = true;
     }
     let job_state = shared.clone();
     let result = tauri::async_runtime::spawn_blocking(move || operation(&game, &job_state))
-        .await.map_err(|e| e.to_string()).and_then(|result| result);
-    shared.lock().map_err(|e| e.to_string())?.view.busy = false;
+        .await.map_err(|e| crate::AppError::from(e.to_string())).and_then(|result| result);
+    shared.lock()?.view.busy = false;
     result
 }
 
@@ -103,7 +103,7 @@ pub fn game_menu_state(game: GameRef, app: tauri::AppHandle, state: State<'_, Sh
     let game = lookup(&state, &game)?;
     if !game.target.is_file() || !game.target.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) { return Ok(MenuState::default()); }
     let (user_admin, machine_admin) = crate::compatibility::admin_flags(&game.target)?;
-    let file = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("launch-tests.json");
+    let file = app.path().app_local_data_dir()?.join("launch-tests.json");
     let tested = crate::history::History::load(&file)?.passed(&game);
     let can_test = !tested && !user_admin && !machine_admin && game.cwd.is_dir() && !game.steam_options.as_deref().is_some_and(|s| s.to_ascii_lowercase().contains("%command%"));
     Ok(MenuState { can_test, user_admin, machine_admin })
@@ -111,14 +111,14 @@ pub fn game_menu_state(game: GameRef, app: tauri::AppHandle, state: State<'_, Sh
 
 #[tauri::command]
 pub async fn game_test(game: GameRef, app: tauri::AppHandle, state: State<'_, Shared>) -> Result<()> {
-    let file = app.path().app_local_data_dir().map_err(|e| e.to_string())?.join("launch-tests.json");
+    let file = app.path().app_local_data_dir()?.join("launch-tests.json");
     with_game_edit(state.inner().clone(), game, move |selected, shared| {
         let mut game = selected.clone();
         let mut history = crate::history::History::load(&file)?;
         log(shared, format!("Testing one game · {}\n{}", game.name, game.target.display()));
         let result = crate::confirmed_test(&mut game, &mut history, shared);
         game.status = if game.shortcut_id.is_some() { "In Steam" } else if result.is_ok() && game.store_id.is_some() { "Ready to add" } else { "Needs review" }.into();
-        game.note = match &result { Err(reason) => reason.clone(), Ok(()) if game.store_id.is_none() && game.shortcut_id.is_none() => selected.note.clone(), Ok(()) => "Main menu confirmed".into() };
+        game.note = match &result { Err(reason) => reason.to_string(), Ok(()) if game.store_id.is_none() && game.shortcut_id.is_none() => selected.note.clone(), Ok(()) => "Main menu confirmed".into() };
         crate::update(shared, game);
         result
     }).await

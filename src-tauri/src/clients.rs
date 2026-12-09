@@ -1,8 +1,7 @@
-use crate::{system::Request, vibepollo::Api};
+use crate::{system::Request, vibepollo::Api, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-type Result<T> = std::result::Result<T, String>;
 
 pub const INPUT_CONTROLLER: u64 = 256;
 pub const INPUT_TOUCH: u64 = 512;
@@ -53,7 +52,7 @@ fn last_seen(value: &Value) -> Option<u64> {
 }
 
 fn certs(data: &Value) -> Result<&Vec<Value>> {
-    data["named_certs"].as_array().ok_or_else(|| "Vibepollo returned an unexpected client list.".to_owned())
+    data["named_certs"].as_array().ok_or_else(|| "Vibepollo returned an unexpected client list.".into())
 }
 
 pub fn parse(data: &Value) -> Result<Vec<Client>> {
@@ -116,7 +115,7 @@ pub fn preset(name: &str) -> Result<u64> {
     match name {
         "streaming" => Ok(GAME_STREAMING),
         "full" => Ok(ALL),
-        _ => Err(format!("Unknown permission preset {name}.")),
+        _ => Err(format!("Unknown permission preset {name}.").into()),
     }
 }
 

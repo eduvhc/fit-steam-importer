@@ -32,7 +32,7 @@ pub fn save_to(name: &str, username: &str, password: &str) -> Result<()> {
         UserName: user.as_mut_ptr(),
     };
     if unsafe { CredWriteW(&raw const credential, 0) } == 0 {
-        return Err(format!("Windows Credential Manager could not save the sign-in: {}", std::io::Error::last_os_error()));
+        return Err(format!("Windows Credential Manager could not save the sign-in: {}", std::io::Error::last_os_error()).into());
     }
     Ok(())
 }
@@ -59,7 +59,7 @@ pub fn delete_from(name: &str) -> Result<()> {
     let target = wide(name);
     if unsafe { CredDeleteW(target.as_ptr(), CRED_TYPE_GENERIC, 0) } == 0 {
         let error = std::io::Error::last_os_error();
-        if error.raw_os_error() != Some(1168) { return Err(error.to_string()); }
+        if error.raw_os_error() != Some(1168) { return Err(error.into()); }
     }
     Ok(())
 }

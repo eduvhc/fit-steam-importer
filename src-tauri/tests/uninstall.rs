@@ -16,9 +16,9 @@ struct FakeTrash { calls: RefCell<Vec<(PathBuf, bool)>>, fail: Vec<String> }
 
 impl Trash for FakeTrash {
     fn remove(&self, path: &Path, permanent: bool) -> Result<()> {
-        if self.fail.iter().any(|name| path.ends_with(name)) { return Err(format!("{} is in use", path.display())); }
+        if self.fail.iter().any(|name| path.ends_with(name)) { return Err(format!("{} is in use", path.display()).into()); }
         self.calls.borrow_mut().push((path.to_owned(), permanent));
-        if path.is_dir() { fs::remove_dir_all(path).map_err(|error| error.to_string()) } else { fs::remove_file(path).map_err(|error| error.to_string()) }
+        if path.is_dir() { Ok(fs::remove_dir_all(path)?) } else { Ok(fs::remove_file(path)?) }
     }
 }
 

@@ -202,7 +202,7 @@ impl Drop for BusyGuard {
 pub(crate) fn spawn_job<T: Send + 'static>(shared: &Shared, prepare: impl FnOnce(&mut Running) -> Result<T>, work: impl FnOnce(&Shared, T) -> i32 + Send + 'static) -> Result<()> {
     let input = {
         let mut running = shared.lock().text()?;
-        if running.view.busy { return Err("Wait for the current operation to finish.".into()); }
+        if running.view.busy { return Err(crate::AppError::busy()); }
         let input = prepare(&mut running)?;
         running.view.busy = true;
         running.view.outcome = None;

@@ -41,7 +41,7 @@ impl History {
         let approved = match fs::read(file) {
             Ok(data) => serde_json::from_slice(&data).map_err(|error| format!("Could not read the previous launch tests: {error}"))?,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
-            Err(error) => return Err(error.to_string()),
+            Err(error) => return Err(error.into()),
         };
         Ok(Self { file: file.into(), approved })
     }

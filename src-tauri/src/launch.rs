@@ -65,12 +65,12 @@ pub fn test(game: &Game, ask: impl Fn(&str) -> Result<bool>, log: impl Fn(String
     let mut visible_since = None;
     let result = loop {
         if let Some(status) = game_process.try_wait().text()? {
-            break Err(format!("The selected launcher exited before the game menu opened ({status}). Select the game executable in fit-import.json."));
+            break Err(format!("The selected launcher exited before the game menu opened ({status}). Select the game executable in fit-import.json.").into());
         }
         if let Some((_, title)) = window(pid) {
             let lower = title.to_lowercase();
             if ["fatal error", "crash report", "application error", "setup wizard"].iter().any(|item| lower.contains(item)) {
-                break Err(format!("The game displayed an error: {title}"));
+                break Err(format!("The game displayed an error: {title}").into());
             }
             if !lower.contains("launcher") && !lower.contains("installer") {
                 let since = visible_since.get_or_insert_with(Instant::now);
@@ -88,7 +88,7 @@ pub fn test(game: &Game, ask: impl Fn(&str) -> Result<bool>, log: impl Fn(String
         } else {
             visible_since = None;
         }
-        if Instant::now() >= deadline { break Err(format!("No responsive game window appeared within {} seconds.", settings.window_timeout)); }
+        if Instant::now() >= deadline { break Err(format!("No responsive game window appeared within {} seconds.", settings.window_timeout).into()); }
         std::thread::sleep(Duration::from_millis(450));
     };
     if game_process.try_wait().text()?.is_none() {

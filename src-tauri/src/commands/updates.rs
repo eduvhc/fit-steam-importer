@@ -51,7 +51,7 @@ pub(crate) async fn update_download(app: AppHandle, state: State<'_, Shared>, pr
 /// On any failure Fit keeps running the current version.
 #[tauri::command]
 pub(crate) async fn update_install(app: AppHandle, state: State<'_, Shared>) -> Result<()> {
-    if state.lock().text()?.view.busy { return Err("Wait for the current operation to finish, then restart to update.".into()); }
+    if state.lock().text()?.view.busy { return Err(crate::AppError::Busy("Wait for the current operation to finish, then restart to update.".into())); }
     let Some((update, bytes)) = app.state::<Pending>().0.lock().text()?.take() else { return Err("Download the update first.".into()) };
     crate::log(&state, format!("Updating Fit from {} to {} (quiet, in place)", update.current_version, update.version));
     update.install(bytes).map_err(|error| { crate::log(&state, format!("Update install failed: {error}")); error }).text()?;

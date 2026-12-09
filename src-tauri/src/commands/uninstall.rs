@@ -88,7 +88,7 @@ pub(crate) fn uninstall_game(key: String, leftovers: Vec<PathBuf>, state: State<
     let active = steps::Active::claim()?;
     let (games, root, dir, deck_keys) = {
         let mut running = shared.lock().text()?;
-        if running.view.busy { return Err("Wait for the current operation to finish.".into()); }
+        if running.view.busy { return Err(crate::AppError::busy()); }
         running.view.busy = true;
         running.view.outcome = None;
         (running.view.games.clone(), running.root.clone().ok_or("Scan the games folder first.")?, running.data_dir.clone(), running.deck.clone())

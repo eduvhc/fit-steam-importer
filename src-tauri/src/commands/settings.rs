@@ -27,14 +27,14 @@ pub(crate) fn settings_integrations() -> Integrations {
             let account = steam.shortcuts.parent().and_then(Path::parent).and_then(Path::file_name).map_or_default(|name| name.to_string_lossy().into_owned());
             (Some(SteamInfo { path: steam.root.display().to_string(), account, shortcuts: steam.shortcuts.display().to_string(), running: steam.running().unwrap_or(false) }), None)
         }
-        Err(error) => (None, Some(error)),
+        Err(error) => (None, Some(error.to_string())),
     };
     Integrations { steam, steam_error, vibepollo_url: vibepollo::Api::BASE, vibepollo_user: credentials::load().map(|(user, _)| user), sgdb_key: credentials::load_from(credentials::SGDB).is_some() }
 }
 
 #[tauri::command]
 pub(crate) async fn steam_restart(state: State<'_, Shared>) -> Result<()> {
-    if state.lock().text()?.view.busy { return Err("Wait for the current operation to finish.".into()); }
+    if state.lock().text()?.view.busy { return Err(crate::AppError::busy()); }
     let shared = state.inner().clone();
     blocking(move || {
         let steam = steam::Steam::locate()?;
@@ -63,7 +63,7 @@ pub(crate) fn settings_open_location(kind: String, state: State<'_, Shared>) -> 
         }
         _ => return Err("Unknown location.".into()),
     };
-    if !path.exists() { return Err(format!("{} does not exist yet.", path.display())); }
+    if !path.exists() { return Err(format!("{} does not exist yet.", path.display()).into()); }
     std::process::Command::new(program).arg(path).spawn().map(|_| ()).text()
 }
 

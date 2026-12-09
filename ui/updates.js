@@ -1,7 +1,7 @@
 import { toast } from "./activity.js";
+import { invoke } from "./common.js";
 import { dueForCheck, progressText } from "./updates-model.js";
 
-const invoke = (...args) => window.__TAURI__.core.invoke(...args);
 const CHECKED = "fit.updateChecked";
 let downloading = null;
 

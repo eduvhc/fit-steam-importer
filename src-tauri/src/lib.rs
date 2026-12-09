@@ -34,14 +34,17 @@ use std::{fs, sync::{Arc, Mutex}};
 use tauri::Manager;
 pub(crate) use activity::{event, log};
 
-pub type Result<T> = std::result::Result<T, String>;
+pub mod error;
+pub use error::AppError;
+
+pub type Result<T> = std::result::Result<T, AppError>;
 
 pub trait Text<T> {
     fn text(self) -> Result<T>;
 }
 
 impl<T, E: std::fmt::Display> Text<T> for std::result::Result<T, E> {
-    fn text(self) -> Result<T> { self.map_err(|error| error.to_string()) }
+    fn text(self) -> Result<T> { self.map_err(|error| AppError::Message(error.to_string())) }
 }
 
 pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {

@@ -104,7 +104,7 @@ impl Sgdb {
         if status == 404 { return Err("SteamGridDB has no entry for this game.".into()); }
         if !(200..300).contains(&status) || body["success"] != true {
             let errors = body["errors"].as_array().map_or_default(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "));
-            return Err(format!("SteamGridDB answered {status}. {errors}").trim().to_owned());
+            return Err(format!("SteamGridDB answered {status}. {errors}").trim().to_owned().into());
         }
         Ok(body["data"].clone())
     }
@@ -123,7 +123,7 @@ impl Sgdb {
         if let Some(id) = steam_id
             && let Ok(game) = self.get(&format!("/games/steam/{id}"), &[])
                 && let Some(found) = game["id"].as_u64() { return Ok((found, game["name"].as_str().unwrap_or(name).to_owned())); }
-        self.search(name)?.into_iter().next().ok_or_else(|| format!("SteamGridDB found nothing for {name}."))
+        self.search(name)?.into_iter().next().ok_or_else(|| format!("SteamGridDB found nothing for {name}.").into())
     }
 
     pub fn assets(&self, game: u64, kind: Kind, filters: &Filters) -> Result<Vec<Candidate>> {

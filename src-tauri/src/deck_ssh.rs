@@ -137,10 +137,10 @@ impl Connection {
         });
         let output = if let Ok(output) = finished.recv_timeout(self.command_timeout) { output.text()? } else {
             let _ = crate::steam::hidden("taskkill.exe").args(["/F", "/T", "/PID", &pid.to_string()]).output();
-            return Err(format!("The Steam Deck did not answer within {} seconds.", self.command_timeout.as_secs()));
+            return Err(format!("The Steam Deck did not answer within {} seconds.", self.command_timeout.as_secs()).into());
         };
         if output.status.success() { return Ok(output.stdout); }
-        Err(explain(&String::from_utf8_lossy(&output.stderr), &self.auth, &self.host))
+        Err(explain(&String::from_utf8_lossy(&output.stderr), &self.auth, &self.host).into())
     }
 }
 
@@ -209,7 +209,7 @@ pub fn ensure_key(key: &Path) -> Result<String> {
         let output = crate::steam::hidden("ssh-keygen.exe")
             .args(["-q", "-t", "ed25519", "-N", "", "-C", "fit-steam-importer"]).arg("-f").arg(key)
             .stdin(Stdio::null()).output().map_err(|error| format!("ssh-keygen could not start: {error}"))?;
-        if !output.status.success() { return Err(format!("ssh-keygen could not create a key: {}", String::from_utf8_lossy(&output.stderr).trim())); }
+        if !output.status.success() { return Err(format!("ssh-keygen could not create a key: {}", String::from_utf8_lossy(&output.stderr).trim()).into()); }
     }
     let public = std::fs::read_to_string(key.with_extension("pub")).text()?;
     let line = public.trim().to_owned();
@@ -240,7 +240,7 @@ pub fn trust_new_key(known_hosts: &Path, host: &str, port: u16) -> Result<()> {
     let name = if port == 22 { host.to_owned() } else { format!("[{host}]:{port}") };
     let output = crate::steam::hidden("ssh-keygen.exe").arg("-R").arg(&name).arg("-f").arg(known_hosts)
         .stdin(Stdio::null()).output().map_err(|error| format!("ssh-keygen could not start: {error}"))?;
-    if !output.status.success() { return Err(format!("Fit could not forget the old host key: {}", String::from_utf8_lossy(&output.stderr).trim())); }
+    if !output.status.success() { return Err(format!("Fit could not forget the old host key: {}", String::from_utf8_lossy(&output.stderr).trim()).into()); }
     let _ = std::fs::remove_file(known_hosts.with_extension("old"));
     Ok(())
 }

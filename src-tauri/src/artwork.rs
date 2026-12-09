@@ -85,7 +85,7 @@ pub fn validate(kind: Kind, bytes: &[u8]) -> Result<&'static str> {
         Kind::Logo => width >= 64 && height >= 16,
         Kind::Icon => (0.8..1.25).contains(&ratio) && width >= 16,
     };
-    if !fits { return Err(format!("A {width}×{height} image does not fit the {} slot.", kind.label())); }
+    if !fits { return Err(format!("A {width}×{height} image does not fit the {} slot.", kind.label()).into()); }
     Ok(ext)
 }
 

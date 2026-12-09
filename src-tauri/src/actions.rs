@@ -3,7 +3,7 @@ use crate::{event, log, steam::Steam, Game, Result, Shared};
 /// Steam shortcut edits shared by commands and jobs: closes idle Steam when allowed, then restarts it.
 pub(crate) fn edit_steam(restart: bool, state: &Shared, edit: impl FnOnce(&Steam) -> Result<()>) -> Result<()> {
     let steam = Steam::locate()?;
-    if state.lock().map_err(|e| e.to_string())?.steam_vdf.as_ref() != Some(&steam.shortcuts) {
+    if state.lock()?.steam_vdf.as_ref() != Some(&steam.shortcuts) {
         return Err("The Steam account changed. Scan the folder again.".into());
     }
     let running = steam.running()?;
