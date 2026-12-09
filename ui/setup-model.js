@@ -1,8 +1,15 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const SETUP_STEPS = ["steam", "vibepollo", "sgdb", "deck", "folder"];
 
+/** @typedef {{ id: string, label: string, ok: boolean, status: string, optional?: boolean, off?: boolean, fix?: string }} Row */
+
+/**
+ * The setup checklist rows.
+ * @param {{ integrations?: Partial<import("./bindings").Integrations>, settings?: import("./bindings").Settings, deckOnline?: boolean | null, folderKind?: string | null, games?: number }} [state]
+ * @returns {Row[]}
+ */
 export function checklist({ integrations = {}, settings = {}, deckOnline = null, folderKind = null, games = 0 } = {}) {
   const steam = integrations.steam;
+  /** @type {Row[]} */
   const rows = [
     steam
       ? { id: "steam", label: "Steam found", ok: true, status: steam.account ? "Signed in as " + steam.account : "Installed" }
@@ -25,6 +32,7 @@ export function checklist({ integrations = {}, settings = {}, deckOnline = null,
   return rows;
 }
 
+/** @type {Record<string, { title: string, icon: string, page: string }>} */
 export const OVERVIEW = {
   steam: { title: "PC Steam", icon: "steam", page: "advanced" },
   vibepollo: { title: "Streaming (Vibepollo)", icon: "stream", page: "streaming" },
@@ -35,6 +43,7 @@ export const OVERVIEW = {
 
 export const OVERVIEW_ORDER = ["steam", "vibepollo", "deck", "sgdb", "folder"];
 
+/** @param {Row} row */
 export function overviewAction(row) {
   if (row.ok) return null;
   if (row.id === "vibepollo") return { label: "Sign in", primary: true };
@@ -42,4 +51,5 @@ export function overviewAction(row) {
   return { label: "Fix", primary: true };
 }
 
+/** @param {Row[]} rows */
 export const setupComplete = (rows) => rows.every((row) => row.ok || row.optional);

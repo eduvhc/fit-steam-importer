@@ -1,6 +1,8 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { PAGES } from "./settings-model.js";
 
+/** @typedef {{ id: string, kind: string, label: string, keywords?: string, page?: string, key?: string }} PaletteItem */
+
+/** @param {string} query @param {unknown} text */
 export function fuzzyScore(query, text) {
   const needle = query.trim().toLowerCase();
   const hay = String(text).toLowerCase();
@@ -22,6 +24,7 @@ export function fuzzyScore(query, text) {
   return score - hay.length * 0.01;
 }
 
+/** @template {PaletteItem} T @param {string} query @param {T[]} items @param {number} [limit] @returns {T[]} */
 export function rankItems(query, items, limit = 50) {
   if (!query.trim()) return items.filter((item) => item.kind === "action").concat(items.filter((item) => item.kind !== "action")).slice(0, limit);
   return items
@@ -48,6 +51,7 @@ export function actionItems() {
   ];
 }
 
+/** @param {{ name: string, page: string, pageName: string, description: string }[]} entries @returns {PaletteItem[]} */
 export const settingItems = (entries) =>
   entries.map((entry) => ({ id: "setting:" + entry.name, kind: "setting", label: entry.name, page: entry.page, keywords: "setting " + entry.pageName + " " + entry.description }));
 
@@ -68,9 +72,11 @@ export const GAME_ACTIONS = [
   ["uninstall", "Uninstall…"],
 ];
 
+/** @param {import("./bindings").Game | null | undefined} game @returns {PaletteItem[]} */
 export function gameActionItems(game) {
   if (!game) return [];
   const local = game.app_id == null;
+  /** @type {Record<string, boolean>} */
   const only = { "add-steam": local && game.shortcut_id == null, rename: local, executable: local, uninstall: local, "remove-steam": local && game.shortcut_id != null, "remove-vibepollo": game.vibepollo === "added", "remove-both": local && game.shortcut_id != null && game.vibepollo === "added", "add-vibepollo": !game.vibepollo };
   return GAME_ACTIONS.filter(([id]) => only[id] !== false).map(([id, label]) => ({ id: "game-action:" + id, kind: "action", label: game.name + ": " + label, keywords: "this game " + label }));
 }

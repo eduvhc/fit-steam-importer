@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { checklist, OVERVIEW, OVERVIEW_ORDER, overviewAction, setupComplete } from "./setup-model.js";
 import { statusOf } from "./settings-model.js";
 import { statusCard } from "./status-card.js";
@@ -9,7 +8,9 @@ import { toast } from "./activity.js";
 
 // The Settings overview cards. The first-run check is the troubleshooter.
 const SEEN = "setupChecklistSeen";
+/** @type {Partial<import("./bindings").Integrations>} */
 let integrations = {};
+/** @type {string | null} */
 let folderKind = null;
 let overviewSignature = "";
 
@@ -27,6 +28,7 @@ function rows() {
   return checklist({ integrations, settings: settings(), deckOnline: state.deckOnline, folderKind, games: state.games.length });
 }
 
+/** @type {Record<string, () => unknown>} */
 const FIXES = {
   steam: async () => {
     await refresh();
@@ -64,7 +66,7 @@ export async function renderOverview(fresh = true) {
         icon: info.icon,
         status: statusOf(item),
         line: item.status,
-        primary: item.ok ? null : { label: action.label, primary: action.primary, run: () => FIXES[id]() },
+        primary: item.ok || !action ? null : { label: action.label, primary: action.primary, run: () => FIXES[id]() },
         after: () => renderOverview(),
       });
     }),

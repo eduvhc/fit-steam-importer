@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 // The status cards in Settings (Vibepollo, Steam Deck, SteamGridDB) and the Steam and Vibepollo facts.
 import { toast } from "./activity.js";
 import { statusCard } from "./status-card.js";
@@ -22,6 +21,7 @@ async function lastRunLine() {
   }
 }
 
+/** @param {HTMLElement} target @param {[string, string][]} facts */
 function factList(target, facts) {
   target.replaceChildren(
     ...facts.flatMap(([label, value]) => {
@@ -34,6 +34,7 @@ function factList(target, facts) {
   );
 }
 
+/** @type {Record<string, () => unknown>} */
 const CARD_RUN = {
   "deck-test": () => invoke("deck_test"),
   "deck-last": () => openLastRun(),
@@ -41,6 +42,7 @@ const CARD_RUN = {
   "sgdb-remove": () => invoke("sgdb_remove_key").then(() => "SteamGridDB key removed."),
 };
 
+/** @param {string} id */
 export async function runCardAction(id) {
   const reply = await CARD_RUN[id]?.();
   if (typeof reply === "string") toast(reply);

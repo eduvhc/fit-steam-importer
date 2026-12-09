@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const PLACES = { steam: "On my PC", vibepollo: "Streams to TV & Deck", deck: "On the Deck" };
 
 export const ACTIONS = {
@@ -11,6 +10,7 @@ export const ACTIONS = {
   "deck-sync": "Update the Deck now",
 };
 
+/** @type {[RegExp, string | ((word: string) => string)][]} */
 const PHRASES = [
   [/^Vibepollo has no cover$/, "The streaming cover is missing"],
   [/^Added to Vibepollo$/, "Now streams to TV & Deck"],
@@ -30,7 +30,8 @@ const PHRASES = [
   [/\bapp ?ids?\b/gi, "Steam ID"],
 ];
 
+/** Swaps technical words for plain ones. @template {string | null | undefined} T @param {T} text @returns {T} */
 export function plain(text) {
   if (!text) return text;
-  return PHRASES.reduce((value, [pattern, replacement]) => value.replace(pattern, replacement), String(text));
+  return /** @type {T} */ (PHRASES.reduce((value, [pattern, replacement]) => value.replace(pattern, /** @type {string} */ (replacement)), String(text)));
 }

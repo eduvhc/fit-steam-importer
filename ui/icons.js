@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const ICON_FILES = {
   steam: "steam",
   deck: "steamdeck",
@@ -32,8 +31,10 @@ export const ICON_FILES = {
   close: "fluent-dismiss",
 };
 
-export const iconUrl = (name) => "icons/" + (ICON_FILES[name] || ICON_FILES.info) + ".svg";
+/** @param {string} name */
+export const iconUrl = (name) => "icons/" + (/** @type {Record<string, string>} */ (ICON_FILES)[name] || ICON_FILES.info) + ".svg";
 
+/** @param {string} name @param {string} [className] */
 export function icon(name, className = "") {
   const node = document.createElement("span");
   node.className = ("icon " + className).trim();
@@ -43,6 +44,7 @@ export function icon(name, className = "") {
   return node;
 }
 
+/** @param {string} name @param {string} [label] */
 export function iconTile(name, label = "") {
   const tile = document.createElement("span");
   tile.className = "icon-tile";
@@ -52,6 +54,7 @@ export function iconTile(name, label = "") {
   return tile;
 }
 
+/** @param {{ name?: string, device?: string, platform?: string }} client */
 export function deviceIcon(client) {
   const text = [client.name, client.device, client.platform].filter(Boolean).join(" ").toLowerCase();
   if (/deck|steamos/.test(text)) return "deck";

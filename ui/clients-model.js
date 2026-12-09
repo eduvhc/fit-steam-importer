@@ -1,4 +1,6 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
+/** @typedef {import("./bindings").Client} Client */
+
+/** @type {Record<string, number>} */
 export const BITS = {
   controller: 256,
   touch: 512,
@@ -15,6 +17,7 @@ export const BITS = {
   launch: 67108864,
 };
 
+/** @type {{ title: string, items: [string, string, string][] }[]} */
 export const GROUPS = [
   {
     title: "Actions",
@@ -46,26 +49,33 @@ export const GROUPS = [
   },
 ];
 
+/** @param {string[]} names */
 const sum = (names) => names.reduce((total, name) => total + BITS[name], 0);
 export const ALL = sum(Object.keys(BITS));
+/** @type {Record<string, number>} */
 export const PRESETS = {
   streaming: sum(["list", "view", "launch", "controller", "touch", "pen", "mouse", "keyboard"]),
   full: ALL,
 };
+/** @type {Record<string, string>} */
 export const PRESET_LABELS = { streaming: "Game streaming (recommended)", full: "Full access" };
 
+/** @param {number} perm @param {string} name */
 export const has = (perm, name) => (perm & BITS[name]) !== 0;
 
+/** @param {number} perm @param {string} name @param {boolean} on */
 export function toggle(perm, name, on) {
   const bit = BITS[name];
   return ((on ? perm | bit : perm & ~bit) & ALL) >>> 0;
 }
 
+/** @param {number} perm @returns {string | null} */
 export function presetOf(perm) {
   const masked = perm & ALL;
   return Object.keys(PRESETS).find((name) => PRESETS[name] === masked) ?? null;
 }
 
+/** @param {Pick<Client, "connected" | "lastSeen">} client @param {number} [now] */
 export function lastSeen(client, now = Date.now()) {
   if (client.connected) return "Online now";
   if (!client.lastSeen) return "Never";
@@ -79,6 +89,7 @@ export function lastSeen(client, now = Date.now()) {
   return new Date(client.lastSeen).toLocaleDateString();
 }
 
+/** @param {string} text */
 export function validMode(text) {
   const mode = text.trim();
   if (!mode) return true;
@@ -86,6 +97,7 @@ export function validMode(text) {
   return parts.length >= 2 && parts.length <= 3 && parts.every((part) => /^[0-9.]+$/.test(part));
 }
 
+/** @param {Pick<Client, "perm">} client */
 export function summary(client) {
   const preset = presetOf(client.perm);
   if (preset) return PRESET_LABELS[preset];
@@ -93,6 +105,7 @@ export function summary(client) {
   return count ? "Custom · " + count + " of " + Object.keys(BITS).length + " permissions" : "No permissions";
 }
 
+/** @param {Client[]} clients */
 export function sortClients(clients) {
   return [...clients].sort(
     (a, b) => Number(b.connected) - Number(a.connected) || (b.lastSeen ?? 0) - (a.lastSeen ?? 0) || a.name.localeCompare(b.name),
@@ -104,11 +117,13 @@ export const ACCESS_CHOICES = [
   { id: "full", label: "Full access", note: "Also clipboard, files and server commands." },
 ];
 
+/** @param {number} perm */
 export function accessLabel(perm) {
   const preset = presetOf(perm);
   return preset === "streaming" ? "Game streaming" : preset === "full" ? "Full access" : "Custom";
 }
 
+/** @param {Client} client @param {number} [now] */
 export function rowView(client, now = Date.now()) {
   const seen = lastSeen(client, now);
   return {
@@ -122,6 +137,7 @@ export function rowView(client, now = Date.now()) {
 
 export const UNPAIR_UNDOABLE = false;
 
+/** @param {Client} client */
 export function sheetView(client) {
   return {
     name: client.name || "Unnamed client",

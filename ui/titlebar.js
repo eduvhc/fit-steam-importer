@@ -1,8 +1,9 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
+import { byId } from "./common.js";
+
 export function initializeTitlebar() {
-  if (window.__TAURI_INTERNALS__ && /Windows NT 10/.test(navigator.userAgent)) document.documentElement.classList.add("mica");
+  if ("__TAURI_INTERNALS__" in window && /Windows NT 10/.test(navigator.userAgent)) document.documentElement.classList.add("mica");
   const appWindow = window.__TAURI__.window.getCurrentWindow();
-  const maximize = document.getElementById("maximize");
+  const maximize = byId("maximize");
 
   async function syncMaximizeButton() {
     const maximized = await appWindow.isMaximized();
@@ -12,12 +13,12 @@ export function initializeTitlebar() {
     maximize.title = label;
   }
 
-  document.getElementById("minimize").onclick = () => appWindow.minimize();
+  byId("minimize").onclick = () => appWindow.minimize();
   maximize.onclick = async () => {
     await appWindow.toggleMaximize();
     await syncMaximizeButton();
   };
-  document.getElementById("close-window").onclick = () => appWindow.close();
+  byId("close-window").onclick = () => appWindow.close();
   appWindow.onResized(syncMaximizeButton);
   syncMaximizeButton();
 }

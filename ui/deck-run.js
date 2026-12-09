@@ -1,12 +1,13 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { applyEvent, stepView, runTitle, outcomeText, canCancel } from "./deck-run-model.js";
 import { iconTile } from "./icons.js";
 import { invoke, byId } from "./common.js";
 
 const dialog = byId("deck-run-dialog");
+/** @type {import("./bindings").Run | null} */
 let current = null;
 const opened = new Set();
 
+/** @param {import("./bindings").Step} step */
 function stepRow(step) {
   const view = stepView(step);
   const item = document.createElement("li");
@@ -100,6 +101,7 @@ byId("deck-run-cancel").onclick = async () => {
   await invoke("deck_cancel").catch(() => {});
 };
 
+/** @param {{ payload: import("./bindings").Event }} message */
 function onRun({ payload }) {
   if (payload.type === "start") opened.clear();
   current = applyEvent(current, payload);
@@ -108,6 +110,7 @@ function onRun({ payload }) {
 }
 
 // Deck and uninstall step events arrive on one channel the backend keeps for this window.
+/** @type {{ onmessage: (message: import("./bindings").Event) => void }} */
 const runs = new window.__TAURI__.core.Channel();
 runs.onmessage = (payload) => onRun({ payload });
 invoke("deck_watch_runs", { runs }).catch(() => {});

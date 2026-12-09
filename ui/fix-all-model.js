@@ -1,7 +1,15 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { gameKey } from "./common.js";
 
+/** @typedef {{ id: string, kind: "cover" | "artwork" | "stream" | "deck", key?: string, title: string, detail: string, status: string, note?: string }} FixStep */
+
+/**
+ * The Fix all plan for `games`.
+ * @param {import("./bindings").Game[]} games
+ * @param {{ deckEnabled?: boolean, excluded?: string[], blank?: string[] }} [options]
+ * @returns {FixStep[]}
+ */
 export function fixPlan(games, { deckEnabled = false, excluded = [], blank = [] } = {}) {
+  /** @type {Omit<FixStep, "status">[]} */
   const steps = [];
   for (const game of games) {
     if (game.cover_issue && game.vibepollo)
@@ -24,20 +32,24 @@ export function fixPlan(games, { deckEnabled = false, excluded = [], blank = [] 
   return steps.map((step) => ({ ...step, status: "pending" }));
 }
 
+/** @param {FixStep[]} steps @param {string} id @param {string} status @param {string} [note] */
 export function setStatus(steps, id, status, note = "") {
   return steps.map((step) => (step.id === id ? { ...step, status, note } : step));
 }
 
+/** @param {FixStep[]} steps @param {string} id */
 export function toggleSkip(steps, id) {
   return steps.map((step) => (step.id === id && ["pending", "skipped"].includes(step.status) ? { ...step, status: step.status === "skipped" ? "pending" : "skipped" } : step));
 }
 
+/** @param {FixStep[]} steps */
 export function nextStep(steps) {
   return steps.find((step) => step.status === "pending") || null;
 }
 
+/** @param {FixStep[]} steps */
 export function fixSummary(steps) {
-  const count = (status) => steps.filter((step) => step.status === status).length;
+  const count = (/** @type {string} */ status) => steps.filter((step) => step.status === status).length;
   const parts = [];
   if (count("done")) parts.push(count("done") + " fixed");
   if (count("failed")) parts.push(count("failed") + " failed");

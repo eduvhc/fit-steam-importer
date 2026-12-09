@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { invoke, byId, gameKey, confirmAction } from "./common.js";
 import { toast } from "./activity.js";
 import { settings, updateSettings } from "./settings.js";
@@ -8,11 +7,15 @@ import { hasFiles, findDropped, dropPlan } from "./drop-model.js";
 const overlay = byId("drop-overlay");
 let depth = 0;
 
+/** @typedef {import("./bindings").Dropped} Dropped */
+
+/** @param {boolean} visible */
 function show(visible) {
   overlay.hidden = !visible;
   document.body.classList.toggle("dropping", visible);
 }
 
+/** @param {string | undefined} name @param {boolean | undefined} isDir @returns {Promise<Dropped | null>} */
 async function locate(name, isDir) {
   const root = settings().gamesFolder || "your games folder";
   const outside = await confirmAction(
@@ -28,6 +31,7 @@ async function locate(name, isDir) {
   return typeof path === "string" ? invoke("library_inspect_drop", { path }) : null;
 }
 
+/** @param {Dropped} info */
 async function confirmOutside(info) {
   const root = settings().gamesFolder || "your games folder";
   return confirmAction(
@@ -37,15 +41,21 @@ async function confirmOutside(info) {
   );
 }
 
+/**
+ * Adds a dropped folder or exe: finds its game, asks before outside folders, scans and adds it.
+ * @param {{ name?: string, isDir?: boolean, path?: string }} dropped
+ */
 export async function addDropped({ name, isDir, path }) {
-  let info = await invoke("library_inspect_drop", path ? { path } : { name });
-  let plan = dropPlan(info, findDropped(store.get().games, info));
+  /** @type {Dropped | null} */
+  let info = /** @type {Dropped} */ (await invoke("library_inspect_drop", path ? { path } : { name }));
+  let plan = dropPlan(info, findDropped(store.get().games, /** @type {Dropped} */ (info)));
   if (plan.action === "locate") {
     info = await locate(name, isDir);
     if (!info) return;
     plan = dropPlan(info, findDropped(store.get().games, info));
-  } else if (plan.action === "confirm-outside" && !(await confirmOutside(info))) return;
-  if (plan.action === "reject") return toast(plan.message, "warn");
+  } else if (plan.action === "confirm-outside" && info && !(await confirmOutside(info))) return;
+  if (!info) return;
+  if (plan.action === "reject") return toast(plan.message ?? "", "warn");
   if (!info.inside) {
     const extra = settings().extraGameFolders || [];
     if (!extra.includes(info.folder)) await updateSettings({ extraGameFolders: [...extra, info.folder] });
@@ -61,10 +71,10 @@ export async function addDropped({ name, isDir, path }) {
   const game = findDropped(store.get().games, info);
   const { openGame } = await import("./library.js");
   if (game) openGame(gameKey(game));
-  if (plan.action === "open" || plan.action === "choose") return toast(plan.message, plan.action === "choose" ? "warn" : "neutral");
+  if (plan.action === "open" || plan.action === "choose") return toast(plan.message ?? "", plan.action === "choose" ? "warn" : "neutral");
   if (plan.action === "add") {
     const { runBulk } = await import("./game-menu.js");
-    await runBulk(true, plan.target, [game]);
+    if (game) await runBulk(true, plan.target, [game]);
   }
 }
 
@@ -77,7 +87,7 @@ document.addEventListener("dragenter", (event) => {
 document.addEventListener("dragover", (event) => {
   if (!hasFiles(event.dataTransfer?.types)) return;
   event.preventDefault();
-  event.dataTransfer.dropEffect = "copy";
+  /** @type {DataTransfer} */ (event.dataTransfer).dropEffect = "copy";
 });
 document.addEventListener("dragleave", (event) => {
   if (!hasFiles(event.dataTransfer?.types)) return;
@@ -89,7 +99,7 @@ document.addEventListener("drop", async (event) => {
   event.preventDefault();
   depth = 0;
   show(false);
-  const items = [...event.dataTransfer.items].map((item) => item.webkitGetAsEntry?.()).filter(Boolean);
+  const items = [.../** @type {DataTransfer} */ (event.dataTransfer).items].map((item) => item.webkitGetAsEntry?.()).filter((entry) => entry != null);
   for (const entry of items) {
     try {
       await addDropped({ name: entry.name, isDir: entry.isDirectory });

@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { rankItems, actionItems, settingItems, gameActionItems, CARD_ACTIONS } from "./palette-model.js";
 import { searchIndex } from "./settings.js";
 import { invoke, byId, gameKey } from "./common.js";
@@ -8,10 +7,14 @@ import { toast } from "./activity.js";
 const dialog = byId("palette-dialog");
 const input = byId("palette-input");
 const list = byId("palette-list");
+/** @typedef {import("./palette-model.js").PaletteItem} PaletteItem */
+/** @type {PaletteItem[]} */
 let shown = [];
 let active = 0;
+/** @type {import("./bindings").Game | null} */
 let openGame = null;
 
+/** @type {Record<string, () => Promise<unknown> | unknown>} */
 const RUN = {
   "deck-sync": async () => {
     await invoke("deck_sync", { remove: false });
@@ -31,6 +34,7 @@ function items() {
   return [...gameActionItems(openGame), ...actionItems(), ...CARD_ACTIONS, ...games, ...settingItems(searchIndex())];
 }
 
+/** @param {PaletteItem} item @param {number} index */
 function option(item, index) {
   const row = document.createElement("li");
   row.id = "palette-option-" + index;
@@ -51,6 +55,7 @@ function option(item, index) {
   return row;
 }
 
+/** @param {number} index */
 function select(index) {
   active = Math.max(0, Math.min(index, shown.length - 1));
   for (const [position, row] of [...list.children].entries()) row.setAttribute("aria-selected", String(position === active));
@@ -66,13 +71,14 @@ function paint() {
   select(0);
 }
 
+/** @param {PaletteItem | undefined} item */
 async function choose(item) {
   if (!item) return;
   dialog.close();
   try {
-    if (item.kind === "game") return (await import("./library.js")).openGame(item.key);
+    if (item.kind === "game") return (await import("./library.js")).openGame(item.key ?? "");
     if (item.kind === "setting") return (await import("./settings.js")).openSettingByName(item.label);
-    if (item.id.startsWith("game-action:")) return (await import("./game-menu.js")).runGameAction(item.id.slice(12), [openGame]);
+    if (item.id.startsWith("game-action:")) return (await import("./game-menu.js")).runGameAction(item.id.slice(12), openGame ? [openGame] : []);
     if (item.id.startsWith("card:")) return (await import("./settings.js")).runCardAction(item.id.slice(5));
     if (item.id.startsWith("settings:")) return (await import("./settings.js")).openSettings(item.id.slice(9));
     await RUN[item.id]();
@@ -95,7 +101,7 @@ export function openPalette() {
 }
 
 input.addEventListener("input", paint);
-input.addEventListener("keydown", (event) => {
+input.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
   if (event.key === "ArrowDown") select(active + 1);
   else if (event.key === "ArrowUp") select(active - 1);
   else if (event.key === "PageDown") select(active + 8);

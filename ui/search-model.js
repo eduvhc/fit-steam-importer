@@ -1,5 +1,7 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 // Title-bar search: games first, then settings. Every query word must appear in the name or its keywords.
+/** @typedef {{ kind: string, label: string, keywords?: string, key?: string, page?: string, detail?: string }} Item */
+
+/** @param {string} query @param {string} label @param {string} [keywords] */
 function score(query, label, keywords = "") {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const name = label.toLowerCase();
@@ -11,6 +13,7 @@ function score(query, label, keywords = "") {
   return name.includes(words[0]) ? 1 : 0;
 }
 
+/** @param {string} query @param {Item[]} items @param {number} limit */
 function rank(query, items, limit) {
   return items
     .map((item) => ({ item, score: score(query, item.label, item.keywords) }))
@@ -21,6 +24,13 @@ function rank(query, items, limit) {
 }
 
 /** games: [{ key, name }]; settings: searchIndex() entries. Returns [{ title, items }] with empty groups left out. */
+/**
+ * @param {string} query
+ * @param {{ key: string, name: string }[]} games
+ * @param {{ name: string, page: string, pageName: string, description: string }[]} settings
+ * @param {{ games?: number, settings?: number }} [limits]
+ * @returns {{ title: string, items: Item[] }[]}
+ */
 export function searchGroups(query, games, settings, { games: gameLimit = 5, settings: settingLimit = 5 } = {}) {
   if (!query.trim()) return [];
   const gameItems = rank(query, games.map((game) => ({ kind: "game", key: game.key, label: game.name })), gameLimit);
@@ -31,8 +41,10 @@ export function searchGroups(query, games, settings, { games: gameLimit = 5, set
   ].filter((group) => group.items.length);
 }
 
+/** @param {{ items: Item[] }[]} groups */
 export const flatResults = (groups) => groups.flatMap((group) => group.items);
 
+/** @param {number} active @param {number} count @param {number} step */
 export function moveActive(active, count, step) {
   if (!count) return -1;
   if (active < 0) return step > 0 ? 0 : count - 1;

@@ -1,10 +1,13 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { PLACES, plain } from "./words.js";
 import { settings } from "./settings.js";
 import { icon } from "./icons.js";
 
+/** @typedef {import("./bindings").Game} Game */
+
+/** @param {string} name */
 export const glyph = (name) => icon(name, "glyph");
 
+/** @param {Game} game */
 export function destinations(game) {
   const steamGame = game.app_id != null;
   const inSteam = steamGame || game.shortcut_id != null;
@@ -28,17 +31,20 @@ export function destinations(game) {
   ];
 }
 
+/** @param {Game} game @returns {string | null} */
 export function attention(game) {
   if (game.cover_issue) return plain(game.cover_issue);
   if (game.app_id == null && game.status === "Needs review") return game.note || "Needs review";
   return null;
 }
 
+/** @param {Game} game */
 export function coverState(game) {
   const lit = destinations(game).slice(0, 2).filter((item) => item.on).length;
   return lit === 2 ? "full" : lit === 1 ? "partial" : "none";
 }
 
+/** @param {Game} game */
 export const summary = (game) =>
   destinations(game)
     .map((item) => item.name + ": " + item.state)

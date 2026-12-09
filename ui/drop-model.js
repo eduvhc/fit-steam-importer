@@ -1,14 +1,24 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
+/** @typedef {import("./bindings").Game} Game */
+/** @typedef {import("./bindings").Dropped} Dropped */
+
+/** @param {string | null | undefined} path */
 const norm = (path) => String(path || "").replace(/\//g, "\\").replace(/[\\/]+$/, "").toLowerCase();
 
+/** @param {Iterable<string> | null | undefined} types */
 export const hasFiles = (types) => [...(types || [])].includes("Files");
 
+/** @param {Game[]} games @param {Dropped} info */
 export function findDropped(games, info) {
   const folder = norm(info.folder);
   const exe = norm(info.exe);
   return games.find((game) => (exe && norm(game.target) === exe) || norm(game.folder) === folder) || null;
 }
 
+/**
+ * What to do with a dropped folder or exe.
+ * @param {Dropped | null} info @param {Game | null} game
+ * @returns {{ action: string, message?: string, target?: "steam" | "vibepollo" | "both" }}
+ */
 export function dropPlan(info, game) {
   if (!info || info.kind === "other") return { action: "reject", message: "Drop a game folder or its .exe to add it." };
   if (info.kind === "missing") return { action: "locate" };

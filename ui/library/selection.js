@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 // Selecting games: click, Ctrl and Shift ranges, select all, and painting the result.
 import { renderHeader } from "../game-header.js";
 import { renderActivity } from "../activity.js";
@@ -11,6 +10,7 @@ export function selectAll() {
   paintSelection();
 }
 
+/** @param {import("../bindings").Game} game @param {{ shiftKey?: boolean, ctrlKey?: boolean, metaKey?: boolean }} event */
 export function choose(game, event) {
   const picked = key(game);
   if (event.shiftKey && state.anchor) {
@@ -34,8 +34,8 @@ export function choose(game, event) {
 }
 
 export function paintSelection() {
-  for (const control of document.querySelectorAll(".tile[data-key], .row[data-key], [role=option][data-key]"))
-    control.setAttribute("aria-selected", String(selection.has(control.dataset.key)));
+  for (const control of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".tile[data-key], .row[data-key], [role=option][data-key]")))
+    control.setAttribute("aria-selected", String(selection.has(control.dataset.key ?? "")));
   const current = state.library.find((game) => key(game) === state.focus);
   renderHeader(current, selectedGames(), state.busy);
   renderActivity(state.events, current, state.library);
@@ -43,7 +43,7 @@ export function paintSelection() {
 
 document.addEventListener("keydown", (event) => {
   if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "a") return;
-  if (event.target.closest?.("input, textarea, dialog")) return;
+  if (/** @type {Element} */ (event.target).closest?.("input, textarea, dialog")) return;
   event.preventDefault();
   selectAll();
 });

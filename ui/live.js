@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { invoke, byId } from "./common.js";
 import { createStore, deckChip } from "./store.js";
 import { presenceChanges } from "./activity-model.js";
@@ -10,19 +9,25 @@ export const DELTA_CHANNEL = "fit://delta";
 let starting = false;
 let error = "";
 let scheduled = false;
+/** @typedef {import("./store.js").State} State */
+/** @type {(state: State) => void} */
 let painter = () => {};
 
-const message = (value) => (typeof value === "string" ? value : value?.message) || "The importer could not complete that action.";
+/** @param {unknown} value */
+const message = (value) => (typeof value === "string" ? value : /** @type {{ message?: string } | null | undefined} */ (value)?.message) || "The importer could not complete that action.";
 
+/** @param {string} id @param {boolean} disabled */
 function setDisabled(id, disabled) {
   const node = byId(id);
   if (node) node.disabled = disabled;
 }
 
+/** @param {boolean} busy */
 function controls(busy) {
   for (const id of ["root", "browse", "scan", "restart"]) setDisabled(id, busy);
 }
 
+/** @param {State} state */
 export function statusText(state) {
   if (state.waiting) return "Waiting for Steam…";
   if (state.busy) return "Working…";
@@ -31,6 +36,7 @@ export function statusText(state) {
   return "In sync";
 }
 
+/** @param {string} text */
 function alert(text) {
   if (error === text) return;
   error = text;
@@ -38,6 +44,7 @@ function alert(text) {
   byId("status").textContent = text;
 }
 
+/** @param {import("./bindings").Prompt | null | undefined} prompt */
 function paintPrompt(prompt) {
   const panel = byId("prompt");
   if (!prompt) {
@@ -54,6 +61,7 @@ function paintPrompt(prompt) {
   setDisabled("reject", false);
 }
 
+/** @param {State} state */
 function paintChip(state) {
   const chip = byId("deck-chip");
   if (!chip) return;
@@ -82,6 +90,7 @@ export function schedule() {
   requestAnimationFrame(paint);
 }
 
+/** @param {string} action */
 export async function startJob(action) {
   const state = store.get();
   if (state.busy || starting) return;
@@ -98,6 +107,7 @@ export async function startJob(action) {
   }
 }
 
+/** @param {boolean} value */
 async function answer(value) {
   setDisabled("accept", true);
   setDisabled("reject", true);
@@ -139,6 +149,7 @@ document.addEventListener(
   true,
 );
 
+/** @param {(state: State) => void} render */
 export async function startLive(render) {
   painter = render;
   store.subscribe(schedule);
@@ -147,6 +158,7 @@ export async function startLive(render) {
   byId("reject").addEventListener("click", () => answer(false));
   byId("browse").addEventListener("click", browse);
   byId("deck-chip")?.addEventListener("click", () => import("./settings.js").then((module) => module.openLink("deck-chip")));
+  /** @type {import("./bindings").Delta[]} */
   const pending = [];
   let loaded = false;
   await window.__TAURI__.event.listen(DELTA_CHANNEL, (event) => (loaded ? store.apply(event.payload) : pending.push(event.payload)));
@@ -164,13 +176,15 @@ export async function startLive(render) {
   if (byId("scan-on-start").checked) startJob("scan");
 }
 
+/** Resolves once a job has started and finished (or nothing started within `grace`). @param {{ grace?: number, limit?: number }} [options] @returns {Promise<State>} */
 export function waitIdle({ grace = 1500, limit = 900000 } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     let seenBusy = false;
-    let timer = null;
+    /** @type {ReturnType<typeof setInterval> | undefined} */
+    let timer;
     let off = () => {};
-    const check = (state) => {
+    const check = (/** @type {State} */ state) => {
       if (state.busy) seenBusy = true;
       const waited = Date.now() - started;
       if ((!state.busy && (seenBusy || waited > grace)) || waited > limit) {

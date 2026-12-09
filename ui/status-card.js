@@ -1,7 +1,10 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { iconTile } from "./icons.js";
 import { toast } from "./activity.js";
 
+/** @typedef {() => unknown} Action */
+/** @typedef {[label: string, action: Action, danger?: boolean]} Link */
+
+/** @param {HTMLButtonElement} button @param {Action} action @param {(() => unknown) | undefined} after */
 async function run(button, action, after) {
   button.disabled = true;
   try {
@@ -15,6 +18,7 @@ async function run(button, action, after) {
   }
 }
 
+/** @param {string} title @param {Link} link @param {(() => unknown) | undefined} after */
 function textButton(title, [label, action, danger], after) {
   const button = document.createElement("button");
   button.type = "button";
@@ -25,6 +29,11 @@ function textButton(title, [label, action, danger], after) {
   return button;
 }
 
+/**
+ * A status card: icon, title, state chip, one line, optional details and actions.
+ * @param {{ id?: string, title: string, icon: string, status: { label: string, tone: string }, line: string,
+ *   primary?: { label: string, run: Action, primary?: boolean } | null, links?: Link[], details?: [string, string][], after?: () => unknown }} card
+ */
 export function statusCard({ id, title, icon, status, line, primary, links = [], details = [], after }) {
   const box = document.createElement("article");
   box.className = "status-card";

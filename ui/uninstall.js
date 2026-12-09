@@ -1,14 +1,15 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { invoke, byId, gameKey } from "./common.js";
 import { toast } from "./activity.js";
 import { settings } from "./settings.js";
 import { itemRows, leftoverRows, confirmText } from "./uninstall-model.js";
 
 const dialog = byId("uninstall-dialog");
+/** @type {{ game: import("./bindings").Game, plan: import("./bindings").Plan } | null} */
 let current = null;
 
 const chosen = () => [...dialog.querySelectorAll("input[data-path]:checked")].map((box) => box.dataset.path);
 
+/** @param {string} text @param {string} className */
 function cell(text, className) {
   const span = document.createElement("span");
   span.className = className;
@@ -21,6 +22,7 @@ function refresh() {
   byId("uninstall-summary").textContent = confirmText(current.plan, chosen(), !!settings().uninstallPermanent);
 }
 
+/** @param {import("./bindings").Plan} plan */
 function render(plan) {
   byId("uninstall-heading").textContent = "Uninstall " + plan.game;
   byId("uninstall-items").replaceChildren(
@@ -38,9 +40,9 @@ function render(plan) {
       const label = document.createElement("label");
       const box = document.createElement("input");
       box.type = "checkbox";
-      box.dataset.path = row.path;
+      box.dataset.path = row.path ?? "";
       box.onchange = refresh;
-      label.append(box, cell(row.label, "uninstall-label"), cell(row.size, "uninstall-size"), cell(row.path, "uninstall-where"));
+      label.append(box, cell(row.label, "uninstall-label"), cell(row.size, "uninstall-size"), cell(row.path ?? "", "uninstall-where"));
       if (row.save) label.append(cell(row.warning, "uninstall-save"));
       item.append(label);
       return item;
@@ -49,6 +51,7 @@ function render(plan) {
   refresh();
 }
 
+/** @param {import("./bindings").Game} game */
 export async function openUninstall(game) {
   try {
     const plan = await invoke("uninstall_preview", { key: gameKey(game) });

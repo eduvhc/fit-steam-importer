@@ -4,6 +4,7 @@ import { invoke } from "./common.js";
 import * as model from "./collections-model.js";
 
 const listeners = new Set();
+/** @type {import("./bindings").CollectionsView} */
 let view = { collections: [] };
 let loading;
 

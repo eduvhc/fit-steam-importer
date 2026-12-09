@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const PAGES = [
   ["overview", "Overview", "status setup connected common"],
   ["library", "Library", "games folder scan sort cover size artwork steamgriddb key covers launch test uninstall"],
@@ -7,6 +6,7 @@ export const PAGES = [
   ["about", "About & logs", "version updates log files history setup checklist credits"],
 ];
 
+/** @type {Record<string, string>} */
 export const LEGACY_PAGES = {
   general: "overview",
   integrations: "overview",
@@ -18,11 +18,13 @@ export const LEGACY_PAGES = {
   activity: "about",
 };
 
+/** @param {string} name */
 export const resolvePage = (name) => {
   const page = LEGACY_PAGES[name] || name;
   return PAGES.some(([id]) => id === page) ? page : "overview";
 };
 
+/** @type {Record<string, [string, string]>} */
 export const DEEP_LINKS = {
   "deck-settings": ["deck", '[data-setting="deckEnabled"]'],
   "deck-chip": ["deck", "#deck-card"],
@@ -39,14 +41,21 @@ export const STATUS = {
   off: { label: "Off", tone: "off" },
 };
 
+/** @param {{ ok?: boolean, optional?: boolean, off?: boolean }} row */
 export function statusOf(row) {
   if (row.ok) return STATUS.good;
   if (row.optional && row.off) return STATUS.off;
   return STATUS.warn;
 }
 
+/** @param {unknown} text */
 const words = (text) => String(text).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g, "");
 
+/**
+ * @template {{ name: string, description?: string, pageName?: string, page?: string, key?: string }} E
+ * @param {string} query @param {E[]} entries @param {number} [limit]
+ * @returns {E[]}
+ */
 export function searchSettings(query, entries, limit = 30) {
   const terms = words(query).split(/\s+/).filter(Boolean);
   if (!terms.length) return [];
@@ -60,7 +69,7 @@ export function searchSettings(query, entries, limit = 30) {
       const score = inName * 10 + (name.startsWith(terms[0]) ? 5 : 0) - (entry.page === "overview" ? 3 : 0);
       return { entry, score, order };
     })
-    .filter(Boolean)
+    .filter((hit) => hit !== null)
     .sort((a, b) => b.score - a.score || a.order - b.order)
     .map(({ entry }) => entry)
     .filter((entry) => {

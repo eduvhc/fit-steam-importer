@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { searchGroups, flatResults, moveActive } from "./search-model.js";
 import { searchIndex, openSettingByName } from "./settings.js";
 import { byId, gameKey } from "./common.js";
@@ -7,6 +6,7 @@ import { toast } from "./activity.js";
 
 const input = byId("home-search");
 const panel = byId("search-results");
+/** @type {import("./search-model.js").Item[]} */
 let results = [];
 let active = -1;
 
@@ -16,6 +16,7 @@ function close() {
   input.removeAttribute("aria-activedescendant");
 }
 
+/** @param {number} index */
 function highlight(index) {
   active = index;
   for (const row of panel.querySelectorAll(".search-option")) row.setAttribute("aria-selected", String(Number(row.dataset.index) === active));
@@ -71,11 +72,12 @@ function paint() {
   input.setAttribute("aria-expanded", "true");
 }
 
+/** @param {import("./search-model.js").Item | undefined} item */
 async function choose(item) {
   if (!item) return;
   close();
   try {
-    if (item.kind === "game") return (await import("./library.js")).openGame(item.key);
+    if (item.kind === "game") return (await import("./library.js")).openGame(item.key ?? "");
     input.value = "";
     input.dispatchEvent(new Event("input"));
     close();
@@ -93,7 +95,7 @@ input.setAttribute("aria-expanded", "false");
 input.addEventListener("input", paint);
 input.addEventListener("focus", () => input.value && paint());
 input.addEventListener("blur", close);
-input.addEventListener("keydown", (event) => {
+input.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
   if (panel.hidden) return;
   if (event.key === "ArrowDown" || event.key === "ArrowUp") highlight(moveActive(active, results.length, event.key === "ArrowDown" ? 1 : -1));
   else if (event.key === "Enter") choose(results[Math.max(active, 0)]);

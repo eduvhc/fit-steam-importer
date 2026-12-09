@@ -16,6 +16,7 @@ let saved = {};
 let undoBase = null;
 let undoTimer = null;
 
+/** @returns {import("./bindings").Settings & Record<string, any>} */
 export const settings = () => current;
 export const onSettingsChange = (listener) => listeners.add(listener);
 

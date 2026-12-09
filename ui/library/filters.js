@@ -1,4 +1,3 @@
-// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 // The sidebar filters (All games, the two kinds, collections, renaming and new collections) and the search box.
 import { byId } from "../common.js";
 import { renameCollection, createCollection } from "../collections.js";
@@ -8,6 +7,7 @@ import { icon } from "../icons.js";
 import { state, view, shell } from "./state.js";
 import { wireCollectionDrag } from "./drag.js";
 
+/** @param {string} text @param {string} title */
 function badge(text, title) {
   const item = document.createElement("span");
   item.className = "collection-badge";
@@ -25,11 +25,13 @@ function deckBadge() {
   return item;
 }
 
+/** @param {string} id */
 function startRename(id) {
   state.renaming = id;
   view.renderShelf();
 }
 
+/** @param {string} value @param {(name: string | null) => Promise<void>} done */
 function nameInput(value, done) {
   const input = document.createElement("input");
   input.className = "nav-rename";
@@ -37,7 +39,7 @@ function nameInput(value, done) {
   input.maxLength = 60;
   input.setAttribute("aria-label", value ? "Collection name" : "New collection name");
   let finished = false;
-  const finish = async (save) => {
+  const finish = async (/** @type {boolean} */ save) => {
     if (finished) return;
     finished = true;
     await done(save ? input.value : null);
@@ -57,6 +59,7 @@ function nameInput(value, done) {
   return input;
 }
 
+/** @param {{ id: string, title: string, user: import("../bindings").Collection | null, test: (game: import("../bindings").Game) => boolean }} item @param {number} count */
 export function navRow(item, count) {
   const row = shell("nav:" + item.id, () => {
     const button = document.createElement("div");
@@ -109,7 +112,7 @@ export function navRow(item, count) {
   if (state.renaming === item.id && item.user) {
     if (!row.title.querySelector(".nav-rename"))
       row.title.replaceChildren(
-        nameInput(item.title, async (name) => {
+        nameInput(item.title, async (/** @type {string | null} */ name) => {
           state.renaming = "";
           if (name != null) await renameCollection(item.id, name);
           row.title.textContent = item.title;
@@ -124,7 +127,7 @@ export function navRow(item, count) {
   const user = item.user;
   row.badges.replaceChildren(
     ...(user
-      ? [user.syncPc ? badge("PC", "Synced to Steam on this PC") : null, user.syncDeck ? deckBadge() : null].filter(Boolean)
+      ? [user.syncPc ? badge("PC", "Synced to Steam on this PC") : null, user.syncDeck ? deckBadge() : null].filter((node) => node !== null)
       : []),
   );
   return row.button;
@@ -157,7 +160,7 @@ export function newCollectionRow() {
   if (state.naming) {
     if (!row.title.querySelector(".nav-rename"))
       row.title.replaceChildren(
-        nameInput("", async (name) => {
+        nameInput("", async (/** @type {string | null} */ name) => {
           const keys = state.naming?.keys || [];
           state.naming = null;
           if (name != null && name.trim()) await createCollection(name, keys);
@@ -165,23 +168,24 @@ export function newCollectionRow() {
         }),
       );
   } else row.title.textContent = "+ New collection";
-  row.button.setAttribute("aria-label", state.naming ? "New collection" : "New collection");
+  row.button.setAttribute("aria-label", "New collection");
   return row.button;
 }
 
+/** @param {string[]} keys */
 function startNaming(keys) {
   state.naming = { keys };
   if (document.body.classList.contains("collapsed")) byId("collapse").click();
   view.renderShelf();
 }
-document.addEventListener("fit:new-collection", (event) => startNaming(event.detail || []));
+document.addEventListener("fit:new-collection", (event) => startNaming(/** @type {CustomEvent<string[]>} */ (event).detail || []));
 
 export const search = byId("home-search");
 search.oninput = () => {
   if (byId("grid-view").hidden) view.showGrid();
   view.renderShelf();
 };
-search.onkeydown = (event) => {
+search.onkeydown = (/** @type {KeyboardEvent} */ event) => {
   if (event.key === "Escape") {
     event.preventDefault();
     event.stopPropagation();
