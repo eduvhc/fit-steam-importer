@@ -391,7 +391,8 @@ Fit changes Vibepollo through its web API on this PC (https://localhost:47990), 
 
 Settings → Steam Deck puts every Vibepollo game into the Deck's own Steam library, each as a non-Steam shortcut that streams it with Moonlight.
 
-- Fit connects with Windows OpenSSH (`ssh.exe`, batch mode) to `deck@steamdeck.local` by default. Keys come from your SSH agent, for example Bitwarden's; Fit never stores a key or password. If the agent refuses, unlock Bitwarden and retry.
+- Fit connects with Windows OpenSSH (`ssh.exe`) to `deck@steamdeck.local` by default, with a key from your SSH agent, the Deck password or Fit's own key (see [Signing in to the Deck](#signing-in-to-the-deck)).
+- Shortcuts are compared without the fields Steam maintains itself (`sortas`, `LastPlayTime`), so a plan right after a sync is empty; those fields are kept when Fit rewrites a shortcut. Games the skip rules keep off the Deck are saved in `deck-skipped.json` and shown as excluded, so they never count as a waiting change.
 - **Test connection** finds the Deck's signed-in Steam account (the newest `userdata/<id>/config/localconfig.vdf`) and the PC name Moonlight paired with (from Moonlight.conf in the `com.moonlight_stream.Moonlight` flatpak).
 - **Sync now** adds one shortcut per Vibepollo app, except Desktop and Steam Big Picture. Each shortcut runs `/usr/bin/flatpak run com.moonlight_stream.Moonlight stream "<PC>" "<exact Vibepollo title>" --quit-after`, plus resolution, frame rate and bitrate when set; otherwise Moonlight's saved settings apply. Shortcut IDs come from the title, so artwork and collections survive re-syncs.
 - Fit marks its shortcuts with `DevkitGameID = fit-steam-importer` and only ever changes or removes those. Shortcuts for games no longer in Vibepollo are removed, with their artwork.
@@ -406,6 +407,18 @@ Settings → Steam Deck puts every Vibepollo game into the Deck's own Steam libr
 - The last run is kept in `deck-run.json` in the app data folder. **Last run** on the Steam Deck card, and **View sync steps** on Steam Deck entries in recent activity, open it again after the panel is closed.
 - The backend sends a `deck-run` Tauri event for the start, each step change and the end of a run. `deck_cancel` asks the run to stop and `deck_last_run` returns the last run.
 - The history records each sync with added, updated and removed counts. Game pages show the Steam Deck step under Where it's available.
+
+### Signing in to the Deck
+
+`deck_ssh.rs` runs OpenSSH (`ssh.exe`) for every Deck command. **Settings → Steam Deck → Set up connection** chooses how it signs in (`deckAuth`):
+
+- `agent` (default): a key from the SSH agent, with `BatchMode=yes`.
+- `password`: the password lives only in Windows Credential Manager (`Fit Steam Importer/Deck`). ssh.exe gets `SSH_ASKPASS` pointing at Fit itself with `SSH_ASKPASS_REQUIRE=force` and `FIT_ASKPASS=<credential name>`; Fit, started that way, prints the password to ssh and exits (`main.rs`). The password is never on a command line, in a setting, a file or the log, and askpass never answers a host-key question.
+- `key`: Fit's own ed25519 key (`deck_ed25519` in the app data folder, made with `ssh-keygen`). **Use a key instead** installs the public key with the password once (idempotent, like `ssh-copy-id`), checks that the key signs in, then switches to it.
+
+Host keys are trusted on first use (`StrictHostKeyChecking=accept-new`) in Fit's own `deck_known_hosts`. A changed key fails with a plain message; **Trust the new key** removes the old entry with `ssh-keygen -R`. `explain()` turns ssh errors into one sentence (not found, refused, wrong password, key not accepted, host key changed, timeout) and `steps::friendly` gives each a title and a hint.
+
+`src-tauri/tests/ssh.rs` starts an in-process SSH server (russh) on 127.0.0.1 that runs each command with Git's bash in a temporary home folder, then drives the real `ssh.exe` and askpass against it: password and key sign-in, a wrong or missing password, Use a key instead, a changed host key and Trust the new key, a silent port (timeout), a closed port, an unknown name, and a full Deck sync followed by an empty plan. The tests skip themselves when `ssh.exe` or Git's bash is missing; the CI runner has both. Test passwords go into temporary Credential Manager entries that are removed afterwards.
 
 ## Collections
 

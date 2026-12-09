@@ -6,23 +6,24 @@ Fit can put your PC games right into your Steam Deck's library. Each one shows u
 
 ## Before you start
 
-On the Deck:
-
-1. Install **Moonlight** from the Discover store in Desktop Mode, and pair it with your PC.
-2. Turn on SSH, so your PC can reach the Deck. SSH is a standard way for one computer to sign in to another. Set a password for the `deck` user with `passwd`, then run `sudo systemctl enable --now sshd`.
-
-On the PC:
-
-1. Add an SSH key for the Deck to your SSH agent. A password manager such as Bitwarden can hold the key for you. Fit never stores keys or passwords itself.
+On the Deck, install **Moonlight** from the Discover store in Desktop Mode, and pair it with your PC.
 
 ## Connect
 
-1. Open **Settings → Steam Deck**.
-2. Check the **Deck address**. The default is `steamdeck.local`, which works on most home networks.
-3. Click **Test connection**. You see each step as it runs. If one fails, it tells you why in plain words, for example *Deck asleep or offline*.
+Fit signs in to the Deck with SSH, a standard way for one computer to sign in to another. Open **Settings → Steam Deck** and click **Set up** next to **Set up connection**. The sheet walks you through it:
+
+1. **Set a password on the Deck.** Switch the Deck to Desktop Mode, open **Konsole** and type `passwd`. Choose a password; you will type it in Fit in a moment.
+2. **Turn on SSH.** In the same Konsole window, type `sudo systemctl enable --now sshd` and enter the password again.
+3. **Find my Deck.** Fit looks for `steamdeck.local`, the name most home networks give the Deck. You can also type its address in **Deck address**.
+4. **Deck password.** Type the password and click **Save**. Fit keeps it only in Windows Credential Manager. It never shows it, logs it or writes it to a file.
+5. **Test connection.** You get one plain answer: connected, or what to fix.
+6. **Use a key instead (recommended).** Fit makes a key of its own, uses the password once to add it to the Deck, checks that it works and signs in with the key from then on. You can forget the password afterwards.
+
+Already use an SSH agent, such as Bitwarden, with a key for the Deck? Choose **Use my SSH agent instead**.
+
+The first time Fit connects, it remembers the Deck's identity (its host key). If that changes, for example after you reset the Deck, Fit stops and says so. If you know why it changed, click **Trust the new key**.
 
 When the Deck is connected, the Deck logo in the title bar has a green dot.
-
 ## Sync
 
 Click **Sync now** on the Steam Deck card, or **Update the Deck now** in Ctrl+K. Fit shows each step: connecting, reading, planning, uploading artwork, writing and checking. Steam on the Deck restarts at the end, so the new games appear. If a game is running on the Deck, Fit waits.
@@ -41,8 +42,12 @@ Fit adds two collections on the Deck, **PC · Steam** and **PC · Non-Steam**. Y
 
 ## Something went wrong
 
+- **Deck not found:** check the address, or click **Find my Deck** in **Set up connection**.
+- **SSH is off on the Deck:** in Konsole, run `sudo systemctl enable --now sshd`.
+- **Wrong Deck password:** type it again in **Set up connection** and click **Save**.
+- **The Deck's SSH host key changed:** if you reset or reinstalled the Deck, click **Trust the new key**.
 - **Deck asleep or offline:** wake the Deck and make sure it is on the same network.
-- **SSH key unavailable:** unlock your password manager and try again.
+- **SSH key unavailable:** you sign in with an SSH agent; unlock it (for example Bitwarden) and try again.
 - **Collections do not appear:** open Steam once in Desktop Mode, then sync again.
 
 More in [Troubleshooting](troubleshooting.md).

@@ -35,7 +35,7 @@ function entries() {
 
 const camel = (snake) => snake.replace(/_(\w)/g, (_, letter) => letter.toUpperCase());
 const rustKeys = [...rust.matchAll(/pub (\w+): /g)].map((match) => camel(match[1]));
-const LIST_MANAGED = new Set(["deckExcluded", "deckExcludedGames", "deckIncluded", "extraGameFolders"]);
+const LIST_MANAGED = new Set(["deckAuth", "deckExcluded", "deckExcludedGames", "deckIncluded", "extraGameFolders"]);
 const OLD_KEYS =
   "artworkToVibepollo closeGrace collectionOrder coverSize deckAutoSync deckBitrate deckEnabled deckFps deckHost deckKindCollections deckLocalCollection deckMoonlightHost deckResolution deckSteamCollection deckUser gamesFolder historyLength localCacheFirst maxCoverKb rescanOnChange restartIdleSteam scanOnStart settleSeconds sgdbEpilepsy sgdbHumor sgdbInFallback sgdbNsfw sgdbStaticOnly sgdbStyles showBadges sort uninstallPermanent windowTimeout".split(" ");
 

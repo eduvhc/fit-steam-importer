@@ -1,0 +1,25 @@
+// Plain logic for the Steam Deck "Set up connection" sheet.
+export const SIGN_IN_LABELS = { agent: "a key from your SSH agent", password: "the Deck password", key: "Fit's own key" };
+
+export function signInText(info) {
+  const how = SIGN_IN_LABELS[info?.auth] || SIGN_IN_LABELS.agent;
+  return "Fit signs in with " + how + ".";
+}
+
+export const hostKeyChanged = (message) => /host key changed/i.test(String(message || ""));
+
+/** What the sheet offers next, given the sign-in state and the last test result. */
+export function offers(info, result) {
+  const failed = result && !result.ok;
+  return {
+    trustNewKey: !!failed && hostKeyChanged(result.message),
+    useKey: info?.auth !== "key" && !!info?.hasPassword,
+    forgetPassword: !!info?.hasPassword,
+    useAgent: info?.auth !== "agent",
+  };
+}
+
+export const SETUP_STEPS = [
+  { title: "Set a password on the Deck", text: "Switch the Deck to Desktop Mode, open Konsole and type:", code: "passwd" },
+  { title: "Turn on SSH", text: "In the same Konsole window, type:", code: "sudo systemctl enable --now sshd" },
+];

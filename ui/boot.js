@@ -7,6 +7,7 @@ import "./drop.js";
 import { maybeOpenSetup } from "./setup.js";
 import "./palette.js";
 import "./search.js";
+import "./deck-setup.js";
 import { checkOnStart } from "./updates.js";
 
 initializeTitlebar();

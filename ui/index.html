@@ -396,9 +396,13 @@
                 <input data-setting="deckHost" spellcheck="false" />
               </label>
               <label class="setting select-row">
-                <span><span class="setting-name">Deck user</span><span class="setting-note">SSH user; keys come from your SSH agent.</span></span>
+                <span><span class="setting-name">Deck user</span><span class="setting-note">SSH user on the Deck, usually deck.</span></span>
                 <input data-setting="deckUser" spellcheck="false" />
               </label>
+              <div class="setting button-row">
+                <span><span class="setting-name">Set up connection</span><span class="setting-note">Password, SSH on the Deck, Find my Deck and a test.</span></span>
+                <button id="open-deck-setup" type="button">Set up</button>
+              </div>
             </div>
             <details class="advanced-section page-advanced" data-section="advanced">
               <summary>Advanced</summary>
@@ -541,6 +545,40 @@
       <ol id="setup-steps" class="setup-steps"></ol>
       <div class="dialog-actions">
         <button id="setup-close" class="play" type="button">Done</button>
+      </div>
+    </dialog>
+    <dialog id="deck-setup-dialog" class="deck-run deck-setup" aria-labelledby="deck-setup-heading">
+      <header class="deck-run-header">
+        <h2 id="deck-setup-heading">Set up the Steam Deck connection</h2>
+        <p id="deck-setup-how" class="deck-run-outcome"></p>
+      </header>
+      <div class="deck-setup-body">
+        <ol id="deck-setup-steps" class="deck-setup-steps"></ol>
+        <div class="setting button-row">
+          <span><span class="setting-name">Deck address</span><span id="deck-setup-host" class="setting-note"></span></span>
+          <button id="deck-setup-find" type="button">Find my Deck</button>
+        </div>
+        <div class="setting deck-setup-password-row">
+          <label for="deck-setup-password" class="setting-name">Deck password</label>
+          <span class="setting-note">Kept only in Windows Credential Manager.</span>
+          <div class="deck-setup-inline">
+            <input id="deck-setup-password" type="password" autocomplete="off" spellcheck="false" />
+            <button id="deck-setup-save" type="button">Save</button>
+          </div>
+        </div>
+        <div class="deck-setup-actions">
+          <button id="deck-setup-test" type="button">Test connection</button>
+          <button id="deck-setup-key" type="button" hidden>Use a key instead (recommended)</button>
+          <button id="deck-setup-trust" type="button" hidden>Trust the new key</button>
+        </div>
+        <p id="deck-setup-result" class="deck-setup-result" role="status" aria-live="polite"></p>
+        <div class="deck-setup-links">
+          <button id="deck-setup-forget" class="link-button" type="button" hidden>Forget the password</button>
+          <button id="deck-setup-agent" class="link-button" type="button" hidden>Use my SSH agent instead</button>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button id="deck-setup-close" class="play" type="button">Done</button>
       </div>
     </dialog>
     <dialog id="palette-dialog" class="palette" aria-label="Command palette">

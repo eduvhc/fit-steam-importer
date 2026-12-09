@@ -2542,3 +2542,20 @@ dialog.remove-dialog { width: min(420px, 92vw); }
 #featured { display: block; }
 .badge-label { text-overflow: clip; }
 .tile:is(:hover, :focus-visible) .badge-label { max-width: 8em; }
+
+/* Steam Deck "Set up connection" sheet */
+.deck-setup-body { display: grid; gap: 12px; padding: 4px 20px 12px; }
+.deck-setup-steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; color: var(--text); font-size: 13px; }
+.deck-setup-steps strong { color: var(--bright); font-weight: 600; }
+.deck-setup-steps p { margin: 2px 0 4px; color: var(--muted); }
+.deck-setup-steps code { display: inline-block; padding: 3px 8px; border-radius: var(--r-sm); background: #0e141b; color: var(--bright); font: 12px/1.5 Consolas, "Cascadia Mono", monospace; user-select: all; overflow-wrap: anywhere; }
+.deck-setup-password-row { display: grid; gap: 4px; }
+.deck-setup-password-row .deck-setup-inline { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.deck-setup-inline input { width: 100%; min-width: 0; }
+.deck-setup-inline button { width: auto; }
+.deck-setup-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.deck-setup-result { min-height: 1.4em; margin: 0; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.deck-setup-result[data-tone="good"] { color: #8fe3a5; }
+.deck-setup-result[data-tone="bad"] { color: #ffb4a8; }
+.deck-setup-links { display: flex; flex-wrap: wrap; gap: 8px; }
+.deck-setup-links [hidden], .deck-setup-actions [hidden] { display: none; }

@@ -70,6 +70,9 @@ const replies = {
   ],
   deck_last_run: run,
   update_check: null,
+  deck_sign_in: { auth: "password", hasPassword: true, hasKey: false },
+  deck_find: "steamdeck.local",
+  deck_check: "Connected to steamdeck.local as deck.",
   uninstall_preview: { game: long, total: 4_265_000_000, items: [{ label: "Game folder", bytes: 4_264_000_000, path: "D:\\Games\\Long\\" + long }, { label: "Steam Deck shortcut and artwork", note: "Removed now if the Deck is reachable, otherwise on the next Deck sync." }], leftovers: [{ label: "Saved games", bytes: 2_000_000, path: "C:\\Users\\Player\\Saved Games\\" + long, save: true }] },
 };
 const mock = `window.__TAURI__ = {
@@ -604,7 +607,22 @@ for (const [width, height] of sizes) {
   if (!landed[0] || !landed[1] || landed[2]) problems.push(`${width}x${height} picking a setting from search: ${JSON.stringify(landed)}`);
   await page.evaluate(() => document.getElementById("settings-dialog").close());
   await page.mouse.move(0, 0);
-  if (width === 1280) {
+  await page.evaluate(() => import("./deck-setup.js").then((module) => module.openDeckSetup()));
+  await page.waitForTimeout(200);
+  const sheet = await page.evaluate(() => [document.getElementById("deck-setup-how").textContent, [...document.querySelectorAll("#deck-setup-steps code")].map((node) => node.textContent).join("|"), document.getElementById("deck-setup-key").hidden, document.getElementById("deck-setup-trust").hidden]);
+  if (sheet[0] !== "Fit signs in with the Deck password." || sheet[1] !== "passwd|sudo systemctl enable --now sshd" || sheet[2] || !sheet[3]) problems.push(`${width}x${height} deck setup sheet: ${JSON.stringify(sheet)}`);
+  await snap("deck-setup", 100);
+  await page.evaluate(() => {
+    const original = window.__TAURI__.core.invoke;
+    window.__TAURI__.core.invoke = (command, args) => (command === "deck_check" ? Promise.reject("The Deck's SSH host key changed. If you reset or reinstalled the Deck, open Settings → Steam Deck → Set up connection and choose Trust the new key.") : original(command, args));
+    window.__restoreDeckInvoke = () => (window.__TAURI__.core.invoke = original);
+  });
+  await page.click("#deck-setup-test");
+  await page.waitForTimeout(300);
+  const trust = await page.evaluate(() => [document.getElementById("deck-setup-trust").hidden, document.getElementById("deck-setup-result").dataset.tone]);
+  if (trust[0] || trust[1] !== "bad") problems.push(`${width}x${height} a host key change should offer Trust the new key: ${JSON.stringify(trust)}`);
+  await snap("deck-setup-host-key", 100);
+  await page.evaluate(() => { window.__restoreDeckInvoke(); document.getElementById("deck-setup-dialog").close(); });  if (width === 1280) {
     await page.keyboard.press("Control+k");
     await page.keyboard.type("hades");
     await page.keyboard.press("Enter");
