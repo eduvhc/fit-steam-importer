@@ -89,6 +89,19 @@ const mock = `window.__TAURI__ = {
 const sizes = [[800, 600], [1280, 800], [1920, 1080], [2560, 1440]];
 const problems = [];
 const shots = [];
+const axeSource = fs.readFileSync(path.join(root, "../node_modules/axe-core/axe.min.js"), "utf8");
+const axeFindings = new Map();
+async function audit(page, name) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ content: axeSource });
+  const found = await page.evaluate(async () => {
+    const result = await window.axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] }, resultTypes: ["violations"] });
+    return result.violations.filter((item) => ["serious", "critical"].includes(item.impact)).map((item) => ({ id: item.id, impact: item.impact, targets: item.nodes.slice(0, 3).map((node) => node.target.join(" ") + " — " + (node.failureSummary || "").split("\n").slice(1, 2).join("").trim()) }));
+  });
+  for (const item of found) {
+    const key = item.id + " " + item.targets[0];
+    if (!axeFindings.has(key)) axeFindings.set(key, `axe ${item.impact} ${item.id} on ${name}: ${item.targets.join(" | ")}`);
+  }
+}
 const hoverOut = path.join(out, "hover");
 fs.mkdirSync(hoverOut, { recursive: true });
 const hoverPairs = [];
@@ -122,7 +135,7 @@ function checkLayout() {
     if (!visible(card)) continue;
     const box = card.getBoundingClientRect();
     for (const node of [card, ...card.querySelectorAll("*")]) {
-      if (!visible(node) || node.closest(".badge-stack")) continue;
+      if (!visible(node) || node.closest(".badge-stack, .sr-only")) continue;
       const style = getComputedStyle(node);
       if (style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none") continue;
       if (node.scrollWidth > node.clientWidth + 1 && style.overflowX !== "visible") found.push("clipped text in " + (card.className + " " + (card.textContent || "")).slice(0, 60));
@@ -159,6 +172,7 @@ function checkLayout() {
       if (node.scrollWidth > node.clientWidth + 1) found.push("title splits a word: " + node.textContent.slice(0, 40));
       continue;
     }
+    if (node.closest(".sr-only")) continue;
     const clips = style.overflowX !== "visible" || style.textOverflow === "ellipsis" || style.webkitLineClamp !== "none";
     if (clips && (node.scrollWidth > node.clientWidth + 1 || node.scrollHeight > node.clientHeight + 2 && style.webkitLineClamp !== "none"))
       found.push("text cut off in " + (node.id ? "#" + node.id : node.className || node.tagName) + ": " + node.textContent.trim().slice(0, 40));
@@ -353,6 +367,7 @@ for (const [width, height] of sizes) {
     await page.screenshot({ path: file });
     shots.push(file);
     problems.push(...(await page.evaluate(checkLayout)).map((item) => `${width}x${height} ${name}: ${item}`));
+    if (width === 1280) await audit(page, name);
   };
 
   await page.mouse.move(0, 0);
@@ -372,7 +387,7 @@ for (const [width, height] of sizes) {
         const node = document.querySelector(selector);
         const box = node.getBoundingClientRect();
         const style = getComputedStyle(node);
-        const kids = [...node.querySelectorAll("*")].filter((kid) => kid.getBoundingClientRect().width > 0).map((kid) => Object.assign(kid.getBoundingClientRect().toJSON(), { name: kid.className }));
+        const kids = [...node.querySelectorAll("*:not(.sr-only)")].filter((kid) => kid.getBoundingClientRect().width > 0).map((kid) => Object.assign(kid.getBoundingClientRect().toJSON(), { name: kid.className }));
         const pseudo = ["::before", "::after"].map((name) => getComputedStyle(node, name)).filter((p) => p.content !== "none" && p.position === "absolute").map((p) => [parseFloat(p.top), parseFloat(p.right), parseFloat(p.width), parseFloat(p.height)]);
         const parent = node.parentElement;
         const neighbours = [...parent.children].filter((other) => other !== node && other.offsetParent && !other.matches(".titlebar-fill, [data-tauri-drag-region]")).map((other) => other.getBoundingClientRect()).filter((rect) => rect.width > 0);
@@ -853,18 +868,52 @@ for (const [width, height] of sizes) {
   }
   await page.close();
 }
-const many = Array.from({ length: 500 }, (_, index) => ({
-  name: "Fake game " + String(index).padStart(3, "0"),
+// 200% text zoom: a 1280x800 window at 200% is 640x400 CSS pixels. Main screens must still fit, with nothing clipped.
+{
+  const zoom = await browser.newPage({ viewport: { width: 640, height: 400 }, deviceScaleFactor: 2 });
+  zoom.on("pageerror", (error) => problems.push(`zoom: page error ${error.message}`));
+  await zoom.addInitScript(mock);
+  await zoom.goto(base);
+  await zoom.waitForSelector("#shelves .tile");
+  const zoomShot = async (name) => {
+    await zoom.waitForTimeout(250);
+    const file = path.join(out, `zoom200-${name}.png`);
+    await zoom.screenshot({ path: file });
+    shots.push(file);
+    problems.push(...(await zoom.evaluate(checkLayout)).map((item) => `200% zoom ${name}: ${item}`));
+    await audit(zoom, "zoom200-" + name);
+  };
+  await zoomShot("home");
+  await zoom.evaluate(() => import("./settings.js").then((module) => module.openSettings("about")));
+  await zoomShot("settings-about");
+  await zoom.evaluate(() => document.getElementById("settings-dialog").close());
+  // Keyboard only: Tab to a cover, open its menu with Shift+F10, reach Add to collection.
+  await zoom.evaluate(() => document.querySelector("#shelves .tile").focus());
+  await zoom.keyboard.press("Shift+F10");
+  await zoom.waitForTimeout(150);
+  const menu = await zoom.evaluate(() => ({ open: !document.getElementById("game-menu")?.hidden, focus: document.activeElement?.textContent?.trim(), add: !!document.querySelector('#game-menu [data-action="collection-open"]') }));
+  if (!menu.open || !menu.add) problems.push("keyboard: Shift+F10 on a cover did not open its menu with Add to collection " + JSON.stringify(menu));
+  await zoomShot("keyboard-menu");
+  await zoom.keyboard.press("Escape");
+  await zoom.close();
+}
+const PERF_GAMES = 5000;
+const many = Array.from({ length: PERF_GAMES }, (_, index) => ({
+  name: "Fake game " + String(index).padStart(4, "0"),
   ...(index % 3 ? { app_id: 5000 + index } : { shortcut_id: 9000 + index, target: "D:\\Games\\Fake" + index + "\\game.exe" }),
   vibepollo: index % 4 ? "synced" : null,
   deck: index % 5 === 0,
 }));
-const perfMock = mock.replace(JSON.stringify(replies), JSON.stringify({ ...replies, snapshot: { ...replies.snapshot, games: many, log: [] } }));
+const manyCollections = Array.from({ length: 50 }, (_, index) => ({ id: "fit-c-perf-" + index, name: "Collection " + index, games: many.filter((_, game) => game % 50 === index).slice(0, 80).map((game) => (game.app_id != null ? "app:" + game.app_id : game.target)), syncPc: false, syncDeck: index % 2 === 0 }));
+const perfMock = mock.replace(JSON.stringify(replies), JSON.stringify({ ...replies, snapshot: { ...replies.snapshot, games: many, log: [] }, collections_view: { collections: manyCollections } }));
 const perfPage = await browser.newPage({ viewport: { width: 1280, height: 800 } });
 perfPage.on("pageerror", (error) => problems.push(`perf: page error ${error.message}`));
 await perfPage.addInitScript(perfMock);
+const loadStart = Date.now();
 await perfPage.goto(base);
 await perfPage.waitForSelector("#shelves .tile", { timeout: 20000 });
+const firstCovers = Date.now() - loadStart;
+const domTiles = await perfPage.evaluate(() => document.querySelectorAll("#shelves .tile").length);
 const timings = await perfPage.evaluate(async () => {
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -881,29 +930,76 @@ const timings = await perfPage.evaluate(async () => {
   };
   const delta = window.__fitEvents["fit://delta"];
   let seq = 100;
+  const idle = await measure(() => {});
+  const net = async (action) => Math.max(0, Math.round(((await measure(action)) - idle) * 10) / 10);
   return {
-    "game update": await measure((run) => delta({ payload: { seq: ++seq, upsert: [{ name: "Fake game 001 " + run, app_id: 5001, vibepollo: run % 2 ? "added" : "synced" }] } })),
-    "new activity": await measure((run) => delta({ payload: { seq: ++seq, append: [{ kind: "ok", message: "Pushed " + run, time: Math.floor(Date.now() / 1000), detail: "" }] } })),
-    "sidebar filter": await measure((run) => {
+    "game update": await net((run) => delta({ payload: { seq: ++seq, upsert: [{ name: "Fake game 001 " + run, app_id: 5001, vibepollo: run % 2 ? "added" : "synced" }] } })),
+    "new activity": await net((run) => delta({ payload: { seq: ++seq, append: [{ kind: "ok", message: "Pushed " + run, time: Math.floor(Date.now() / 1000), detail: "" }] } })),
+    "sidebar filter": await net((run) => {
       document.querySelectorAll("#game-index .nav-row")[run % 2 ? 1 : 0].click();
     }),
-    "search typing": await measure((run) => {
+    "search typing": await net((run) => {
       const box = document.getElementById("home-search");
       box.value = run % 2 ? "Fake game 1" : "";
       box.dispatchEvent(new Event("input"));
     }),
-    "open a game": await measure(async (run) => {
+    "search one key": await net((run) => {
+      const box = document.getElementById("home-search");
+      box.value = run % 2 ? "Fake game 12" : "Fake game 1";
+      box.dispatchEvent(new Event("input"));
+    }),
+    "search one key": await net((run) => {
+      const box = document.getElementById("home-search");
+      box.value = run % 2 ? "Fake game 12" : "Fake game 1";
+      box.dispatchEvent(new Event("input"));
+    }),
+    "open a game": await net(async (run) => {
       (await import("./library.js")).showGrid();
       document.querySelectorAll("#shelves .tile")[run].click();
     }),
   };
 });
-await perfPage.close();
-for (const [name, ms] of Object.entries(timings)) {
-  console.log(`perf (500 games) ${name}: ${ms} ms`);
-  if (ms > 100) problems.push(`perf: ${name} took ${ms} ms with 500 games (limit 100 ms)`);
-}
 
+
+const scrolling = await perfPage.evaluate(async () => {
+  (await import("./library.js")).showGrid();
+  const box = document.getElementById("home-search");
+  box.value = "";
+  box.dispatchEvent(new Event("input"));
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  let scroller = document.getElementById("shelves");
+  while (scroller && !(scroller.scrollHeight > scroller.clientHeight + 200 && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+  scroller ||= document.scrollingElement;
+  const long = [];
+  const observer = new PerformanceObserver((list) => long.push(...list.getEntries().map((entry) => entry.duration)));
+  try { observer.observe({ type: "longtask", buffered: false }); } catch {}
+  let frames = 0;
+  const start = performance.now();
+  await new Promise((resolve) => {
+    const step = () => {
+      frames++;
+      scroller.scrollTop += 120;
+      if (performance.now() - start < 2000) requestAnimationFrame(step); else resolve();
+    };
+    requestAnimationFrame(step);
+  });
+  observer.disconnect();
+  return { fps: Math.round((frames * 1000) / (performance.now() - start)), longest: Math.round(Math.max(0, ...long)), longTasks: long.length, height: scroller.scrollHeight };
+});
+await perfPage.close();
+console.log(`perf (${PERF_GAMES} games, 50 collections) first covers: ${firstCovers} ms, tiles in the DOM: ${domTiles}`);
+console.log(`perf (${PERF_GAMES} games) scrolling: ${scrolling.fps} fps, ${scrolling.longTasks} long task(s), longest ${scrolling.longest} ms, height ${scrolling.height}`);
+const BUDGETS = { "search one key": 50, "search typing": 50, "game update": 50, "new activity": 50, "sidebar filter": 100, "open a game": 100 };
+const slack = process.env.CI ? 3 : 1;
+for (const [name, ms] of Object.entries(timings)) {
+  console.log(`perf (${PERF_GAMES} games) ${name}: ${ms} ms of work (two-frame wait removed)`);
+  const limit = (BUDGETS[name] || 100) * slack;
+  if (ms > limit) problems.push(`perf: ${name} took ${ms} ms with ${PERF_GAMES} games (limit ${limit} ms)`);
+}
+if (firstCovers > 1000 * slack) problems.push(`perf: first covers took ${firstCovers} ms (limit ${1000 * slack} ms)`);
+if (scrolling.longest > 100 * slack) problems.push(`perf: a ${scrolling.longest} ms long task while scrolling (limit ${100 * slack} ms)`);
+problems.push(...axeFindings.values());
+console.log(`axe: ${axeFindings.size} serious or critical finding(s)`);
 await browser.close();
 server.close();
 fs.writeFileSync(path.join(hoverOut, "pairs.json"), JSON.stringify(hoverPairs));

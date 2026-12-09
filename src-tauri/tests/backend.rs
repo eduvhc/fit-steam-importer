@@ -781,3 +781,20 @@ fn chaos_everything_down_at_once_still_finishes_every_flow() {
         assert!(!check.detail.is_empty() && !check.detail.contains("os error"), "{}: {}", item.id, check.detail);
     }
 }
+
+#[test]
+fn a_scan_of_5000_games_stays_quick() {
+    let world = World::new(FakeProcesses::default());
+    for index in 0..5000 {
+        let folder = world.games.join(format!("Perf Game {index:04}"));
+        fs::create_dir_all(&folder).expect("folder");
+        fs::write(folder.join("game.exe"), b"MZ").expect("exe");
+    }
+    let start = std::time::Instant::now();
+    let games = world.scan();
+    let took = start.elapsed();
+    println!("scan of {} games took {} ms", games.len(), took.as_millis());
+    assert!(games.len() >= 5000);
+    let limit = if std::env::var_os("CI").is_some() { 120 } else { 40 };
+    assert!(took.as_secs() < limit, "a scan of 5000 games took {took:?}");
+}

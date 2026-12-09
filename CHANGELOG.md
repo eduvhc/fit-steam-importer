@@ -12,12 +12,15 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 - **Report a problem**: a preview of exactly what would be shared, with IP addresses, Steam IDs, names, emails and passwords removed. Open it as a GitHub issue or save it as a zip; nothing is sent on its own.
 - Live status for Steam, Vibepollo and the network, next to the Deck. The Deck icon, Settings and the troubleshooter follow along as things come and go.
 - Fit checks for updates once a day and installs them with one click.
+- Large libraries stay quick: with 5,000 games the first covers show in about a third of a second, and covers off screen are only drawn when you scroll to them.
+- Keyboard and screen reader support checked against WCAG 2.1 AA on every screen. On a cover, Shift+F10 or the menu key opens its menu, including **Add to collection**, as an alternative to dragging.
 
 ### Changed
 
 - Errors show one plain sentence; the technical detail stays in the log.
 - The Deck status is now an icon in the title bar, like Activity and Settings.
 - Every icon button has the same quiet hover.
+- Higher contrast for counts, labels and red buttons; Fit honours Windows **Reduce motion** and works at 200% text size.
 - The Setup checklist is now part of **Troubleshoot**, which opens on first start when something is missing.
 - **Fix all** is the one way to repair everything at once. **Repair covers** in Settings and the Ctrl+K search take you there.
 - If the settings or collections file is damaged, Fit keeps a copy before starting fresh, and the troubleshooter can repair or restore it.

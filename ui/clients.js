@@ -113,7 +113,7 @@ function row(client) {
   const item = element("button", "client-row");
   item.type = "button";
   item.dataset.uuid = client.uuid;
-  item.setAttribute("aria-label", "Manage " + view.name + " · " + view.status + " · " + view.access);
+  item.title = "Manage " + view.name;
   const icon = iconTile(deviceIcon(client));
   const text = element("span", "client-text");
   text.append(element("span", "client-name", view.name), element("span", "client-seen", view.status));

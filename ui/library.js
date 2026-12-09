@@ -167,10 +167,14 @@ function isBlank(image) {
 
 function tileFor(game) {
   const item = document.createElement("li");
+  item.setAttribute("role", "presentation");
   const button = document.createElement("button");
   button.className = "tile";
   button.setAttribute("role", "option");
-  button.setAttribute("aria-label", game.name + " · " + describe(game));
+  const spoken = document.createElement("span");
+  spoken.className = "sr-only";
+  spoken.textContent = " · " + describe(game);
+  button.append(spoken);
   const art = document.createElement("span");
   art.className = "art";
   art.dataset.state = coverState(game);
@@ -195,7 +199,7 @@ function tileFor(game) {
   title.onmouseenter = () => {
     title.title = title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1 ? game.name : "";
   };
-  button.append(art, title);
+  button.append(art, title, spoken);
   wire(button, game);
   item.append(button);
   return item;
@@ -250,7 +254,7 @@ function choose(game, event) {
 }
 
 function paintSelection() {
-  for (const control of document.querySelectorAll("[data-key]"))
+  for (const control of document.querySelectorAll(".tile[data-key], .row[data-key], [role=option][data-key]"))
     control.setAttribute("aria-selected", String(selection.has(control.dataset.key)));
   const current = library.find((game) => key(game) === focus);
   renderHeader(current, selectedGames(), busy);
@@ -420,7 +424,6 @@ function navRow(item, count) {
   row.number.textContent = String(count);
   row.button.toggleAttribute("aria-current", scope === item.id);
   row.button.dataset.collection = item.id;
-  row.button.setAttribute("aria-label", item.title + ", " + count + (count === 1 ? " game" : " games") + (item.user ? "" : ", automatic"));
   const user = item.user;
   row.badges.replaceChildren(
     ...(user

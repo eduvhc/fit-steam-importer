@@ -395,3 +395,9 @@ import("./live.js").then(({ store }) => {
     if (byId("settings-dialog").open) renderCards().catch(() => {});
   });
 });
+
+// Every select is named by its row's visible setting name (WCAG: form controls need a name).
+for (const select of document.querySelectorAll("#settings-dialog select:not([aria-label]):not([id])")) {
+  const name = select.closest(".setting")?.querySelector(".setting-name")?.textContent.trim();
+  if (name) select.setAttribute("aria-label", name);
+}

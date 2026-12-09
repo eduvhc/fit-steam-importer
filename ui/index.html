@@ -19,7 +19,7 @@
         <label class="title-search">
           <span class="icon i-search search-icon" aria-hidden="true"></span>
           <input type="search" id="home-search" aria-label="Search games and settings" placeholder="Search games and settings" autocomplete="off" />
-          <button id="open-palette" class="kbd-hint" type="button" aria-label="Open command palette (Ctrl+K)" title="Command palette">Ctrl K</button>
+          <button id="open-palette" class="kbd-hint" type="button" aria-label="Ctrl K: command palette" title="Command palette">Ctrl K</button>
         </label>
         <div id="search-results" class="search-results" role="listbox" aria-label="Search results" hidden></div>
         <button id="search-compact" class="title-icon search-compact" type="button" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)"><span class="icon i-search search-icon" aria-hidden="true"></span></button>
@@ -543,7 +543,7 @@
         <h2 id="troubleshoot-heading">Troubleshoot</h2>
         <p id="troubleshoot-summary" class="deck-run-outcome" role="status" aria-live="polite"></p>
       </header>
-      <ol id="troubleshoot-steps" class="setup-steps"></ol>
+      <ol id="troubleshoot-steps" class="setup-steps" tabindex="0" aria-label="Checks"></ol>
       <footer class="support-actions">
         <button id="troubleshoot-again" type="button" class="secondary-button">Check again</button>
         <button id="troubleshoot-report" type="button" class="secondary-button">Report problem</button>
