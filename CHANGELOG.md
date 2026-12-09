@@ -1,0 +1,48 @@
+# Changelog
+
+All notable changes to Fit Steam Importer are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Added
+
+- One search box for games and settings, grouped, with the keyboard.
+- Sign in to the Deck with its password, kept only in Windows Credential Manager, or with Fit's own key. **Set up connection** guides you, finds the Deck, and asks before trusting a Deck whose key changed.
+- **Troubleshoot**: checks Steam, collections, Vibepollo, the network and the Deck one by one, with a one-click fix where it is safe and a link to the right help section.
+- **Report a problem**: a preview of exactly what would be shared, with IP addresses, Steam IDs, names, emails and passwords removed. Open it as a GitHub issue or save it as a zip; nothing is sent on its own.
+- Live status for Steam, Vibepollo and the network, next to the Deck. The Deck icon, Settings and the troubleshooter follow along as things come and go.
+- Fit checks for updates once a day and installs them with one click.
+
+### Changed
+
+- Errors show one plain sentence; the technical detail stays in the log.
+- The Deck status is now an icon in the title bar, like Activity and Settings.
+- Every icon button has the same quiet hover.
+- If the settings or collections file is damaged, Fit keeps a copy before starting fresh, and the troubleshooter can repair or restore it.
+
+### Fixed
+
+- The Deck no longer shows an update waiting after a sync when nothing changed.
+- Notifications no longer repeat; the same message is counted on one notice.
+- Labels are never cut off with "…".
+- Hover effects no longer overlap neighbours or spill out of their button.
+- The cover grid fills the whole width, with no empty space on the right.
+- A full Deck or a dropped connection during a sync leaves no half-written files, and the next sync finishes the job.
+
+### Removed
+
+- The demo video and GIF.
+
+## [1.0.0] - 2026-12-08
+
+First public release.
+
+- Adds the games in your games folder to Steam, with covers and artwork.
+- Sets them up for streaming in Vibepollo and puts them on your Steam Deck, showing every step of the sync.
+- Fix all repairs covers, streaming and the Deck in one go.
+- Collections by drag and drop, sent to Steam or the Deck if you like.
+- Safe uninstall to the Recycle Bin, with undo.
+- Live updates from your games folder, Steam and the Deck, with recent activity.
+
+[Unreleased]: https://github.com/eduvhc/fit-steam-importer/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/eduvhc/fit-steam-importer/releases/tag/v1.0.0

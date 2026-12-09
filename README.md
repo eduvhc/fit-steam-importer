@@ -17,8 +17,6 @@ Fit adds the PC games in your games folder to Steam, sets them up for streaming,
   <img src="docs/media/hero.png" width="960" alt="Fit's library: game covers in a grid, with the sidebar, search and the Steam Deck status in the title bar">
 </p>
 
-<p align="center"><a href="docs/media/demo.gif">Watch a short tour (GIF)</a> · <a href="docs/media/demo.mp4">full-quality video (MP4)</a></p>
-
 ## Download
 
 Get the latest installer from [Releases](https://github.com/eduvhc/fit-steam-importer/releases/latest): download `Fit.Steam.Importer_<version>_x64-setup.exe` and run it (Windows 10 or 11, no admin rights needed). An MSI is attached too.
@@ -56,8 +54,8 @@ Drag covers onto a collection to group them, and send the collection to Steam or
 
 <img src="docs/media/features/collections.png" width="800" alt="A cover being dragged onto a collection">
 
-**Everything from the keyboard with Ctrl+K.**
-Type a few letters to open any game, run any action or jump to any setting.
+**Search games and settings in one box.**
+Type in the title bar to find a game or a setting, or press Ctrl+K to run any action from the keyboard.
 
 <img src="docs/media/features/palette.png" width="800" alt="The command palette">
 
@@ -66,13 +64,23 @@ Fit lists exactly what will go and how big it is, sends the folder to the Recycl
 
 <img src="docs/media/features/uninstall.png" width="800" alt="The uninstall preview">
 
-**Live updates.**
-Fit watches your games folder, Steam and the Deck, so changes show up on their own, and recent activity tells you what happened.
+**Live status.**
+Fit watches your games folder, Steam, Vibepollo, the network and the Deck. The Deck icon in the title bar turns green when the Deck is on the network, and a short note tells you when something comes or goes, once.
 
 <img src="docs/media/features/live.png" width="800" alt="Recent activity">
 
+**Easy Deck sign-in.**
+Sign in with the Deck password (kept only in Windows Credential Manager) or let Fit set up its own key. **Set up connection** walks you through it, finds the Deck and tells you when its key changes.
+
+**When something goes wrong.**
+Every error says what happened in plain words, with **Troubleshoot** and **Report problem** next to it. The troubleshooter checks Steam, streaming, the network and the Deck, and fixes what it safely can. A report shows exactly what would be shared, with private details removed, and you send it yourself.
+
+**Updates itself.**
+Fit checks for a new version once a day and updates with one click.
+
 ## Documentation
 
+- [Changelog](CHANGELOG.md): what changed in each version.
 - [Getting started](docs/getting-started.md): install Fit and add your first games.
 - [Streaming to your TV and Deck](docs/streaming.md): set up Vibepollo and Moonlight.
 - [Steam Deck](docs/steam-deck.md): connect the Deck and sync your games.

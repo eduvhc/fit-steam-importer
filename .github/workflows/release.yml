@@ -50,6 +50,17 @@ jobs:
         if: steps.existing.outputs.skip != 'true'
         run: npm ci
 
+      - name: Release notes from CHANGELOG.md
+        id: notes
+        if: steps.existing.outputs.skip != 'true'
+        shell: pwsh
+        run: |
+          $version = '${{ github.ref_name }}'.TrimStart('v')
+          $text = Get-Content CHANGELOG.md -Raw
+          $match = [regex]::Match($text, "(?ms)^## \[$([regex]::Escape($version))\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]: |\z)")
+          if (-not $match.Success) { throw "CHANGELOG.md has no section for $version. Move the Unreleased notes under ## [$version] first." }
+          $body = $match.Groups[1].Value.Trim()
+          "body<<FIT_NOTES`n$body`nFIT_NOTES" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
       - uses: tauri-apps/tauri-action@v1
         if: steps.existing.outputs.skip != 'true'
         env:
@@ -60,12 +71,14 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Fit Steam Importer ${{ github.ref_name }}
           releaseBody: |
+            ${{ steps.notes.outputs.body }}
+
             Download **Fit.Steam.Importer_*_x64-setup.exe** below and run it. The MSI is there for managed installs.
 
             The installer is not Authenticode-signed, so Windows SmartScreen may say it "protected your PC": choose **More info**, then **Run anyway**.
 
             Fit already installed? It offers this update on its own (Settings > About & logs > Check for updates).
-          generateReleaseNotes: true
+          generateReleaseNotes: false
           releaseDraft: true
           prerelease: false
           updaterJsonPreferNsis: true

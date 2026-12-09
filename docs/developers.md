@@ -243,7 +243,7 @@ Game artwork is fetched at runtime from Steam. The app does not download, run, o
 
 - `Fit Steam Importer_<version>_x64-setup.exe` (NSIS, per-user, no admin prompt) and `Fit Steam Importer_<version>_x64_en-US.msi`;
 - the updater signatures (`.sig`) and `latest.json`, pointing the updater at the NSIS installer;
-- release notes: a short install note (including the SmartScreen hint) followed by GitHub's generated notes.
+- release notes: the version's section from **CHANGELOG.md**, followed by a short install note (including the SmartScreen hint). The build stops if CHANGELOG.md has no section for the tag's version, so before tagging, move the **Unreleased** notes under a new `## [x.y.z] - date` heading and update the compare links at the bottom.
 
 The installers are not Authenticode-signed, so SmartScreen warns on first run. Updates are signed separately with the updater key below.
 
@@ -353,11 +353,9 @@ The fixtures are in **src-tauri/tests/fixtures** and are marked binary in .gitat
 
 If the app panics, it writes the message and a backtrace to **%LOCALAPPDATA%\local.fit.steamimporter\logs\crash.log**. When that file passes 512 KB it is rotated, and the three most recent older logs are kept.
 
-## Demo video and screenshots
+## Screenshots
 
-`node scripts\demo.mjs` records the product tour and the screenshots in **docs\media** against the mocked UI (the same mock as the screenshot tests), using the covers in **D:\Games\_covers** (or `FIT_DEMO_COVERS`). Playwright records a 1920x1080 WebM. Playwright's bundled ffmpeg has no H.264 or GIF encoder, so Chromium itself converts it: MediaRecorder writes **demo.mp4** (H.264), and a small encoder in the script writes **demo.gif** (960 px, 6 fps, one median-cut palette, only visibly changed pixels per frame). Screenshots of real data from **scripts\real-check.ps1** stay on your PC and are not published.
-
-The same script takes the README hero and the feature shots at 1440×900 and 2× pixel density, then places each one on a dark gradient with rounded corners and a soft shadow: **hero.png** at full 2× resolution, and **docs\media\features\*.png** (library, streaming, deck, fix-all, collections, palette, uninstall, live) at 1×. The mock uses sample names and paths only (`steamdeck.local`, account 12345678, user *Player*), so the images carry no real network address, account ID or user name.
+The pictures in **docs\media** are screenshots of the mocked UI with sample data. Refresh them by hand from **ui-tests\visual\out** after `scripts\test.ps1`. Screenshots of real data from **scripts\real-check.ps1** stay on your PC and are not published.
 
 ## Artwork picker
 
