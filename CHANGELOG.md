@@ -28,6 +28,7 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ### Fixed
 
+- A Steam Deck step that had not counted anything yet showed "null" in its progress; it now shows 0.
 - Closing Fit right after it starts could be ignored: the startup scan counted as a change in progress, so Fit asked to finish or cancel, and the next close request dismissed that question as **Keep open**. A scan no longer holds the close, the question is asked once, and a held close is logged with its reason.
 - The Deck no longer shows an update waiting after a sync when nothing changed.
 - Notifications no longer repeat; the same message is counted on one notice.
