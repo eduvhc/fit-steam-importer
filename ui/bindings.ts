@@ -223,6 +223,9 @@ export type Collection = {
 	rule?: Rule,
 };
 
+/**  Which collections come first in the sidebar. */
+export type CollectionOrder = "local-first" | "steam-first";
+
 export type CollectionView = {
 	members: string[],
 } & Collection;
@@ -231,13 +234,16 @@ export type CollectionsView = {
 	collections: CollectionView[],
 };
 
+/**  How Fit signs in to the Deck. */
+export type DeckAuth = "agent" | "password" | "key";
+
 /**  `fit://deck`: the Deck answered or stopped answering. */
 export type DeckReachable = {
 	online: boolean,
 };
 
 export type DeckSignIn = {
-	auth: string,
+	auth: DeckAuth,
 	hasPassword: boolean,
 	hasKey: boolean,
 };
@@ -404,6 +410,8 @@ export type Run = {
 };
 
 export type Settings = {
+	/**  The file format version (see `VERSION` and `migrate`). */
+	version?: number,
 	gamesFolder?: string,
 	scanOnStart?: boolean,
 	rescanOnChange?: boolean,
@@ -412,8 +420,8 @@ export type Settings = {
 	windowTimeout?: number,
 	settleSeconds?: number,
 	closeGrace?: number,
-	collectionOrder?: string,
-	sort?: string,
+	collectionOrder?: CollectionOrder,
+	sort?: Sort,
 	coverSize?: number,
 	showBadges?: boolean,
 	localCacheFirst?: boolean,
@@ -429,8 +437,7 @@ export type Settings = {
 	deckEnabled?: boolean,
 	deckHost?: string,
 	deckUser?: string,
-	/**  How Fit signs in to the Deck: agent, password or key. */
-	deckAuth?: string,
+	deckAuth?: DeckAuth,
 	deckMoonlightHost?: string,
 	deckSteamCollection?: string,
 	deckLocalCollection?: string,
@@ -462,6 +469,9 @@ export type Snapshot = {
 	undo?: number | null,
 	deckNote?: string | null,
 };
+
+/**  The library order. */
+export type Sort = "name" | "name-desc" | "status";
 
 export type State = "pass" | "warn" | "fail" | "skip";
 

@@ -82,6 +82,8 @@ fn build(context: &str, state: &State<'_, Shared>) -> Result<Preview> {
     let mut files = vec![File { name: "report.txt".into(), text: clean(&format!("{summary}\n\nChecks\n{doctor}\n\nSettings\n{}\n", settings_summary(&current))) }];
     if let Some(dir) = &dir {
         if let Some(log) = report::read_tail(&dir.join("debug.log")) { files.push(File { name: "debug.log".into(), text: clean(&log) }); }
+        if let Some(file) = crashlog::folder().as_deref().and_then(crate::logging::newest)
+            && let Some(log) = report::read_tail(&file) { files.push(File { name: "fit.log".into(), text: clean(&log) }); }
         for name in ["crash.log", "crash.1.log"] {
             if let Some(log) = crashlog::folder().and_then(|folder| report::read_tail(&folder.join(name))) { files.push(File { name: name.into(), text: clean(&log) }); }
         }

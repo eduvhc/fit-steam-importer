@@ -35,6 +35,7 @@ use tauri::Manager;
 pub(crate) use activity::{event, log};
 
 pub mod error;
+pub mod logging;
 pub use error::AppError;
 
 pub type Result<T> = std::result::Result<T, AppError>;
@@ -81,6 +82,7 @@ fn focus_existing(identifier: &str, title: &str) -> bool {
 
 pub fn run() {
     crashlog::install();
+    logging::install();
     let context = tauri::generate_context!();
     let (identifier, title) = (context.config().identifier.clone(), context.config().product_name.clone().unwrap_or_default());
     if focus_existing(&identifier, &title) { return; }

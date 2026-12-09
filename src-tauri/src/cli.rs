@@ -94,6 +94,7 @@ pub fn data_dir() -> Option<PathBuf> {
 
 pub fn main(args: &[String]) -> i32 {
     crate::crashlog::install();
+    crate::logging::install();
     let attached = attach_console();
     if attached { out(""); }
     let options = match parse(args) {

@@ -35,7 +35,8 @@ function entries() {
 
 const camel = (snake) => snake.replace(/_(\w)/g, (_, letter) => letter.toUpperCase());
 const rustKeys = [...rust.matchAll(/pub (\w+): /g)].map((match) => camel(match[1]));
-const LIST_MANAGED = new Set(["deckAuth", "deckExcluded", "deckExcludedGames", "deckIncluded", "extraGameFolders"]);
+// Saved but not a setting with its own control: lists edited elsewhere, and the file format version.
+const LIST_MANAGED = new Set(["deckAuth", "deckExcluded", "deckExcludedGames", "deckIncluded", "extraGameFolders", "version"]);
 const OLD_KEYS =
   "artworkToVibepollo closeGrace collectionOrder coverSize deckAutoSync deckBitrate deckEnabled deckFps deckHost deckKindCollections deckLocalCollection deckMoonlightHost deckResolution deckSteamCollection deckUser gamesFolder historyLength localCacheFirst maxCoverKb rescanOnChange restartIdleSteam scanOnStart settleSeconds sgdbEpilepsy sgdbHumor sgdbInFallback sgdbNsfw sgdbStaticOnly sgdbStyles showBadges sort uninstallPermanent windowTimeout".split(" ");
 

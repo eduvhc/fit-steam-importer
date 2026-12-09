@@ -17,6 +17,7 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ### Changed
 
+- Under the hood: typed commands and errors shared with the window, a versioned settings file that upgrades older ones, and a daily app log that **Report a problem** includes, redacted.
 - Errors show one plain sentence; the technical detail stays in the log.
 - The Deck status is now an icon in the title bar, like Activity and Settings.
 - Every icon button has the same quiet hover.

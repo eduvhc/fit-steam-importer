@@ -3,9 +3,47 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::RwLock};
 
+/// The settings file format. Bump it and add a step to `migrate` when a field changes meaning.
+pub const VERSION: u32 = 1;
+
+/// Defines a settings choice: an enum stored as a kebab-case string. An unknown value read from
+/// the file falls back to the default instead of failing the whole file.
+macro_rules! choice {
+    ($(#[$meta:meta])* $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $text:literal),+ $(,)? } default $default:ident) => {
+        $(#[$meta])*
+        #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
+        pub enum $name { $($(#[$variant_meta])* #[serde(rename = $text)] $variant,)+ }
+        impl $name {
+            pub fn as_str(self) -> &'static str { match self { $(Self::$variant => $text,)+ } }
+        }
+        impl PartialEq<&str> for $name { fn eq(&self, other: &&str) -> bool { self.as_str() == *other } }
+    };
+}
+
+choice! {
+    /// How Fit signs in to the Deck.
+    DeckAuth { #[default] Agent = "agent", Password = "password", Key = "key" } default Agent
+}
+choice! {
+    /// The library order.
+    Sort { #[default] Name = "name", NameDesc = "name-desc", Status = "status" } default Name
+}
+choice! {
+    /// Which collections come first in the sidebar.
+    CollectionOrder { #[default] LocalFirst = "local-first", SteamFirst = "steam-first" } default LocalFirst
+}
+
+/// Reads a choice, keeping the default when the stored value is unknown.
+fn lenient<'de, D: serde::Deserializer<'de>, T: Default + serde::de::DeserializeOwned>(deserializer: D) -> std::result::Result<T, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
+    /// The file format version (see `VERSION` and `migrate`).
+    pub version: u32,
     pub games_folder: String,
     pub scan_on_start: bool,
     pub rescan_on_change: bool,
@@ -14,8 +52,12 @@ pub struct Settings {
     pub window_timeout: u64,
     pub settle_seconds: u64,
     pub close_grace: u64,
-    pub collection_order: String,
-    pub sort: String,
+    #[serde(deserialize_with = "lenient")]
+    #[specta(type = CollectionOrder)]
+    pub collection_order: CollectionOrder,
+    #[serde(deserialize_with = "lenient")]
+    #[specta(type = Sort)]
+    pub sort: Sort,
     pub cover_size: u32,
     pub show_badges: bool,
     pub local_cache_first: bool,
@@ -31,8 +73,9 @@ pub struct Settings {
     pub deck_enabled: bool,
     pub deck_host: String,
     pub deck_user: String,
-    /// How Fit signs in to the Deck: agent, password or key.
-    pub deck_auth: String,
+    #[serde(deserialize_with = "lenient")]
+    #[specta(type = DeckAuth)]
+    pub deck_auth: DeckAuth,
     pub deck_moonlight_host: String,
     pub deck_steam_collection: String,
     pub deck_local_collection: String,
@@ -50,6 +93,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            version: VERSION,
             games_folder: r"D:\Games".into(),
             scan_on_start: true,
             rescan_on_change: true,
@@ -58,8 +102,8 @@ impl Default for Settings {
             window_timeout: 90,
             settle_seconds: 5,
             close_grace: 8,
-            collection_order: "local-first".into(),
-            sort: "name".into(),
+            collection_order: CollectionOrder::LocalFirst,
+            sort: Sort::Name,
             cover_size: 150,
             show_badges: true,
             local_cache_first: true,
@@ -75,7 +119,7 @@ impl Default for Settings {
             deck_enabled: true,
             deck_host: "steamdeck.local".into(),
             deck_user: "deck".into(),
-            deck_auth: "agent".into(),
+            deck_auth: DeckAuth::Agent,
             deck_moonlight_host: String::new(),
             deck_steam_collection: "PC · Steam".into(),
             deck_local_collection: "PC · Non-Steam".into(),
@@ -100,8 +144,7 @@ impl Settings {
         self.window_timeout = self.window_timeout.clamp(30, 600);
         self.settle_seconds = self.settle_seconds.clamp(2, 30);
         self.close_grace = self.close_grace.clamp(3, 60);
-        if !matches!(self.collection_order.as_str(), "local-first" | "steam-first") { self.collection_order = fallback.collection_order; }
-        if !matches!(self.sort.as_str(), "name" | "name-desc" | "status") { self.sort = fallback.sort; }
+        self.version = VERSION;
         self.cover_size = self.cover_size.clamp(100, 260);
         self.max_cover_kb = self.max_cover_kb.clamp(256, 4096);
         self.history_length = self.history_length.clamp(20, 2000);
@@ -110,7 +153,6 @@ impl Settings {
         if !host_like(&self.deck_host) { self.deck_host = fallback.deck_host.clone(); }
         self.deck_user = self.deck_user.trim().to_owned();
         if self.deck_user.is_empty() || !host_like(&self.deck_user) { self.deck_user = fallback.deck_user.clone(); }
-        if !matches!(self.deck_auth.as_str(), "agent" | "password" | "key") { self.deck_auth = fallback.deck_auth.clone(); }
         self.deck_moonlight_host = self.deck_moonlight_host.trim().chars().filter(|c| !c.is_control() && *c != '"').collect();
         for (value, default) in [(&mut self.deck_steam_collection, &fallback.deck_steam_collection), (&mut self.deck_local_collection, &fallback.deck_local_collection)] {
             *value = value.trim().chars().filter(|c| !c.is_control()).take(60).collect();
@@ -134,8 +176,26 @@ pub fn current() -> Settings {
     CURRENT.read().ok().and_then(|value| value.clone()).unwrap_or_default()
 }
 
+/// Brings a settings file written by an older version up to `VERSION`, one step at a time.
+/// Files without a `version` are version 0 (every release before the field existed).
+pub fn migrate(mut value: serde_json::Value) -> serde_json::Value {
+    let Some(object) = value.as_object_mut() else { return value };
+    let mut version = object.get("version").and_then(serde_json::Value::as_u64).unwrap_or(0);
+    while version < u64::from(VERSION) {
+        match version {
+            // 0 → 1: the version field itself; the fields kept their names and meaning.
+            0 => {}
+            _ => unreachable!("no settings migration from version {version}"),
+        }
+        version += 1;
+    }
+    object.insert("version".into(), version.into());
+    value
+}
+
 pub fn load(dir: &Path) -> Settings {
-    let settings = crate::collections::load::<Settings>(&dir.join("settings.json")).sanitized();
+    let raw = crate::collections::load::<serde_json::Value>(&dir.join("settings.json"));
+    let settings = if raw.is_null() { Settings::default() } else { serde_json::from_value(migrate(raw)).unwrap_or_default() }.sanitized();
     if let Ok(mut value) = CURRENT.write() { *value = Some(settings.clone()); }
     settings
 }
@@ -154,10 +214,31 @@ mod tests {
 
     #[test]
     fn values_are_clamped_and_unknown_choices_reset() {
-        let settings = Settings { games_folder: "  ".into(), window_timeout: 5, cover_size: 999, sort: "random".into(), collection_order: "x".into(), max_cover_kb: 1, history_length: 0, ..Settings::default() }.sanitized();
+        let settings = Settings { games_folder: "  ".into(), window_timeout: 5, cover_size: 999, max_cover_kb: 1, history_length: 0, ..Settings::default() }.sanitized();
         assert_eq!(settings.games_folder, r"D:\Games");
         assert_eq!((settings.window_timeout, settings.cover_size, settings.max_cover_kb, settings.history_length), (30, 260, 256, 20));
-        assert_eq!((settings.sort.as_str(), settings.collection_order.as_str()), ("name", "local-first"));
+    }
+
+    #[test]
+    fn unknown_choices_fall_back_to_their_defaults() {
+        let settings: Settings = serde_json::from_str(r#"{"sort":"random","collectionOrder":"x","deckAuth":7,"showBadges":false}"#).unwrap();
+        assert_eq!((settings.sort, settings.collection_order, settings.deck_auth, settings.show_badges), (Sort::Name, CollectionOrder::LocalFirst, DeckAuth::Agent, false));
+        let json = serde_json::to_value(Settings { sort: Sort::NameDesc, deck_auth: DeckAuth::Key, ..Settings::default() }).unwrap();
+        assert_eq!((json["sort"].as_str(), json["deckAuth"].as_str(), json["collectionOrder"].as_str()), (Some("name-desc"), Some("key"), Some("local-first")));
+    }
+
+    #[test]
+    fn a_version_0_file_loads_and_is_saved_as_the_current_version() {
+        let dir = tempfile::tempdir().unwrap();
+        let v0 = r#"{"gamesFolder":"E:\\Games","sort":"status","collectionOrder":"steam-first","deckAuth":"password","coverSize":180,"deckExcluded":["Desktop"]}"#;
+        std::fs::write(dir.path().join("settings.json"), v0).unwrap();
+        let loaded = load(dir.path());
+        assert_eq!(loaded.version, VERSION);
+        assert_eq!((loaded.games_folder.as_str(), loaded.sort, loaded.collection_order, loaded.deck_auth, loaded.cover_size), (r"E:\Games", Sort::Status, CollectionOrder::SteamFirst, DeckAuth::Password, 180));
+        save(dir.path(), loaded.clone()).unwrap();
+        let written: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.path().join("settings.json")).unwrap()).unwrap();
+        assert_eq!(written["version"], VERSION);
+        assert_eq!(migrate(written.clone()), written, "a current file needs no migration");
     }
 
     #[test]
@@ -167,8 +248,8 @@ mod tests {
         std::fs::write(dir.path().join("settings.json"), r#"{"gamesFolder":"E:\\Games","showBadges":false}"#).unwrap();
         let loaded = load(dir.path());
         assert_eq!((loaded.games_folder.as_str(), loaded.show_badges, loaded.restart_idle_steam), (r"E:\Games", false, true));
-        let saved = save(dir.path(), Settings { sort: "status".into(), ..loaded }).unwrap();
+        let saved = save(dir.path(), Settings { sort: Sort::Status, ..loaded }).unwrap();
         assert_eq!(load(dir.path()), saved);
-        assert_eq!(current().sort, "status");
+        assert_eq!(current().sort, Sort::Status);
     }
 }

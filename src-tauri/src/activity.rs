@@ -40,6 +40,7 @@ fn append_debug(file: Option<&Path>, line: &str) {
 
 pub fn log(state: &Shared, line: impl Into<String>) {
     let line = line.into();
+    tracing::info!("{line}");
     let file = state.lock().ok().and_then(|state| state.data_dir.clone()).map(|dir| dir.join("debug.log"));
     append_debug(file.as_deref(), &line);
 }

@@ -6,14 +6,14 @@ use tauri::State;
 
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct DeckSignIn { auth: String, has_password: bool, has_key: bool }
+pub(crate) struct DeckSignIn { auth: settings::DeckAuth, has_password: bool, has_key: bool }
 
 fn data_dir(state: &State<'_, Shared>) -> Result<std::path::PathBuf> {
     state.lock().text()?.data_dir.clone().ok_or_else(|| "The app data folder is not ready.".into())
 }
 
-fn set_auth(dir: &std::path::Path, auth: &str) -> Result<()> {
-    settings::save(dir, settings::Settings { deck_auth: auth.into(), ..settings::current() }).map(|_| ())
+fn set_auth(dir: &std::path::Path, auth: settings::DeckAuth) -> Result<()> {
+    settings::save(dir, settings::Settings { deck_auth: auth, ..settings::current() }).map(|_| ())
 }
 
 
@@ -28,19 +28,19 @@ pub(crate) fn deck_sign_in(state: State<'_, Shared>) -> Result<DeckSignIn> {
 pub(crate) fn deck_save_password(password: String, state: State<'_, Shared>) -> Result<()> {
     let dir = data_dir(&state)?;
     deck_ssh::save_password(&settings::current().deck_user, &password)?;
-    set_auth(&dir, "password")
+    set_auth(&dir, settings::DeckAuth::Password)
 }
 
 #[tauri::command]
 pub(crate) fn deck_forget_password(state: State<'_, Shared>) -> Result<()> {
     let dir = data_dir(&state)?;
     deck_ssh::forget_password()?;
-    if settings::current().deck_auth == "password" { set_auth(&dir, "agent")?; }
+    if settings::current().deck_auth == settings::DeckAuth::Password { set_auth(&dir, settings::DeckAuth::Agent)?; }
     Ok(())
 }
 
 #[tauri::command]
-pub(crate) fn deck_use_agent(state: State<'_, Shared>) -> Result<()> { set_auth(&data_dir(&state)?, "agent") }
+pub(crate) fn deck_use_agent(state: State<'_, Shared>) -> Result<()> { set_auth(&data_dir(&state)?, settings::DeckAuth::Agent) }
 
 #[tauri::command]
 pub(crate) async fn deck_find() -> Result<Option<String>> {
@@ -56,7 +56,7 @@ pub(crate) async fn deck_use_key(state: State<'_, Shared>) -> Result<()> {
         if !deck_ssh::has_password() { return Err("Save the Deck password first; Fit needs it once to install the key.".into()); }
         let password = Connection::new(&current.deck_user, &current.deck_host, Auth::Password(deck_ssh::CREDENTIAL.into()), Some(&dir))?;
         deck_ssh::use_key(&password, &dir.join(deck_ssh::KEY_FILE)).map_err(|error| steps::sentence(&error))?;
-        set_auth(&dir, "key")
+        set_auth(&dir, settings::DeckAuth::Key)
     }).await
 }
 

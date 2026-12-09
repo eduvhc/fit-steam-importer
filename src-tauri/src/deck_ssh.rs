@@ -64,10 +64,10 @@ impl Connection {
     /// The connection Fit uses for the current settings.
     pub fn from_settings(user: &str, host: &str) -> Result<Self> {
         let data = crate::cli::data_dir();
-        let auth = match crate::settings::current().deck_auth.as_str() {
-            "password" => Auth::Password(CREDENTIAL.into()),
-            "key" => Auth::Key(data.as_deref().map(|dir| dir.join(KEY_FILE)).ok_or("The app data folder is not available.")?),
-            _ => Auth::Agent,
+        let auth = match crate::settings::current().deck_auth {
+            crate::settings::DeckAuth::Password => Auth::Password(CREDENTIAL.into()),
+            crate::settings::DeckAuth::Key => Auth::Key(data.as_deref().map(|dir| dir.join(KEY_FILE)).ok_or("The app data folder is not available.")?),
+            crate::settings::DeckAuth::Agent => Auth::Agent,
         };
         Self::new(user, host, auth, data.as_deref())
     }

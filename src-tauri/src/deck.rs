@@ -314,7 +314,7 @@ fn describe_state(tracker: &mut Tracker, user: &str, existing: &[Fields]) {
 }
 
 pub fn connect(tracker: &mut Tracker, deck: &dyn crate::system::Deck, user: &str, address: &str) -> Result<Box<dyn Files + Send>> {
-    let source = match crate::settings::current().deck_auth.as_str() { "password" => "password", "key" => "Fit's own key", _ => "key from SSH agent" };
+    let source = match crate::settings::current().deck_auth { crate::settings::DeckAuth::Password => "password", crate::settings::DeckAuth::Key => "Fit's own key", crate::settings::DeckAuth::Agent => "key from SSH agent" };
     let target = format!("{user}@{address} · {source}");
     tracker.begin(StepId::Connect, target.clone())?;
     tracker.detail(format!("Host: {user}@{address}"));
