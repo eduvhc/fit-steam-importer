@@ -54,7 +54,7 @@ const run = {
   ],
 };
 const replies = {
-  library_snapshot: { seq: 1, busy: false, waiting: false, outcome: 0, progress: null, prompt: null, deck_online: true, games, log },
+  library_snapshot: { seq: 1, busy: false, waiting: false, outcome: 0, progress: null, prompt: null, deckOnline: true, games, log },
   library_bulk_job: null,
   deck_exclude: [],
   library_undo_removal: null,
@@ -794,19 +794,19 @@ for (const [width, height] of sizes) {
     let seq = 2000;
     const delta = (body) => page.evaluate(([body, seq]) => window.__fitEvents["fit://delta"]({ payload: { seq, ...body } }), [body, ++seq]);
     const state = () => page.evaluate(() => ({ chip: document.getElementById("deck-chip").getAttribute("aria-label"), toasts: [...document.querySelectorAll("#toasts .toast .toast-text")].map((node) => node.textContent) }));
-    await delta({ status: { deck_online: true, vibepollo_up: true, network_online: true } });
+    await delta({ status: { deckOnline: true, vibepolloUp: true, networkOnline: true } });
     await page.waitForTimeout(100);
-    await delta({ status: { deck_online: false } });
-    await delta({ status: { deck_online: false } });
+    await delta({ status: { deckOnline: false } });
+    await delta({ status: { deckOnline: false } });
     await page.waitForTimeout(150);
     let seen = await state();
     if (seen.chip !== "Deck offline" || seen.toasts.filter((text) => text === "Steam Deck went offline").length !== 1) problems.push("live: Deck offline " + JSON.stringify(seen));
     await snap("live-deck-offline", 50);
-    await delta({ status: { deck_online: true } });
+    await delta({ status: { deckOnline: true } });
     await page.waitForTimeout(150);
     seen = await state();
     if (seen.chip !== "Deck online" || seen.toasts.filter((text) => text === "Steam Deck connected").length !== 1) problems.push("live: Deck online " + JSON.stringify(seen));
-    await delta({ status: { network_online: false, vibepollo_up: false } });
+    await delta({ status: { networkOnline: false, vibepolloUp: false } });
     await page.waitForTimeout(150);
     seen = await state();
     if (!seen.toasts.some((text) => text.startsWith("No internet")) || !seen.toasts.includes("Vibepollo stopped answering")) problems.push("live: network and Vibepollo " + JSON.stringify(seen));
@@ -823,7 +823,7 @@ for (const [width, height] of sizes) {
     if (count("Could not reach the Deck.") !== 1 || seen.toasts.length > 2) problems.push("live: repeated notifications " + JSON.stringify(seen));
     await snap("live-no-repeats", 50);
     await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
-    await delta({ status: { network_online: true, vibepollo_up: true } });
+    await delta({ status: { networkOnline: true, vibepolloUp: true } });
     await page.waitForTimeout(100);
     await page.evaluate(() => document.querySelectorAll(".toast").forEach((item) => item.remove()));
   }  if (width === 1280) {

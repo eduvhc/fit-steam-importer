@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { fixPlan, setStatus, toggleSkip, nextStep, fixSummary } from "./fix-all-model.js";
 import { ICONS, STATES } from "./deck-run-model.js";
 import { invoke, byId, gameKey } from "./common.js";

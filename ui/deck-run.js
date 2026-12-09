@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { applyEvent, stepView, runTitle, outcomeText, canCancel } from "./deck-run-model.js";
 import { iconTile } from "./icons.js";
 import { invoke, byId } from "./common.js";

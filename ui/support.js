@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 // Troubleshoot (a live checklist with one safe fix per problem) and Report a problem (redacted preview, nothing uploaded).
 import { invoke, byId } from "./common.js";
 import { FIX_LABELS, MARKS, summaryOf, reportContext, defaultTitle, cleanError } from "./support-model.js";

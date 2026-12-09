@@ -1,20 +1,19 @@
 import { gameKey } from "./common.js";
 
-const STATUS_FIELDS = {
-  busy: "busy",
-  waiting: "waiting",
-  outcome: "outcome",
-  progress: "progress",
-  prompt: "prompt",
-  deck_online: "deckOnline",
-  steam_running: "steamRunning",
-  vibepollo_up: "vibepolloUp",
-  network_online: "networkOnline",
-  vibepollo_apps: "vibepolloApps",
-  undo: "undo",
-  deck_note: "deckNote",
-};
+/** @typedef {import("./bindings").Snapshot} Snapshot */
+/** @typedef {import("./bindings").Delta} Delta */
+/** @typedef {import("./bindings").Game} Game */
+/** @typedef {{ games: Set<string>, status: boolean, log: boolean, all: boolean }} Changed */
+/**
+ * The window's copy of the view: the Snapshot fields plus what changed in the last update.
+ * @typedef {Omit<Snapshot, "games" | "log" | "seq"> & { seq: number, games: Game[], log: import("./bindings").Activity[], changed: Changed }} State
+ */
 
+// Status fields arrive with the same camelCase names the state uses (Snapshot and Status in Rust).
+/** @type {readonly (keyof import("./bindings").LiveStatus)[]} */
+const STATUS = ["busy", "waiting", "outcome", "progress", "prompt", "deckOnline", "steamRunning", "vibepolloUp", "networkOnline", "vibepolloApps", "undo", "deckNote"];
+
+/** @returns {State} */
 export function emptyState() {
   return {
     seq: 0,
@@ -25,9 +24,9 @@ export function emptyState() {
     progress: null,
     prompt: null,
     deckOnline: null,
-  steamRunning: null,
-  vibepolloUp: null,
-  networkOnline: null,
+    steamRunning: null,
+    vibepolloUp: null,
+    networkOnline: null,
     vibepolloApps: null,
     undo: null,
     deckNote: null,
@@ -36,17 +35,20 @@ export function emptyState() {
   };
 }
 
+/** @param {Snapshot} snapshot @returns {State} */
 export function fromSnapshot(snapshot) {
   const state = emptyState();
   state.seq = snapshot.seq || 0;
   state.games = snapshot.games || [];
   state.log = snapshot.log || [];
-  for (const [field, name] of Object.entries(STATUS_FIELDS)) state[name] = snapshot[field] ?? state[name];
+  for (const name of STATUS) /** @type {Record<string, unknown>} */ (state)[name] = snapshot[name] ?? state[name];
   return state;
 }
 
+/** @param {State} state @param {Delta | null | undefined} delta @returns {State} */
 export function reduce(state, delta) {
   if (!delta || (delta.seq && delta.seq <= state.seq)) return state;
+  /** @type {Changed} */
   const changed = { games: new Set(), status: false, log: false, all: false };
   const next = { ...state, seq: delta.seq || state.seq, changed };
   if (delta.upsert?.length || delta.remove?.length || delta.order) {
@@ -54,6 +56,7 @@ export function reduce(state, delta) {
     for (const key of delta.remove || []) {
       if (byKey.delete(key)) changed.games.add(key);
     }
+    /** @type {string[]} */
     const fresh = [];
     for (const game of delta.upsert || []) {
       const key = gameKey(game);
@@ -62,11 +65,11 @@ export function reduce(state, delta) {
       changed.games.add(key);
     }
     const order = delta.order || [...state.games.map(gameKey).filter((key) => byKey.has(key)), ...fresh];
-    next.games = order.filter((key) => byKey.has(key)).map((key) => byKey.get(key));
+    next.games = order.filter((key) => byKey.has(key)).map((key) => /** @type {Game} */ (byKey.get(key)));
   }
   if (delta.status) {
-    for (const [field, name] of Object.entries(STATUS_FIELDS)) {
-      if (field in delta.status) next[name] = delta.status[field];
+    for (const name of STATUS) {
+      if (name in delta.status) /** @type {Record<string, unknown>} */ (next)[name] = delta.status[name];
     }
     changed.status = true;
   }
@@ -80,6 +83,7 @@ export function reduce(state, delta) {
   return next;
 }
 
+/** @param {State} state @param {string} key @param {Partial<Game>} fields @returns {State} */
 export function patchGame(state, key, fields) {
   const index = state.games.findIndex((game) => gameKey(game) === key);
   if (index < 0) return state;
@@ -88,22 +92,27 @@ export function patchGame(state, key, fields) {
   return { ...state, games, changed: { games: new Set([key]), status: false, log: false, all: false } };
 }
 
+/** @param {State} [initial] */
 export function createStore(initial = emptyState()) {
   let state = initial;
+  /** @type {Set<(state: State) => void>} */
   const listeners = new Set();
   const emit = () => {
     for (const listener of listeners) listener(state);
   };
   return {
     get: () => state,
+    /** @param {(state: State) => void} listener */
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    /** @param {Snapshot} snapshot */
     load(snapshot) {
       state = fromSnapshot(snapshot);
       emit();
     },
+    /** @param {Delta} delta */
     apply(delta) {
       const next = reduce(state, delta);
       if (next === state) return false;
@@ -111,6 +120,11 @@ export function createStore(initial = emptyState()) {
       emit();
       return true;
     },
+    /**
+     * @template T
+     * @param {string} key @param {Partial<Game>} fields @param {() => Promise<T>} action
+     * @returns {Promise<T>}
+     */
     async optimistic(key, fields, action) {
       const before = state.games.find((game) => gameKey(game) === key);
       if (!before) return action();
@@ -131,6 +145,7 @@ export function createStore(initial = emptyState()) {
   };
 }
 
+/** @param {State} state @param {{ deckEnabled?: boolean, deckAutoSync?: boolean }} [settings] */
 export function deckChip(state, { deckEnabled = false, deckAutoSync = true } = {}) {
   if (!deckEnabled) return null;
   if (state.busy && /deck/i.test(state.progress?.label || "")) return { tone: "busy", text: "Updating the Deck…", title: "The Steam Deck is being updated" };

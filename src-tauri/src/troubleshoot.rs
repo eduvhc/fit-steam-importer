@@ -5,11 +5,11 @@ use std::{net::{TcpStream, ToSocketAddrs}, path::Path, time::Duration};
 
 pub const DOCS: &str = "https://github.com/eduvhc/fit-steam-importer/blob/main/docs/troubleshooting.md";
 
-#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum State { Pass, Warn, Fail, Skip }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Check {
     pub id: &'static str,
@@ -22,7 +22,8 @@ pub struct Check {
     pub doc: Option<String>,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, specta::Type)]
+#[serde(rename = "TroubleshootItem")]
 pub struct Item { pub id: &'static str, pub label: &'static str }
 
 const PC: [Item; 5] = [

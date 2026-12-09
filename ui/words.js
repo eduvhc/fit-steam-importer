@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const PLACES = { steam: "On my PC", vibepollo: "Streams to TV & Deck", deck: "On the Deck" };
 
 export const ACTIONS = {

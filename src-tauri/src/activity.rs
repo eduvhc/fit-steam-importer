@@ -3,7 +3,7 @@ use crate::{now, Game, Shared};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::Path};
 
-#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize, specta::Type)]
 pub struct Activity {
     pub time: u64,
     pub kind: String,

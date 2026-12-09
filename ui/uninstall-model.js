@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { bytes } from "./deck-run-model.js";
 
 export const sizeText = (count) => (count > 0 ? bytes(count) : "");

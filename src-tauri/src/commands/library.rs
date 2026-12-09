@@ -3,7 +3,7 @@ use serde::Serialize;
 use std::{fs, path::{Path, PathBuf}, thread};
 use tauri::{Manager, State};
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub(crate) struct HeaderArtwork { banner: Option<String>, logo: Option<String> }
 
 pub(crate) fn data_url(path: PathBuf) -> Option<String> {

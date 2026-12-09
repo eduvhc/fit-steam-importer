@@ -4,7 +4,7 @@ use std::{fs, io::{ErrorKind, Write}, path::{Path, PathBuf}, process::Command};
 use tauri::{Manager, State};
 
 /// Which game a command is about, as the window sends it.
-#[derive(Clone, serde::Deserialize)]
+#[derive(Clone, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct GameRef {
     pub folder: PathBuf,
@@ -94,7 +94,7 @@ pub async fn game_rename(game: GameRef, name: String, restart: bool, state: Stat
     }).await
 }
 
-#[derive(Default, serde::Serialize)]
+#[derive(Default, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct MenuState { can_test: bool, user_admin: bool, machine_admin: bool }
 

@@ -30,7 +30,7 @@ pub fn thumbnail(bytes: &[u8]) -> Option<String> {
     Some(format!("data:image/png;base64,{}", STANDARD.encode(encoded.into_inner())))
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Default, Deserialize, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 struct Override {
     display_name: Option<String>,
@@ -569,7 +569,7 @@ mod title_tests {
     }
 }
 
-#[derive(Debug, PartialEq, serde::Serialize)]
+#[derive(Debug, PartialEq, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Dropped {
     pub kind: &'static str,

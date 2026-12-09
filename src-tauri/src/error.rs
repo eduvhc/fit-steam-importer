@@ -87,6 +87,18 @@ impl PartialEq<str> for AppError {
     fn eq(&self, other: &str) -> bool { &**self == other }
 }
 
+/// What the window receives for an `AppError`, for the generated bindings.
+#[derive(Serialize, specta::Type)]
+#[serde(rename = "AppError")]
+pub struct ErrorShape {
+    pub kind: String,
+    pub message: String,
+}
+
+impl specta::Type for AppError {
+    fn definition(types: &mut specta::Types) -> specta::datatype::DataType { ErrorShape::definition(types) }
+}
+
 impl Serialize for AppError {
     fn serialize<S: Serializer>(&self, serializer: S) -> std::result::Result<S::Ok, S::Error> {
         let mut error = serializer.serialize_struct("AppError", 2)?;

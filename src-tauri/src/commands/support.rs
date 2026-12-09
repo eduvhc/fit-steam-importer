@@ -30,10 +30,10 @@ pub(crate) fn troubleshoot_fix(id: String, state: State<'_, Shared>) -> Result<S
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub(crate) struct File { name: String, text: String }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub(crate) struct Preview { summary: String, files: Vec<File> }
 
 fn windows() -> String {

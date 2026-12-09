@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { toast } from "./activity.js";
 import { iconTile, deviceIcon } from "./icons.js";
 import { GROUPS, has, toggle, validMode, sortClients, rowView, sheetView, ACCESS_CHOICES } from "./clients-model.js";

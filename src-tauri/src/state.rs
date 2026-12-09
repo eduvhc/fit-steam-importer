@@ -33,7 +33,7 @@ impl Backend {
     pub fn apps(&self) -> Result<serde_json::Value> { vibepollo::current_apps_with(self.vibepollo.as_ref(), &self.apps_json) }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
 pub struct Game {
     pub name: String,
     pub target: PathBuf,
@@ -87,10 +87,10 @@ impl Game {
     }
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, specta::Type)]
 pub struct Prompt { pub kind: String, pub game: String }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, specta::Type)]
 pub struct Progress {
     pub label: String,
     pub game: Option<String>,
@@ -98,7 +98,8 @@ pub struct Progress {
     pub total: usize,
 }
 
-#[derive(Clone, Default, Serialize)]
+#[derive(Clone, Default, Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub busy: bool,
     pub waiting: bool,

@@ -3,7 +3,7 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::{collections::{BTreeMap, BTreeSet}, fs, path::Path};
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Meta {
     pub kind: String,
@@ -12,14 +12,14 @@ pub struct Meta {
     pub tags: Vec<String>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MetaCache {
     pub apps: BTreeMap<u32, Meta>,
     pub names: BTreeMap<String, u32>,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Chip {
     pub field: String,
@@ -27,7 +27,7 @@ pub struct Chip {
     pub negate: bool,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Rule {
     pub mode: String,
@@ -38,7 +38,7 @@ impl Rule {
     fn is_empty(&self) -> bool { self.chips.is_empty() && self.mode.is_empty() }
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Collection {
     pub id: String,
@@ -52,7 +52,7 @@ pub struct Collection {
     pub rule: Rule,
 }
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Store {
     pub collections: Vec<Collection>,

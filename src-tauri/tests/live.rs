@@ -55,8 +55,8 @@ fn status_progress_and_deck_reachability_are_sent_as_status() {
     view.busy = true;
     view.deck_online = Some(true);
     let status = differ.diff(&view).status.unwrap();
-    assert_eq!(status["busy"], json!(true));
-    assert_eq!(status["deck_online"], json!(true));
+    assert!(status.busy);
+    assert_eq!(serde_json::to_value(&status).unwrap()["deckOnline"], json!(true));
 }
 
 #[test]

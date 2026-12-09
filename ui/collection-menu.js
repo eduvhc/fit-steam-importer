@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { collectionsView, toggleSync, deleteCollection } from "./collections.js";
 
 const menu = document.getElementById("collection-menu");

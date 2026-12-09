@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { PLACES, plain } from "./words.js";
 import { settings } from "./settings.js";
 import { icon } from "./icons.js";

@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const ICONS = { pending: "○", running: "◌", done: "✓", failed: "✕", skipped: "–", cancelled: "■" };
 export const STATES = { pending: "Waiting", running: "Running", done: "Done", failed: "Failed", skipped: "Skipped", cancelled: "Cancelled" };
 const KINDS = { uninstall: "Uninstall", test: "Test connection", sync: "Sync now", remove: "Remove all from Deck", "plan-sync": "Plan sync", "sync --dry-run": "Dry run" };

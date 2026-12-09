@@ -37,7 +37,7 @@ test("a removed game disappears", () => {
 });
 
 test("status changes busy, progress, prompt and the Deck chip", () => {
-  const next = reduce(base(), { seq: 6, status: { busy: true, progress: { label: "Scanning", done: 1, total: 4 }, deck_online: true, vibepollo_apps: 12 } });
+  const next = reduce(base(), { seq: 6, status: { busy: true, progress: { label: "Scanning", done: 1, total: 4 }, deckOnline: true, vibepolloApps: 12 } });
   assert.equal(next.busy, true);
   assert.equal(next.progress.total, 4);
   assert.equal(next.deckOnline, true);
@@ -82,6 +82,6 @@ test("the Deck chip shows online, offline, updating and waiting", async () => {
   assert.equal(deckChip({ ...state, deckOnline: false }, { deckEnabled: true }).tone, "off");
   assert.equal(deckChip({ ...state, deckOnline: true, busy: true, progress: { label: "Writing to the Steam Deck" } }, { deckEnabled: true }).tone, "busy");
   assert.equal(deckChip({ ...state, deckOnline: true, deckNote: "A game is running on the Deck · the update waits" }, { deckEnabled: true }).tone, "wait");
-  const status = reduce(state, { seq: 2, status: { deck_online: true, deck_note: "waits" } });
+  const status = reduce(state, { seq: 2, status: { deckOnline: true, deckNote: "waits" } });
   assert.equal(status.deckNote, "waits");
 });

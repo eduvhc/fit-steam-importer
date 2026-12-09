@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { toast, undoToast } from "./activity.js";
 import { checkForUpdates } from "./updates.js";
 import { statusCard } from "./status-card.js";

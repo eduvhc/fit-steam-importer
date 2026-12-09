@@ -12,11 +12,11 @@ pub(crate) fn settings_save(settings: settings::Settings, state: State<'_, Share
     settings::save(&dir, settings)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SteamInfo { path: String, account: String, shortcuts: String, running: bool }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Integrations { steam: Option<SteamInfo>, steam_error: Option<String>, vibepollo_url: &'static str, vibepollo_user: Option<String>, sgdb_key: bool }
 

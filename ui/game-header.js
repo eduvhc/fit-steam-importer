@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { ACTIONS } from "./words.js";
 import { runBulk, offered, preferred, setDeck, runManaged, removeChoices, openRemove } from "./game-menu.js";
 import { settings } from "./settings.js";

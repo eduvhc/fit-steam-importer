@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { rankItems, actionItems, settingItems, gameActionItems, CARD_ACTIONS } from "./palette-model.js";
 import { searchIndex } from "./settings.js";
 import { invoke, byId, gameKey } from "./common.js";

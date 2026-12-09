@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { invoke, byId, gameKey } from "./common.js";
 import { iconTile } from "./icons.js";
 import { cleanError } from "./support-model.js";
@@ -183,6 +184,7 @@ function schedule(item) {
   if (life) item.timer = setTimeout(() => item.remove(), life);
 }
 
+/** @param {string | HTMLElement} content @param {string} [tone] @param {string | null} [key] */
 export function toast(content, tone = "neutral", key = null) {
   const stack = byId("toasts");
   key ??= typeof content === "string" ? `${tone}|${content}` : content.textContent;

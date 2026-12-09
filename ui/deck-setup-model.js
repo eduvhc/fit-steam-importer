@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 // Plain logic for the Steam Deck "Set up connection" sheet.
 export const SIGN_IN_LABELS = { agent: "a key from your SSH agent", password: "the Deck password", key: "Fit's own key" };
 

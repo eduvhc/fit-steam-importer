@@ -3,7 +3,7 @@ use crate::{steam::clean_path, Game, Result};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, time::UNIX_EPOCH};
 
-#[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Debug, Deserialize, Eq, PartialEq, Serialize, specta::Type)]
 struct Fingerprint {
     size: u64,
     modified_ms: u64,

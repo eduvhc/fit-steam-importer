@@ -1,4 +1,5 @@
 pub mod artwork;
+pub mod bindings;
 pub mod game;
 pub mod updates;
 pub mod clients;

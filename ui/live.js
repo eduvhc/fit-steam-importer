@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { invoke, byId } from "./common.js";
 import { createStore, deckChip } from "./store.js";
 import { presenceChanges } from "./activity-model.js";

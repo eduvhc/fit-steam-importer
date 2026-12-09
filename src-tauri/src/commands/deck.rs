@@ -25,7 +25,7 @@ pub(crate) fn on_deck(keys: &std::collections::BTreeSet<String>, key: &str) -> b
     keys.iter().any(|item| deck_key(item) == wanted)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Exclusion { title: String, reason: String, key: Option<String> }
 

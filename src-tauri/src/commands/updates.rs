@@ -7,13 +7,14 @@ use std::sync::Mutex;
 use tauri::{ipc::Channel, AppHandle, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 pub struct Available {
     pub version: String,
     pub current: String,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, specta::Type)]
+#[serde(rename = "UpdateProgress")]
 pub struct Progress {
     pub done: u64,
     pub total: Option<u64>,

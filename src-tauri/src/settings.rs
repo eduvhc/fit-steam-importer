@@ -3,7 +3,7 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::RwLock};
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub games_folder: String,

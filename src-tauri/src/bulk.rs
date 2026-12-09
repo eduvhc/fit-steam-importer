@@ -1,7 +1,7 @@
 use crate::{vibepollo::ADDED, Game};
 use serde::Deserialize;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Target { Steam, Vibepollo, Both }
 

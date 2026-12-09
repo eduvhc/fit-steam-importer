@@ -51,11 +51,11 @@ pub(crate) fn load_store(dir: &Path, facts: &[collections::Facts]) -> Result<col
     Ok(store)
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CollectionView { #[serde(flatten)] collection: collections::Collection, members: Vec<String> }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CollectionsView { collections: Vec<CollectionView> }
 

@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const PAGES = [
   ["overview", "Overview", "status setup connected common"],
   ["library", "Library", "games folder scan sort cover size artwork steamgriddb key covers launch test uninstall"],

@@ -21,7 +21,7 @@ pub const ALL_ACTIONS: u64 = LIST | VIEW | LAUNCH;
 pub const ALL: u64 = ALL_INPUTS | CLIPBOARD_SET | CLIPBOARD_READ | FILE_UPLOAD | FILE_DOWNLOAD | SERVER_COMMAND | ALL_ACTIONS;
 pub const GAME_STREAMING: u64 = ALL_ACTIONS | ALL_INPUTS;
 
-#[derive(Serialize, Debug, PartialEq)]
+#[derive(Serialize, Debug, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Client {
     pub uuid: String,
@@ -33,7 +33,7 @@ pub struct Client {
     pub allow_client_commands: bool,
 }
 
-#[derive(Deserialize, Default, Debug)]
+#[derive(Deserialize, Default, Debug, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Change {
     pub uuid: String,

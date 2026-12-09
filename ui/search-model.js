@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 // Title-bar search: games first, then settings. Every query word must appear in the name or its keywords.
 function score(query, label, keywords = "") {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);

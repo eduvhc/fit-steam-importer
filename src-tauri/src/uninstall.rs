@@ -2,7 +2,7 @@ use crate::{steps::{StepId, Tracker}, system::Processes, Game, Result, Text};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     pub kind: String,
@@ -14,7 +14,7 @@ pub struct Item {
     pub note: String,
 }
 
-#[derive(Clone, Debug, Default, Serialize)]
+#[derive(Clone, Debug, Default, Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Plan {
     pub game: String,

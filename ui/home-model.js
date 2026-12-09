@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { PLACES, ACTIONS } from "./words.js";
 export function statusState(game) {
   if (game.cover_issue || game.status === "Needs review") return "attention";

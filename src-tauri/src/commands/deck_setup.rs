@@ -4,7 +4,7 @@ use crate::deck_ssh::{self, Auth, Connection};
 use serde::Serialize;
 use tauri::State;
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct DeckSignIn { auth: String, has_password: bool, has_key: bool }
 

@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { toast } from "./activity.js";
 import { invoke } from "./common.js";
 

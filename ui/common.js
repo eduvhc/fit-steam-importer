@@ -2,6 +2,7 @@ const QUIET = new Set(["library_snapshot", "activity_record", "settings_get", "g
 
 /** An error from a Fit command: `kind` (busy, io, json, network, message) and the plain `message`. */
 export class FitError extends Error {
+  /** @param {import("./bindings").AppError} error */
   constructor({ kind, message }) {
     super(message);
     this.kind = kind;
@@ -11,12 +12,20 @@ export class FitError extends Error {
   }
 }
 
+/** @param {any} error */
 const asFitError = (error) => (error && typeof error === "object" && typeof error.kind === "string" && typeof error.message === "string" ? new FitError(error) : error);
 
+/**
+ * Calls a Fit command (see ui/bindings.ts for every command and its types).
+ * @param {string} command
+ * @param {Record<string, unknown>} [args]
+ * @returns {Promise<any>}
+ */
 export function invoke(command, args) {
-  const reply = window.__TAURI__.core.invoke(command, args).catch((error) => {
+  const reply = window.__TAURI__.core.invoke(command, args).catch((/** @type {unknown} */ error) => {
     throw asFitError(error);
   });
+  /** @type {Element | null | undefined} */
   const button = QUIET.has(command) ? null : globalThis.document?.activeElement?.closest?.("button, [role=menuitem]");
   if (!button?.classList) return reply;
   button.classList.add("pending");
@@ -28,9 +37,15 @@ export function invoke(command, args) {
   reply.then(done, done);
   return reply;
 }
+/** @type {(id: string) => any} */
 export const byId = (id) => document.getElementById(id);
-export const gameKey = (game) => (game.app_id != null ? "app:" + game.app_id : game.target || game.folder);
+/** @param {{ app_id?: number | null, target?: string, folder?: string }} game @returns {string} */
+export const gameKey = (game) => (game.app_id != null ? "app:" + game.app_id : game.target || game.folder || "");
 
+/**
+ * @param {string} heading @param {string} copy @param {string} [accept] @param {string[]} [items]
+ * @returns {Promise<boolean>}
+ */
 export async function confirmAction(heading, copy, accept = "Remove", items = []) {
   const dialog = byId("confirm-dialog");
   byId("confirm-heading").textContent = heading;

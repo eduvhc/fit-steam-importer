@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { showGameMenu, showBulkMenu, setBusy, setMenuCollection } from "./game-menu.js";
 import { renderHeader } from "./game-header.js";
 import { settings, onSettingsChange } from "./settings.js";

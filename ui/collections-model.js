@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const DELETE_LABEL = "Delete collection";
 export const KIND_HINT = "Automatic: fills itself, can't be edited";
 

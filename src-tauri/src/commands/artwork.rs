@@ -43,7 +43,7 @@ pub fn steam_grid(steam: &steam::Steam) -> Result<PathBuf> {
     Ok(steam.shortcuts.parent().ok_or("Missing Steam config folder.")?.join("grid"))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ArtworkOptions { candidates: Vec<artwork::Candidate>, current: Option<String>, matched: Option<String>, sgdb_game: Option<u64>, position: Option<String>, target: Option<u32> }
 

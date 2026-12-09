@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export function initializeTitlebar() {
   if (window.__TAURI_INTERNALS__ && /Windows NT 10/.test(navigator.userAgent)) document.documentElement.classList.add("mica");
   const appWindow = window.__TAURI__.window.getCurrentWindow();

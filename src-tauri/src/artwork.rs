@@ -3,7 +3,7 @@ use crate::{catalog::Catalog, steam::Steam, Game, Result};
 use serde::{Deserialize, Serialize};
 use std::{fs, path::{Path, PathBuf}};
 
-#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind { Capsule, Wide, Hero, Logo, Icon }
 
@@ -37,7 +37,7 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Debug, Serialize, PartialEq)]
+#[derive(Clone, Debug, Serialize, PartialEq, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Candidate {
     pub source: String,

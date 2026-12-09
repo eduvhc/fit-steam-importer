@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { initializeTitlebar } from "./titlebar.js";
 import { renderLibrary, resumedPanel } from "./library.js";
 import { toast } from "./activity.js";

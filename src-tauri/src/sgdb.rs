@@ -7,7 +7,7 @@ pub const BASE: &str = "https://www.steamgriddb.com/api/v2";
 pub const STYLES: &[&str] = &["alternate", "blurred", "white_logo", "material", "no_logo", "official", "white", "black", "custom"];
 pub const NO_KEY: &str = "Add a SteamGridDB API key in Settings → Integrations to browse community artwork.";
 
-#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq)]
+#[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Filters {
     pub styles: Vec<String>,

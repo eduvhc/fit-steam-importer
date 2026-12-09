@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 import { searchGroups, flatResults, moveActive } from "./search-model.js";
 import { searchIndex, openSettingByName } from "./settings.js";
 import { byId, gameKey } from "./common.js";

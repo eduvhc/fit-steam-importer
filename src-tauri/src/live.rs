@@ -1,6 +1,6 @@
 use crate::*;
 use serde::Serialize;
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::{
     collections::{hash_map::DefaultHasher, HashMap},
     hash::{Hash, Hasher},
@@ -13,6 +13,16 @@ use std::{
 use tauri::{Emitter, Manager};
 
 pub const CHANNEL: &str = "fit://delta";
+pub const PRESENCE: &str = "fit://presence";
+pub const DECK: &str = "fit://deck";
+
+/// `fit://presence`: Steam (0), Vibepollo (1) or the network (2) came or went.
+#[derive(Clone, Serialize, specta::Type)]
+pub struct PresenceChange { pub field: u8, pub value: bool }
+
+/// `fit://deck`: the Deck answered or stopped answering.
+#[derive(Clone, Serialize, specta::Type)]
+pub struct DeckReachable { pub online: bool }
 pub const DECK_EVERY: Duration = Duration::from_secs(10);
 /// While the window is hidden or minimised, presence is checked this often instead.
 pub const HIDDEN_EVERY: Duration = Duration::from_secs(30);
@@ -20,7 +30,7 @@ pub const HIDDEN_EVERY: Duration = Duration::from_secs(30);
 pub const CONFIRM: Duration = Duration::from_secs(2);
 pub const DECK_LONGEST: Duration = Duration::from_secs(120);
 
-#[derive(Serialize, Default, Clone)]
+#[derive(Serialize, Default, Clone, specta::Type)]
 pub struct Delta {
     pub seq: u64,
     pub upsert: Vec<Game>,
@@ -28,7 +38,7 @@ pub struct Delta {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<Value>,
+    pub status: Option<Status>,
     pub append: Vec<activity::Activity>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset: Option<Vec<activity::Activity>>,
@@ -45,27 +55,45 @@ pub struct Differ {
     seq: u64,
     games: HashMap<String, String>,
     order: Vec<String>,
-    status: Value,
+    status: Option<Status>,
     log: Vec<String>,
 }
 
 pub type Live = Arc<Mutex<Differ>>;
 
-fn status_of(view: &Snapshot) -> Value {
-    json!({
-        "busy": view.busy,
-        "waiting": view.waiting,
-        "outcome": view.outcome,
-        "progress": view.progress,
-        "prompt": view.prompt,
-        "deck_online": view.deck_online,
-        "steam_running": view.steam_running,
-        "vibepollo_up": view.vibepollo_up,
-        "network_online": view.network_online,
-        "vibepollo_apps": view.vibepollo_apps,
-        "undo": view.undo,
-        "deck_note": view.deck_note,
-    })
+/// The status part of the view, as sent in a delta (camelCase like the snapshot).
+#[derive(Clone, PartialEq, Eq, Serialize, specta::Type)]
+#[serde(rename = "LiveStatus", rename_all = "camelCase")]
+pub struct Status {
+    pub busy: bool,
+    pub waiting: bool,
+    pub outcome: Option<i32>,
+    pub progress: Option<crate::Progress>,
+    pub prompt: Option<crate::Prompt>,
+    pub deck_online: Option<bool>,
+    pub steam_running: Option<bool>,
+    pub vibepollo_up: Option<bool>,
+    pub network_online: Option<bool>,
+    pub vibepollo_apps: Option<usize>,
+    pub undo: Option<u64>,
+    pub deck_note: Option<String>,
+}
+
+fn status_of(view: &Snapshot) -> Status {
+    Status {
+        busy: view.busy,
+        waiting: view.waiting,
+        outcome: view.outcome,
+        progress: view.progress.clone(),
+        prompt: view.prompt.clone(),
+        deck_online: view.deck_online,
+        steam_running: view.steam_running,
+        vibepollo_up: view.vibepollo_up,
+        network_online: view.network_online,
+        vibepollo_apps: view.vibepollo_apps,
+        undo: view.undo,
+        deck_note: view.deck_note.clone(),
+    }
 }
 
 fn entry_id(entry: &activity::Activity) -> String {
@@ -78,7 +106,7 @@ impl Differ {
         view.seq = self.seq;
         self.games = view.games.iter().map(|game| (game.key(), serde_json::to_string(game).unwrap_or_default())).collect();
         self.order = view.games.iter().map(Game::key).collect();
-        self.status = status_of(view);
+        self.status = Some(status_of(view));
         self.log = view.log.iter().map(entry_id).collect();
     }
 
@@ -95,7 +123,7 @@ impl Differ {
         let order: Vec<String> = view.games.iter().map(Game::key).collect();
         if order != self.order { delta.order = Some(order.clone()); }
         let status = status_of(view);
-        if status != self.status { delta.status = Some(status.clone()); }
+        if self.status.as_ref() != Some(&status) { delta.status = Some(status.clone()); }
         let log: Vec<String> = view.log.iter().map(entry_id).collect();
         if log != self.log {
             let kept = self.log.last().and_then(|last| log.iter().rposition(|entry| entry == last));
@@ -110,7 +138,7 @@ impl Differ {
             delta.seq = self.seq;
             self.games = seen;
             self.order = order;
-            self.status = status;
+            self.status = Some(status);
             self.log = log;
         }
         delta
@@ -254,7 +282,7 @@ fn sense(app: &tauri::AppHandle, shared: &Shared, presence: &mut Presence, every
             if let Ok(mut running) = shared.lock() {
                 match field { 0 => running.view.steam_running = Some(value), 1 => running.view.vibepollo_up = Some(value), _ => running.view.network_online = Some(value) }
             }
-            let _ = app.emit("fit://presence", json!({ "field": field, "value": value }));
+            let _ = app.emit(PRESENCE, PresenceChange { field, value });
         }
     }
 }
@@ -341,7 +369,7 @@ pub fn start(app: tauri::AppHandle) {
                 let changed = probe.record(online, Instant::now());
                 if changed {
                     if let Ok(mut running) = shared.lock() { running.view.deck_online = Some(online); }
-                    let _ = app.emit("fit://deck", json!({ "online": online }));
+                    let _ = app.emit(DECK, DeckReachable { online });
                 }
                 if !online { note(&shared, None); }
                 if auto.observe(online, changed) {

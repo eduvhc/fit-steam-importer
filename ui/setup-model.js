@@ -1,3 +1,4 @@
+// @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
 export const SETUP_STEPS = ["steam", "vibepollo", "sgdb", "deck", "folder"];
 
 export function checklist({ integrations = {}, settings = {}, deckOnline = null, folderKind = null, games = 0 } = {}) {

@@ -16,6 +16,7 @@ function Step($name, [scriptblock]$body) {
 
 Step 'cargo test' { & $script:Cargo test --manifest-path $Manifest --locked }
 Step 'cargo clippy' { & $script:Cargo clippy --manifest-path $Manifest --all-targets --locked -- -D warnings }
+Step 'Type check (tsc)' { Push-Location $Repo; try { npx --no-install tsc -p jsconfig.json } finally { Pop-Location } }
 Step 'UI tests' { Push-Location $Repo; try { node --test "ui-tests/*.test.js" } finally { Pop-Location } }
 if (Test-Path (Join-Path $Repo 'node_modules\playwright')) {
     Step 'Screenshots and overflow' {

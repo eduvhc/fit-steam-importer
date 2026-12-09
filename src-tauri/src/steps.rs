@@ -8,7 +8,7 @@ use std::{
 
 pub const CANCELLED: &str = "Cancelled.";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "kebab-case")]
 pub enum StepId { Connect, Read, Plan, Artwork, Shortcuts, Collections, Restart, Verify, Check, Steam, Vibepollo, Forget, DeckQueue, Folder, Leftovers }
 
@@ -39,15 +39,15 @@ impl StepId {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
 pub enum Status { Pending, Running, Done, Failed, Skipped, Cancelled }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Problem { pub title: String, pub hint: String, pub raw: String }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Step {
     pub id: StepId,
@@ -62,7 +62,7 @@ pub struct Step {
     pub problem: Option<Problem>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct Run {
     pub id: u64,
@@ -73,7 +73,7 @@ pub struct Run {
     pub steps: Vec<Step>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Event {
     Start { run: Run },

@@ -13,9 +13,10 @@ export const FIX_LABELS = {
 export const MARKS = { pass: "✓", warn: "!", fail: "✕", skip: "–", running: "…" };
 
 // Errors reach the UI as text. Keep the plain sentence; the technical part stays in the log.
+/** @param {unknown} raw @returns {string} */
 export function cleanError(raw) {
   // A busy reply is already a plain request to wait; keep it word for word.
-  if (raw?.kind === "busy") return raw.message;
+  if (raw instanceof Object && "kind" in raw && raw.kind === "busy" && "message" in raw) return String(raw.message);
   let text = String(raw ?? "").replace(/^Error:\s*/, "").trim();
   const colon = text.indexOf(": ");
   if (colon >= 12 && !/[.!?]/.test(text.slice(0, colon))) text = text.slice(0, colon);
@@ -28,6 +29,8 @@ export function cleanError(raw) {
   if (out.length > 180) out = out.slice(0, 180).replace(/\s+\S*$/, "") + "…";
   return out || "Something went wrong.";
 }
+/** @typedef {{ id?: string, label: string, state: string, detail?: string }} Check */
+/** @param {Check[]} checks @param {boolean} [running] */
 export function summaryOf(checks, running = false) {
   if (running) return "Checking…";
   const bad = checks.filter((check) => check.state === "fail");
@@ -38,6 +41,7 @@ export function summaryOf(checks, running = false) {
   return `${count} ${count === 1 ? "thing needs" : "things need"} attention. Start with ${first.label}.`;
 }
 
+/** @param {{ error?: string, checks?: Check[] }} [context] */
 export function reportContext({ error = "", checks = [] } = {}) {
   const lines = [];
   if (error) lines.push("What failed: " + error);
@@ -48,6 +52,7 @@ export function reportContext({ error = "", checks = [] } = {}) {
   return lines.join("\n");
 }
 
+/** @param {string} error */
 export function defaultTitle(error) {
   const clean = error ? cleanError(error) : "";
   return clean ? clean.split(/[.!?]/)[0].slice(0, 80) : "";
