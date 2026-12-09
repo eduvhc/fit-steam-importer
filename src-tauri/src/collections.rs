@@ -1,7 +1,11 @@
-use crate::Text;
 use crate::Result;
+use crate::Text;
 use serde::{Deserialize, Serialize};
-use std::{collections::{BTreeMap, BTreeSet}, fs, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs,
+    path::Path,
+};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
 #[serde(default, rename_all = "camelCase")]
@@ -35,7 +39,9 @@ pub struct Rule {
 }
 
 impl Rule {
-    fn is_empty(&self) -> bool { self.chips.is_empty() && self.mode.is_empty() }
+    fn is_empty(&self) -> bool {
+        self.chips.is_empty() && self.mode.is_empty()
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, PartialEq, specta::Type)]
@@ -90,7 +96,20 @@ const GROUPS: &[(&str, &[&str])] = &[
     ("Single-player", &["single-player", "singleplayer"]),
 ];
 
-const SOFTWARE: &[&str] = &["utilities", "software", "video production", "audio production", "design & illustration", "animation & modeling", "photo editing", "web publishing", "game development", "software training", "education", "accounting"];
+const SOFTWARE: &[&str] = &[
+    "utilities",
+    "software",
+    "video production",
+    "audio production",
+    "design & illustration",
+    "animation & modeling",
+    "photo editing",
+    "web publishing",
+    "game development",
+    "software training",
+    "education",
+    "accounting",
+];
 
 pub fn kind_of(meta: &Meta) -> String {
     let software = !meta.genres.is_empty() && meta.genres.iter().all(|genre| SOFTWARE.contains(&genre.trim().to_lowercase().as_str()));
@@ -102,7 +121,9 @@ pub fn search_terms(name: &str) -> Vec<String> {
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut terms = vec![name.to_owned(), clean.clone()];
     for cut in [" - ", ":"] {
-        if let Some((head, _)) = clean.split_once(cut) { terms.push(head.trim().to_owned()); }
+        if let Some((head, _)) = clean.split_once(cut) {
+            terms.push(head.trim().to_owned());
+        }
     }
     terms.dedup();
     terms
@@ -113,10 +134,14 @@ pub fn normalize(meta: &Meta) -> BTreeSet<String> {
     for raw in meta.genres.iter().chain(&meta.categories).chain(&meta.tags) {
         let word = raw.trim().to_lowercase();
         for (name, aliases) in GROUPS {
-            if aliases.contains(&word.as_str()) { found.insert((*name).to_owned()); }
+            if aliases.contains(&word.as_str()) {
+                found.insert((*name).to_owned());
+            }
         }
     }
-    if found.contains("Action") && found.contains("Adventure") { found.insert("Action-Adventure".into()); }
+    if found.contains("Action") && found.contains("Adventure") {
+        found.insert("Action-Adventure".into());
+    }
     found
 }
 
@@ -133,7 +158,9 @@ fn chip_matches(chip: &Chip, facts: &Facts) -> bool {
 }
 
 fn matches(rule: &Rule, facts: &Facts) -> bool {
-    if rule.chips.is_empty() { return false; }
+    if rule.chips.is_empty() {
+        return false;
+    }
     if rule.mode == "any" { rule.chips.iter().any(|chip| chip_matches(chip, facts)) } else { rule.chips.iter().all(|chip| chip_matches(chip, facts)) }
 }
 
@@ -146,7 +173,9 @@ pub fn migrate_dynamic(store: &mut Store, facts: &[Facts]) -> bool {
     let mut changed = false;
     for collection in store.collections.iter_mut().filter(|collection| collection.dynamic) {
         collection.rule.chips.retain(|chip| matches!(chip.field.as_str(), "tag" | "kind" | "vibepollo" | "deck") && !chip.value.is_empty());
-        if facts.is_empty() || (!tagged && collection.rule.chips.iter().any(|chip| chip.field == "tag")) { continue; }
+        if facts.is_empty() || (!tagged && collection.rule.chips.iter().any(|chip| chip.field == "tag")) {
+            continue;
+        }
         collection.games = facts.iter().filter(|item| item.kind == "game" && matches(&collection.rule, item)).map(|item| item.key.clone()).collect();
         collection.dynamic = false;
         collection.rule = Rule::default();
@@ -154,7 +183,6 @@ pub fn migrate_dynamic(store: &mut Store, facts: &[Facts]) -> bool {
     }
     changed
 }
-
 
 pub fn slug(name: &str) -> String {
     let base: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
@@ -166,8 +194,12 @@ pub fn sanitize(mut store: Store) -> Store {
     let mut seen = BTreeSet::new();
     store.collections.retain_mut(|collection| {
         collection.name = collection.name.trim().chars().filter(|c| !c.is_control()).take(60).collect();
-        if collection.name.is_empty() { return false; }
-        if collection.id.is_empty() || !collection.id.starts_with("fit-c-") { collection.id = slug(&collection.name); }
+        if collection.name.is_empty() {
+            return false;
+        }
+        if collection.id.is_empty() || !collection.id.starts_with("fit-c-") {
+            collection.id = slug(&collection.name);
+        }
         let mut keys = BTreeSet::new();
         collection.games.retain(|key| keys.insert(key.clone()));
         seen.insert(collection.id.clone())
@@ -181,7 +213,9 @@ pub const BROKEN: &str = ".broken";
 /// Reads a JSON file. A damaged file is copied to `<name>.broken` first, so starting over never loses it.
 pub fn load<T: Default + for<'a> Deserialize<'a>>(file: &Path) -> T {
     let Ok(bytes) = fs::read(file) else { return T::default() };
-    if let Ok(value) = serde_json::from_slice(&bytes) { value } else {
+    if let Ok(value) = serde_json::from_slice(&bytes) {
+        value
+    } else {
         keep_broken(file, &bytes);
         T::default()
     }
@@ -191,7 +225,9 @@ pub fn keep_broken(file: &Path, bytes: &[u8]) {
     let mut name = file.as_os_str().to_owned();
     name.push(BROKEN);
     let copy = std::path::PathBuf::from(name);
-    if fs::read(&copy).ok().as_deref() != Some(bytes) { let _ = crate::system::write_atomic(&copy, bytes); }
+    if fs::read(&copy).ok().as_deref() != Some(bytes) {
+        let _ = crate::system::write_atomic(&copy, bytes);
+    }
 }
 
 pub fn save<T: Serialize>(file: &Path, value: &T) -> Result<()> {
@@ -199,8 +235,12 @@ pub fn save<T: Serialize>(file: &Path, value: &T) -> Result<()> {
 }
 
 pub fn excluded(title: &str, steam_kind: Option<&str>, game_key: Option<&str>, settings: &crate::settings::Settings) -> Option<&'static str> {
-    if settings.deck_excluded.iter().any(|name| name.eq_ignore_ascii_case(title.trim())) { return Some("Excluded app"); }
-    if game_key.is_some_and(|key| settings.deck_excluded_games.iter().any(|item| item == key)) { return Some("Excluded game"); }
+    if settings.deck_excluded.iter().any(|name| name.eq_ignore_ascii_case(title.trim())) {
+        return Some("Excluded app");
+    }
+    if game_key.is_some_and(|key| settings.deck_excluded_games.iter().any(|item| item == key)) {
+        return Some("Excluded game");
+    }
     if steam_kind.is_some_and(|kind| !kind.is_empty() && kind != "game") && !settings.deck_included.iter().any(|name| name.eq_ignore_ascii_case(title.trim())) {
         return Some("Not a game on Steam");
     }
@@ -280,11 +320,14 @@ mod tests {
 
     #[test]
     fn stores_are_sanitized() {
-        let store = sanitize(Store { collections: vec![
-            Collection { name: "  Shooters ".into(), games: vec!["a".into(), "a".into()], ..Collection::default() },
-            Collection { name: "Shooters".into(), ..Collection::default() },
-            Collection { name: " ".into(), ..Collection::default() },
-        ], ..Store::default() });
+        let store = sanitize(Store {
+            collections: vec![
+                Collection { name: "  Shooters ".into(), games: vec!["a".into(), "a".into()], ..Collection::default() },
+                Collection { name: "Shooters".into(), ..Collection::default() },
+                Collection { name: " ".into(), ..Collection::default() },
+            ],
+            ..Store::default()
+        });
         assert_eq!(store.collections.len(), 1);
         let first = &store.collections[0];
         assert_eq!((first.name.as_str(), first.games.len()), ("Shooters", 1));

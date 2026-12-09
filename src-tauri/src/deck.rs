@@ -1,6 +1,10 @@
 use crate::Text;
-use crate::{artwork::Kind, steps::{StepId, Tracker}, Result};
-use serde_json::{json, Value};
+use crate::{
+    Result,
+    artwork::Kind,
+    steps::{StepId, Tracker},
+};
+use serde_json::{Value, json};
 
 pub const MARKER: &str = "fit-steam-importer";
 pub const FLATPAK: &str = "com.moonlight_stream.Moonlight";
@@ -11,7 +15,11 @@ pub const STEAM_COLLECTION: &str = "fit-pc-steam";
 pub const LOCAL_COLLECTION: &str = "fit-pc-local";
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Node { Obj(Vec<(String, Node)>), Str(String), Int(u32) }
+pub enum Node {
+    Obj(Vec<(String, Node)>),
+    Str(String),
+    Int(u32),
+}
 
 type Fields = Vec<(String, Node)>;
 
@@ -23,12 +31,16 @@ fn text(bytes: &[u8], pos: &mut usize) -> Result<String> {
 }
 
 fn object(bytes: &[u8], pos: &mut usize, depth: u8) -> Result<Fields> {
-    if depth > 8 { return Err("shortcuts.vdf is nested too deeply.".into()); }
+    if depth > 8 {
+        return Err("shortcuts.vdf is nested too deeply.".into());
+    }
     let mut fields = Vec::new();
     loop {
         let kind = *bytes.get(*pos).ok_or("shortcuts.vdf is truncated.")?;
         *pos += 1;
-        if kind == 8 { return Ok(fields); }
+        if kind == 8 {
+            return Ok(fields);
+        }
         let key = text(bytes, pos)?;
         let node = match kind {
             0 => Node::Obj(object(bytes, pos, depth + 1)?),
@@ -45,11 +57,19 @@ fn object(bytes: &[u8], pos: &mut usize, depth: u8) -> Result<Fields> {
 }
 
 pub fn parse_shortcuts(bytes: &[u8]) -> Result<Vec<Fields>> {
-    if bytes.is_empty() { return Ok(Vec::new()); }
+    if bytes.is_empty() {
+        return Ok(Vec::new());
+    }
     let mut pos = 0;
     let root = object(bytes, &mut pos, 0)?;
     Ok(root.into_iter().find(|(key, _)| key.eq_ignore_ascii_case("shortcuts")).map_or_default(|(_, node)| match node {
-        Node::Obj(list) => list.into_iter().filter_map(|(_, entry)| match entry { Node::Obj(fields) => Some(fields), _ => None }).collect(),
+        Node::Obj(list) => list
+            .into_iter()
+            .filter_map(|(_, entry)| match entry {
+                Node::Obj(fields) => Some(fields),
+                _ => None,
+            })
+            .collect(),
         _ => Vec::new(),
     }))
 }
@@ -57,9 +77,26 @@ pub fn parse_shortcuts(bytes: &[u8]) -> Result<Vec<Fields>> {
 fn write_object(out: &mut Vec<u8>, fields: &[(String, Node)]) {
     for (key, node) in fields {
         match node {
-            Node::Obj(children) => { out.push(0); out.extend(key.as_bytes()); out.push(0); write_object(out, children); out.push(8); }
-            Node::Str(value) => { out.push(1); out.extend(key.as_bytes()); out.push(0); out.extend(value.as_bytes()); out.push(0); }
-            Node::Int(value) => { out.push(2); out.extend(key.as_bytes()); out.push(0); out.extend(value.to_le_bytes()); }
+            Node::Obj(children) => {
+                out.push(0);
+                out.extend(key.as_bytes());
+                out.push(0);
+                write_object(out, children);
+                out.push(8);
+            }
+            Node::Str(value) => {
+                out.push(1);
+                out.extend(key.as_bytes());
+                out.push(0);
+                out.extend(value.as_bytes());
+                out.push(0);
+            }
+            Node::Int(value) => {
+                out.push(2);
+                out.extend(key.as_bytes());
+                out.push(0);
+                out.extend(value.to_le_bytes());
+            }
         }
     }
 }
@@ -76,24 +113,43 @@ fn field<'a>(fields: &'a [(String, Node)], name: &str) -> Option<&'a Node> {
     fields.iter().find(|(key, _)| key.eq_ignore_ascii_case(name)).map(|(_, node)| node)
 }
 
-pub fn owned(fields: &[(String, Node)]) -> bool { field(fields, "DevkitGameID") == Some(&Node::Str(MARKER.into())) }
-
-fn appid_of(fields: &[(String, Node)]) -> Option<u32> {
-    match field(fields, "appid") { Some(Node::Int(id)) => Some(*id), _ => None }
+pub fn owned(fields: &[(String, Node)]) -> bool {
+    field(fields, "DevkitGameID") == Some(&Node::Str(MARKER.into()))
 }
 
-pub fn appid(title: &str) -> u32 { crc32fast::hash(format!("{EXE}{title}").as_bytes()) | 0x8000_0000 }
+fn appid_of(fields: &[(String, Node)]) -> Option<u32> {
+    match field(fields, "appid") {
+        Some(Node::Int(id)) => Some(*id),
+        _ => None,
+    }
+}
 
-fn quoted(value: &str) -> String { format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\"")) }
+pub fn appid(title: &str) -> u32 {
+    crc32fast::hash(format!("{EXE}{title}").as_bytes()) | 0x8000_0000
+}
+
+fn quoted(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
 
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct Stream { pub resolution: String, pub fps: String, pub bitrate: String }
+pub struct Stream {
+    pub resolution: String,
+    pub fps: String,
+    pub bitrate: String,
+}
 
 pub fn launch_options(host: &str, title: &str, stream: &Stream) -> String {
     let mut options = format!("run {FLATPAK} stream {} {}", quoted(host), quoted(title));
-    if !stream.resolution.is_empty() { options.push_str(&format!(" --resolution {}", stream.resolution)); }
-    if !stream.fps.is_empty() { options.push_str(&format!(" --fps {}", stream.fps)); }
-    if !stream.bitrate.is_empty() { options.push_str(&format!(" --bitrate {}", stream.bitrate)); }
+    if !stream.resolution.is_empty() {
+        options.push_str(&format!(" --resolution {}", stream.resolution));
+    }
+    if !stream.fps.is_empty() {
+        options.push_str(&format!(" --fps {}", stream.fps));
+    }
+    if !stream.bitrate.is_empty() {
+        options.push_str(&format!(" --bitrate {}", stream.bitrate));
+    }
     options.push_str(" --quit-after");
     options
 }
@@ -130,7 +186,12 @@ pub fn shortcut(wanted: &Wanted, host: &str, stream: &Stream, collection: &str) 
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub struct Merge { pub entries: Vec<Fields>, pub added: usize, pub updated: usize, pub removed: Vec<u32> }
+pub struct Merge {
+    pub entries: Vec<Fields>,
+    pub added: usize,
+    pub updated: usize,
+    pub removed: Vec<u32>,
+}
 
 /// Fields Steam on the Deck maintains itself (it adds `sortas` and updates `LastPlayTime` when it rewrites shortcuts.vdf).
 /// They are not Fit's to compare or overwrite, otherwise every shortcut looks changed after Steam touches the file.
@@ -155,7 +216,10 @@ pub fn merge(existing: Vec<Fields>, wanted: Vec<Fields>) -> Merge {
     let mut result = Merge::default();
     let mut previous = Vec::new();
     for fields in existing {
-        if !owned(&fields) { result.entries.push(fields); continue; }
+        if !owned(&fields) {
+            result.entries.push(fields);
+            continue;
+        }
         match appid_of(&fields) {
             Some(id) if wanted_ids.contains(&id) => previous.push(fields),
             Some(id) => result.removed.push(id),
@@ -164,19 +228,26 @@ pub fn merge(existing: Vec<Fields>, wanted: Vec<Fields>) -> Merge {
     }
     for fields in wanted {
         let id = appid_of(&fields);
-        if result.entries.iter().any(|kept| appid_of(kept) == id) { continue; }
+        if result.entries.iter().any(|kept| appid_of(kept) == id) {
+            continue;
+        }
         match previous.iter().find(|old| appid_of(old) == id) {
-            None => { result.added += 1; result.entries.push(fields); }
+            None => {
+                result.added += 1;
+                result.entries.push(fields);
+            }
             Some(old) if managed(old) == managed(&fields) => result.entries.push(old.clone()),
-            Some(old) => { result.updated += 1; result.entries.push(keep_steam_fields(old, fields)); }
+            Some(old) => {
+                result.updated += 1;
+                result.entries.push(keep_steam_fields(old, fields));
+            }
         }
     }
     result
 }
 
 pub fn namespace_version(text: &str) -> u64 {
-    serde_json::from_str::<Vec<Value>>(text).unwrap_or_default().iter().find(|item| item[0] == 1)
-        .and_then(|item| item[1].as_str().and_then(|value| value.parse().ok())).unwrap_or(0)
+    serde_json::from_str::<Vec<Value>>(text).unwrap_or_default().iter().find(|item| item[0] == 1).and_then(|item| item[1].as_str().and_then(|value| value.parse().ok())).unwrap_or(0)
 }
 
 pub fn collections(text: &str, wanted: &[(&str, &str, Vec<u32>)], now: u64, floor: u64) -> Result<(String, u64)> {
@@ -211,10 +282,17 @@ pub fn moonlight_host(conf: &str) -> Option<String> {
     let mut section = "";
     let mut found = None;
     for line in conf.lines().map(str::trim) {
-        if line.starts_with('[') { section = line; continue; }
-        if section != "[hosts]" { continue; }
+        if line.starts_with('[') {
+            section = line;
+            continue;
+        }
+        if section != "[hosts]" {
+            continue;
+        }
         let Some((key, value)) = line.split_once('=') else { continue };
-        if key.ends_with("\\hostname") && !value.trim().is_empty() && found.is_none() { found = Some(value.trim().trim_matches('"').to_owned()); }
+        if key.ends_with("\\hostname") && !value.trim().is_empty() && found.is_none() {
+            found = Some(value.trim().trim_matches('"').to_owned());
+        }
     }
     found
 }
@@ -231,23 +309,35 @@ pub trait Files {
     fn shell(&self, script: &str) -> Result<String>;
 }
 
-fn sh(path: &str) -> String { format!("\"$HOME\"/'{}'", path.replace('\'', "'\\''")) }
+fn sh(path: &str) -> String {
+    format!("\"$HOME\"/'{}'", path.replace('\'', "'\\''"))
+}
 
-pub struct Ssh { pub target: String, pub connection: crate::deck_ssh::Connection }
+pub struct Ssh {
+    pub target: String,
+    pub connection: crate::deck_ssh::Connection,
+}
 
 impl Ssh {
     pub fn new(user: &str, host: &str) -> Result<Self> {
         Ok(Self::with(crate::deck_ssh::Connection::from_settings(user, host)?))
     }
 
-    pub fn with(connection: crate::deck_ssh::Connection) -> Self { Self { target: connection.target(), connection } }
+    pub fn with(connection: crate::deck_ssh::Connection) -> Self {
+        Self { target: connection.target(), connection }
+    }
 
-    fn call(&self, script: &str, input: &[u8]) -> Result<Vec<u8>> { self.connection.run(script, input) }
+    fn call(&self, script: &str, input: &[u8]) -> Result<Vec<u8>> {
+        self.connection.run(script, input)
+    }
 }
 impl Files for Ssh {
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>> {
         let output = self.call(&format!("f={}; if [ -f \"$f\" ]; then printf 1; cat \"$f\"; else printf 0; fi", sh(path)), &[])?;
-        Ok(match output.split_first() { Some((b'1', rest)) => Some(rest.to_vec()), _ => None })
+        Ok(match output.split_first() {
+            Some((b'1', rest)) => Some(rest.to_vec()),
+            _ => None,
+        })
     }
 
     fn write(&self, path: &str, bytes: &[u8]) -> Result<()> {
@@ -271,23 +361,44 @@ pub struct Config {
 }
 
 #[derive(Debug, Default, PartialEq)]
-pub struct Report { pub user: String, pub host: String, pub added: usize, pub updated: usize, pub removed: usize, pub artwork: usize }
+pub struct Report {
+    pub user: String,
+    pub host: String,
+    pub added: usize,
+    pub updated: usize,
+    pub removed: usize,
+    pub artwork: usize,
+}
 
 pub fn user_id(files: &dyn Files) -> Result<String> {
     let found = files.shell("ls -t \"$HOME\"/.local/share/Steam/userdata/*/config/localconfig.vdf 2>/dev/null | head -1")?;
-    found.trim().split("/userdata/").nth(1).and_then(|rest| rest.split('/').next())
+    found
+        .trim()
+        .split("/userdata/")
+        .nth(1)
+        .and_then(|rest| rest.split('/').next())
         .filter(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()) && *id != "0")
-        .map(str::to_owned).ok_or_else(|| "No signed-in Steam account was found on the Deck.".into())
+        .map(str::to_owned)
+        .ok_or_else(|| "No signed-in Steam account was found on the Deck.".into())
 }
 
 pub fn host(files: &dyn Files, config: &Config) -> Result<String> {
-    if !config.moonlight_host.trim().is_empty() { return Ok(config.moonlight_host.trim().to_owned()); }
+    if !config.moonlight_host.trim().is_empty() {
+        return Ok(config.moonlight_host.trim().to_owned());
+    }
     let conf = files.read(MOONLIGHT_CONF)?.ok_or("Moonlight is not set up on the Deck. Install it from Discover and pair it with this PC.")?;
     moonlight_host(&String::from_utf8_lossy(&conf)).ok_or_else(|| "Moonlight on the Deck has no paired PC yet.".into())
 }
 
 pub fn names(entries: &[Fields], ids: &[u32]) -> Vec<String> {
-    ids.iter().filter_map(|id| entries.iter().find(|fields| appid_of(fields) == Some(*id)).and_then(|fields| fields.iter().find(|(key, _)| key == "AppName")).and_then(|(_, node)| match node { Node::Str(name) => Some(name.clone()), _ => None })).collect()
+    ids.iter()
+        .filter_map(|id| {
+            entries.iter().find(|fields| appid_of(fields) == Some(*id)).and_then(|fields| fields.iter().find(|(key, _)| key == "AppName")).and_then(|(_, node)| match node {
+                Node::Str(name) => Some(name.clone()),
+                _ => None,
+            })
+        })
+        .collect()
 }
 
 fn describe_plan(tracker: &mut Tracker, existing: &[Fields], wanted: &[Fields], merged: &Merge) {
@@ -295,7 +406,9 @@ fn describe_plan(tracker: &mut Tracker, existing: &[Fields], wanted: &[Fields], 
     let mut updated = Vec::new();
     for fields in wanted {
         let Some(id) = appid_of(fields) else { continue };
-        if !merged.entries.iter().any(|kept| kept == fields) { continue; }
+        if !merged.entries.iter().any(|kept| kept == fields) {
+            continue;
+        }
         match existing.iter().find(|old| owned(old) && appid_of(old) == Some(id)) {
             None => added.push(id),
             Some(old) if old != fields => updated.push(id),
@@ -303,7 +416,9 @@ fn describe_plan(tracker: &mut Tracker, existing: &[Fields], wanted: &[Fields], 
         }
     }
     for (label, list) in [("Add", names(wanted, &added)), ("Update", names(wanted, &updated)), ("Remove", names(existing, &merged.removed))] {
-        if !list.is_empty() { tracker.detail(format!("{label}: {}", list.join(", "))); }
+        if !list.is_empty() {
+            tracker.detail(format!("{label}: {}", list.join(", ")));
+        }
     }
 }
 
@@ -314,7 +429,11 @@ fn describe_state(tracker: &mut Tracker, user: &str, existing: &[Fields]) {
 }
 
 pub fn connect(tracker: &mut Tracker, deck: &dyn crate::system::Deck, user: &str, address: &str) -> Result<Box<dyn Files + Send>> {
-    let source = match crate::settings::current().deck_auth { crate::settings::DeckAuth::Password => "password", crate::settings::DeckAuth::Key => "Fit's own key", crate::settings::DeckAuth::Agent => "key from SSH agent" };
+    let source = match crate::settings::current().deck_auth {
+        crate::settings::DeckAuth::Password => "password",
+        crate::settings::DeckAuth::Key => "Fit's own key",
+        crate::settings::DeckAuth::Agent => "key from SSH agent",
+    };
     let target = format!("{user}@{address} · {source}");
     tracker.begin(StepId::Connect, target.clone())?;
     tracker.detail(format!("Host: {user}@{address}"));
@@ -393,7 +512,10 @@ pub fn sync_tracked(files: &dyn Files, wanted: &[Wanted], config: &Config, now: 
     let collections_text = files.read(&collections_path)?.unwrap_or_default();
     let namespaces_text = files.read(&namespaces_path)?.unwrap_or_default();
     for (name, bytes) in [("shortcuts.vdf", &original), ("cloud-storage-namespace-1.json", &collections_text), ("cloud-storage-namespaces.json", &namespaces_text)] {
-        if !bytes.is_empty() { files.write(&format!("{BACKUP}/{name}"), bytes)?; tracker.detail(format!("Backed up {name}")); }
+        if !bytes.is_empty() {
+            files.write(&format!("{BACKUP}/{name}"), bytes)?;
+            tracker.detail(format!("Backed up {name}"));
+        }
     }
     let shortcuts = shortcuts_for(wanted, &host, config);
     let existing = parse_shortcuts(&original)?;
@@ -430,18 +552,21 @@ pub fn sync_tracked(files: &dyn Files, wanted: &[Wanted], config: &Config, now: 
     tracker.done(format!("{} shortcuts · {}", merged.entries.len(), crate::steps::bytes(written.len() as u64)));
     tracker.begin(StepId::Collections, "")?;
     let ids = |steam: bool| if config.kind_collections { wanted.iter().filter(|item| item.steam == steam).map(|item| appid(&item.title)).collect::<Vec<_>>() } else { Vec::new() };
-    let mut lists: Vec<(&str, &str, Vec<u32>)> = vec![
-        (STEAM_COLLECTION, &config.steam_collection, ids(true)),
-        (LOCAL_COLLECTION, &config.local_collection, ids(false)),
-    ];
+    let mut lists: Vec<(&str, &str, Vec<u32>)> = vec![(STEAM_COLLECTION, &config.steam_collection, ids(true)), (LOCAL_COLLECTION, &config.local_collection, ids(false))];
     for (id, name, titles) in &config.extra {
         lists.push((id, name, titles.iter().filter(|title| wanted.iter().any(|item| &item.title == *title)).map(|title| appid(title)).collect()));
     }
-    for id in &config.removed { lists.push((id, "", Vec::new())); }
+    for id in &config.removed {
+        lists.push((id, "", Vec::new()));
+    }
     let (collections_json, version) = collections(&String::from_utf8_lossy(&collections_text), &lists, now, namespace_version(&String::from_utf8_lossy(&namespaces_text)))?;
     files.write(&collections_path, collections_json.as_bytes())?;
     files.write(&namespaces_path, namespaces(&String::from_utf8_lossy(&namespaces_text), version).as_bytes())?;
-    for (_, name, apps) in &lists { if !name.is_empty() { tracker.detail(format!("{name}: {} game(s)", apps.len())); } }
+    for (_, name, apps) in &lists {
+        if !name.is_empty() {
+            tracker.detail(format!("{name}: {} game(s)", apps.len()));
+        }
+    }
     tracker.done(format!("{} collection(s) · version {version}", lists.len()));
     tracker.begin(StepId::Restart, "")?;
     if game_running(files)? {
@@ -459,21 +584,36 @@ mod tests {
     use std::{cell::RefCell, collections::BTreeMap};
 
     #[derive(Default)]
-    struct Fake { files: RefCell<BTreeMap<String, Vec<u8>>>, commands: RefCell<Vec<String>>, game: std::cell::Cell<bool> }
+    struct Fake {
+        files: RefCell<BTreeMap<String, Vec<u8>>>,
+        commands: RefCell<Vec<String>>,
+        game: std::cell::Cell<bool>,
+    }
 
     impl Files for Fake {
-        fn read(&self, path: &str) -> Result<Option<Vec<u8>>> { Ok(self.files.borrow().get(path).cloned()) }
-        fn write(&self, path: &str, bytes: &[u8]) -> Result<()> { self.files.borrow_mut().insert(path.into(), bytes.to_vec()); Ok(()) }
+        fn read(&self, path: &str) -> Result<Option<Vec<u8>>> {
+            Ok(self.files.borrow().get(path).cloned())
+        }
+        fn write(&self, path: &str, bytes: &[u8]) -> Result<()> {
+            self.files.borrow_mut().insert(path.into(), bytes.to_vec());
+            Ok(())
+        }
         fn shell(&self, script: &str) -> Result<String> {
             self.commands.borrow_mut().push(script.into());
-            if script == GAME_RUNNING && self.game.get() { return Ok("running".into()); }
+            if script == GAME_RUNNING && self.game.get() {
+                return Ok("running".into());
+            }
             Ok(if script.starts_with("ls -t") { "/home/deck/.local/share/Steam/userdata/4242/config/localconfig.vdf\n".into() } else { String::new() })
         }
     }
 
     fn user_shortcut() -> Fields {
-        vec![("appid".into(), Node::Int(0x8000_0001)), ("AppName".into(), Node::Str("Emulator".into())), ("Exe".into(), Node::Str("/usr/bin/emu".into())),
-            ("tags".into(), Node::Obj(vec![("0".into(), Node::Str("Mine".into()))]))]
+        vec![
+            ("appid".into(), Node::Int(0x8000_0001)),
+            ("AppName".into(), Node::Str("Emulator".into())),
+            ("Exe".into(), Node::Str("/usr/bin/emu".into())),
+            ("tags".into(), Node::Obj(vec![("0".into(), Node::Str("Mine".into()))])),
+        ]
     }
 
     fn png() -> Vec<u8> {
@@ -482,9 +622,13 @@ mod tests {
         bytes
     }
 
-    fn wanted(title: &str, steam: bool) -> Wanted { Wanted { title: title.into(), steam, art: vec![(Kind::Capsule, png())] } }
+    fn wanted(title: &str, steam: bool) -> Wanted {
+        Wanted { title: title.into(), steam, art: vec![(Kind::Capsule, png())] }
+    }
 
-    fn config() -> Config { Config { steam_collection: "PC · Steam".into(), local_collection: "PC · Non-Steam".into(), kind_collections: true, ..Config::default() } }
+    fn config() -> Config {
+        Config { steam_collection: "PC · Steam".into(), local_collection: "PC · Non-Steam".into(), kind_collections: true, ..Config::default() }
+    }
 
     #[test]
     fn vdf_round_trips_and_ids_are_stable() {
@@ -511,7 +655,9 @@ mod tests {
         let fresh = vec![shortcut(&wanted("Hades", false), "PC", &stream, "PC · Non-Steam")];
         let mut on_deck = fresh[0].clone();
         on_deck.insert(on_deck.len() - 1, ("sortas".into(), Node::Str(String::new())));
-        if let Some(slot) = on_deck.iter_mut().find(|(key, _)| key == "LastPlayTime") { slot.1 = Node::Int(1_700_000_000); }
+        if let Some(slot) = on_deck.iter_mut().find(|(key, _)| key == "LastPlayTime") {
+            slot.1 = Node::Int(1_700_000_000);
+        }
         let merged = merge(vec![on_deck.clone()], fresh.clone());
         assert_eq!((merged.added, merged.updated, merged.removed.len()), (0, 0, 0));
         assert_eq!(merged.entries, vec![on_deck.clone()], "Steam's own fields are kept as they are");
@@ -535,7 +681,9 @@ mod tests {
         let mut entries = parse_shortcuts(&fake.files.borrow()[&path]).unwrap();
         for entry in &mut entries {
             entry.insert(entry.len() - 1, ("sortas".into(), Node::Str(String::new())));
-            if let Some(slot) = entry.iter_mut().find(|(key, _)| key == "LastPlayTime") { slot.1 = Node::Int(1_796_000_000); }
+            if let Some(slot) = entry.iter_mut().find(|(key, _)| key == "LastPlayTime") {
+                slot.1 = Node::Int(1_796_000_000);
+            }
         }
         fake.write(&path, &write_shortcuts(&entries)).unwrap();
         let plan = preview(&fake, &games, &config()).unwrap();
@@ -546,10 +694,10 @@ mod tests {
     fn merge_only_touches_owned_entries() {
         let old_one = shortcut(&wanted("Old", false), "PC", &Stream::default(), "x");
         let kept = shortcut(&wanted("Hades", true), "PC", &Stream::default(), "PC · Steam");
-        let result = merge(vec![user_shortcut(), old_one, kept.clone()], vec![
-            shortcut(&wanted("Hades", true), "NEWPC", &Stream::default(), "PC · Steam"),
-            shortcut(&wanted("Stellar Blade", false), "NEWPC", &Stream::default(), "PC · Non-Steam"),
-        ]);
+        let result = merge(
+            vec![user_shortcut(), old_one, kept.clone()],
+            vec![shortcut(&wanted("Hades", true), "NEWPC", &Stream::default(), "PC · Steam"), shortcut(&wanted("Stellar Blade", false), "NEWPC", &Stream::default(), "PC · Non-Steam")],
+        );
         assert_eq!((result.added, result.updated, result.removed.clone()), (1, 1, vec![appid("Old")]));
         assert_eq!(result.entries[0], user_shortcut());
         assert_eq!(result.entries.len(), 3);
@@ -615,9 +763,13 @@ mod tests {
     fn steam_on_the_deck_is_not_restarted_while_a_game_runs() {
         let fake = Fake::default();
         let base = ".local/share/Steam/userdata/4242/config";
-        fake.write(MOONLIGHT_CONF, br"[hosts]
+        fake.write(
+            MOONLIGHT_CONF,
+            br"[hosts]
 1\hostname=GAMING-PC
-").unwrap();
+",
+        )
+        .unwrap();
         fake.write(&format!("{base}/shortcuts.vdf"), &write_shortcuts(&[user_shortcut()])).unwrap();
         fake.game.set(true);
         sync(&fake, &[wanted("Hades", true)], &config(), 7).unwrap();

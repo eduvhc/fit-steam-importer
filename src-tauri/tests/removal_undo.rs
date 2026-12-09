@@ -1,5 +1,5 @@
-use fit::{system::Request, undo, Game, Result};
-use serde_json::{json, Value};
+use fit::{Game, Result, system::Request, undo};
+use serde_json::{Value, json};
 use std::{fs, path::PathBuf};
 
 fn shortcut(id: u32) -> Game {
@@ -42,7 +42,10 @@ fn nothing_is_put_back_when_steam_changed_in_between() {
     assert_eq!(fs::read(&vdf).unwrap(), b"someone else changed it");
 }
 
-struct Recorder { apps: Vec<Value>, posts: Vec<Value> }
+struct Recorder {
+    apps: Vec<Value>,
+    posts: Vec<Value>,
+}
 
 impl Request for Recorder {
     fn request(&mut self, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {

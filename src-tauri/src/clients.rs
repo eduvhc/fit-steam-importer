@@ -1,7 +1,6 @@
-use crate::{system::Request, vibepollo::Api, Result};
+use crate::{Result, system::Request, vibepollo::Api};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-
+use serde_json::{Value, json};
 
 pub const INPUT_CONTROLLER: u64 = 256;
 pub const INPUT_TOUCH: u64 = 512;
@@ -56,37 +55,51 @@ fn certs(data: &Value) -> Result<&Vec<Value>> {
 }
 
 pub fn parse(data: &Value) -> Result<Vec<Client>> {
-    Ok(certs(data)?.iter().filter_map(|cert| {
-        let uuid = cert["uuid"].as_str().filter(|uuid| !uuid.is_empty())?.to_owned();
-        Some(Client {
-            uuid,
-            name: cert["name"].as_str().unwrap_or_default().to_owned(),
-            connected: cert["connected"].as_bool().unwrap_or(false),
-            last_seen: last_seen(&cert["last_seen"]),
-            perm: number(&cert["perm"]).unwrap_or(0),
-            display_mode: cert["display_mode"].as_str().unwrap_or_default().to_owned(),
-            allow_client_commands: cert["allow_client_commands"].as_bool().unwrap_or(true),
+    Ok(certs(data)?
+        .iter()
+        .filter_map(|cert| {
+            let uuid = cert["uuid"].as_str().filter(|uuid| !uuid.is_empty())?.to_owned();
+            Some(Client {
+                uuid,
+                name: cert["name"].as_str().unwrap_or_default().to_owned(),
+                connected: cert["connected"].as_bool().unwrap_or(false),
+                last_seen: last_seen(&cert["last_seen"]),
+                perm: number(&cert["perm"]).unwrap_or(0),
+                display_mode: cert["display_mode"].as_str().unwrap_or_default().to_owned(),
+                allow_client_commands: cert["allow_client_commands"].as_bool().unwrap_or(true),
+            })
         })
-    }).collect())
+        .collect())
 }
 
 pub fn update_body(raw: &Value, change: &Change) -> Result<Value> {
     let mut body = raw.as_object().cloned().ok_or("Vibepollo returned an unexpected client.")?;
-    for field in ["connected", "last_seen"] { body.remove(field); }
+    for field in ["connected", "last_seen"] {
+        body.remove(field);
+    }
     body.insert("uuid".into(), json!(change.uuid));
     if let Some(name) = &change.name {
         let name = name.trim();
-        if name.is_empty() { return Err("A client needs a name.".into()); }
+        if name.is_empty() {
+            return Err("A client needs a name.".into());
+        }
         body.insert("name".into(), json!(name));
     }
-    if let Some(perm) = change.perm { body.insert("perm".into(), json!(perm & ALL)); }
-    else if let Some(perm) = body.get("perm").and_then(number) { body.insert("perm".into(), json!(perm & ALL)); }
+    if let Some(perm) = change.perm {
+        body.insert("perm".into(), json!(perm & ALL));
+    } else if let Some(perm) = body.get("perm").and_then(number) {
+        body.insert("perm".into(), json!(perm & ALL));
+    }
     if let Some(mode) = &change.display_mode {
         let mode = mode.trim();
-        if !mode.is_empty() && !valid_mode(mode) { return Err("Display mode must look like 1920x1080x60.".into()); }
+        if !mode.is_empty() && !valid_mode(mode) {
+            return Err("Display mode must look like 1920x1080x60.".into());
+        }
         body.insert("display_mode".into(), json!(mode));
     }
-    if let Some(allow) = change.allow_client_commands { body.insert("allow_client_commands".into(), json!(allow)); }
+    if let Some(allow) = change.allow_client_commands {
+        body.insert("allow_client_commands".into(), json!(allow));
+    }
     Ok(Value::Object(body))
 }
 
@@ -107,7 +120,9 @@ pub fn update_with(api: &mut dyn Request, change: &Change) -> Result<()> {
 }
 
 pub fn unpair_with(api: &mut dyn Request, uuid: &str) -> Result<()> {
-    if uuid.is_empty() { return Err("That client is no longer paired.".into()); }
+    if uuid.is_empty() {
+        return Err("That client is no longer paired.".into());
+    }
     api.request("POST", "/api/clients/unpair", Some(&json!({"uuid": uuid}))).map(|_| ())
 }
 
@@ -119,14 +134,24 @@ pub fn preset(name: &str) -> Result<u64> {
     }
 }
 
-pub fn list() -> Result<Vec<Client>> { list_with(&mut Api::stored()?) }
-pub fn update(change: &Change) -> Result<()> { update_with(&mut Api::stored()?, change) }
-pub fn unpair(uuid: &str) -> Result<()> { unpair_with(&mut Api::stored()?, uuid) }
+pub fn list() -> Result<Vec<Client>> {
+    list_with(&mut Api::stored()?)
+}
+pub fn update(change: &Change) -> Result<()> {
+    update_with(&mut Api::stored()?, change)
+}
+pub fn unpair(uuid: &str) -> Result<()> {
+    unpair_with(&mut Api::stored()?, uuid)
+}
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{io::{BufRead, BufReader, Read, Write}, net::TcpListener, sync::{Arc, Mutex}};
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+        sync::{Arc, Mutex},
+    };
 
     fn listing() -> Value {
         json!({"status": true, "platform": "windows", "named_certs": [
@@ -192,18 +217,27 @@ mod tests {
                 loop {
                     let mut line = String::new();
                     reader.read_line(&mut line).unwrap();
-                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") { length = value.trim().parse().unwrap(); }
-                    if line == "\r\n" { break; }
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap();
+                    }
+                    if line == "\r\n" {
+                        break;
+                    }
                     head.push_str(&line);
                 }
                 let mut body = vec![0; length];
                 reader.read_exact(&mut body).unwrap();
                 let first = head.lines().next().unwrap().to_owned();
                 log.lock().unwrap().push(format!("{first} {}", String::from_utf8_lossy(&body)));
-                let (cookie, reply) = if first.starts_with("GET /api/csrf-token") { ("", r#"{"csrf_token":"t"}"#.to_owned()) }
-                    else if first.starts_with("POST /api/auth/login") { ("Set-Cookie: session=s1\r\n", r#"{"status":true}"#.to_owned()) }
-                    else if first.starts_with("GET /api/clients/list") { ("", listing().to_string()) }
-                    else { ("", r#"{"status":true}"#.to_owned()) };
+                let (cookie, reply) = if first.starts_with("GET /api/csrf-token") {
+                    ("", r#"{"csrf_token":"t"}"#.to_owned())
+                } else if first.starts_with("POST /api/auth/login") {
+                    ("Set-Cookie: session=s1\r\n", r#"{"status":true}"#.to_owned())
+                } else if first.starts_with("GET /api/clients/list") {
+                    ("", listing().to_string())
+                } else {
+                    ("", r#"{"status":true}"#.to_owned())
+                };
                 write!(stream, "HTTP/1.1 200 OK\r\n{cookie}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).unwrap();
             }
         });

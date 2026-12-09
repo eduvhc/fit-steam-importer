@@ -1,7 +1,13 @@
 use crate::Text;
-use crate::{steam::clean_path, Game, Result};
+use crate::{Game, Result, steam::clean_path};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, fs, io::Write, path::{Path, PathBuf}, time::UNIX_EPOCH};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize, specta::Type)]
 struct Fingerprint {
@@ -22,13 +28,7 @@ fn fingerprint(game: &Game) -> Result<Fingerprint> {
         Some(options) if !options.contains('"') => (options.split_whitespace().map(str::to_owned).collect(), None),
         Some(options) => (Vec::new(), Some(options.to_owned())),
     };
-    Ok(Fingerprint {
-        size: metadata.len(),
-        modified_ms: u64::try_from(time.as_millis()).text()?,
-        working_directory: clean_path(&game.cwd),
-        args,
-        raw_options,
-    })
+    Ok(Fingerprint { size: metadata.len(), modified_ms: u64::try_from(time.as_millis()).text()?, working_directory: clean_path(&game.cwd), args, raw_options })
 }
 
 pub struct History {
@@ -56,7 +56,9 @@ impl History {
     }
 
     pub fn invalidate(&mut self, game: &Game) -> Result<()> {
-        if self.approved.remove(&clean_path(&game.target)).is_some() { self.save()?; }
+        if self.approved.remove(&clean_path(&game.target)).is_some() {
+            self.save()?;
+        }
         Ok(())
     }
 

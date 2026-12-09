@@ -10,7 +10,12 @@
 //! clearly and can be trusted again from the setup sheet.
 
 use crate::{Result, Text};
-use std::{io::Write, path::{Path, PathBuf}, process::Stdio, time::Duration};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    process::Stdio,
+    time::Duration,
+};
 
 pub const CREDENTIAL: &str = "Fit Steam Importer/Deck";
 pub const KEY_FILE: &str = "deck_ed25519";
@@ -27,7 +32,11 @@ pub enum Auth {
 
 impl Auth {
     pub fn name(&self) -> &'static str {
-        match self { Auth::Agent => "agent", Auth::Key(_) => "key", Auth::Password(_) => "password" }
+        match self {
+            Auth::Agent => "agent",
+            Auth::Key(_) => "key",
+            Auth::Password(_) => "password",
+        }
     }
 }
 
@@ -44,11 +53,15 @@ pub struct Connection {
     pub command_timeout: Duration,
 }
 
-pub fn valid_part(value: &str) -> bool { !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c)) }
+pub fn valid_part(value: &str) -> bool {
+    !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c))
+}
 
 impl Connection {
     pub fn new(user: &str, host: &str, auth: Auth, data: Option<&Path>) -> Result<Self> {
-        if !valid_part(user) || !valid_part(host) { return Err("Enter the Steam Deck's address and user name in Settings → Steam Deck.".into()); }
+        if !valid_part(user) || !valid_part(host) {
+            return Err("Enter the Steam Deck's address and user name in Settings → Steam Deck.".into());
+        }
         Ok(Self {
             user: user.into(),
             host: host.into(),
@@ -72,12 +85,17 @@ impl Connection {
         Self::new(user, host, auth, data.as_deref())
     }
 
-    pub fn target(&self) -> String { format!("{}@{}", self.user, self.host) }
+    pub fn target(&self) -> String {
+        format!("{}@{}", self.user, self.host)
+    }
 
     /// Every option passed to ssh.exe, before the target and the command.
     pub fn args(&self) -> Vec<String> {
         let mut args: Vec<String> = Vec::new();
-        let mut option = |value: String| { args.push("-o".into()); args.push(value); };
+        let mut option = |value: String| {
+            args.push("-o".into());
+            args.push(value);
+        };
         option(format!("ConnectTimeout={}", self.connect_timeout));
         option("ServerAliveInterval=5".into());
         option("ServerAliveCountMax=3".into());
@@ -125,21 +143,28 @@ impl Connection {
     pub fn run(&self, script: &str, input: &[u8]) -> Result<Vec<u8>> {
         let mut command = crate::steam::hidden("ssh.exe");
         command.args(self.args()).arg(self.target()).arg(script);
-        for (key, value) in self.envs() { command.env(key, value); }
-        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-            .spawn().map_err(|error| format!("OpenSSH could not start: {error}"))?;
+        for (key, value) in self.envs() {
+            command.env(key, value);
+        }
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| format!("OpenSSH could not start: {error}"))?;
         let pid = child.id();
         let (done, finished) = std::sync::mpsc::channel();
         let input = input.to_vec();
         std::thread::spawn(move || {
-            if let Some(mut stdin) = child.stdin.take() { let _ = stdin.write_all(&input); }
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(&input);
+            }
             let _ = done.send(child.wait_with_output());
         });
-        let output = if let Ok(output) = finished.recv_timeout(self.command_timeout) { output.text()? } else {
+        let output = if let Ok(output) = finished.recv_timeout(self.command_timeout) {
+            output.text()?
+        } else {
             let _ = crate::steam::hidden("taskkill.exe").args(["/F", "/T", "/PID", &pid.to_string()]).output();
             return Err(format!("The Steam Deck did not answer within {} seconds.", self.command_timeout.as_secs()).into());
         };
-        if output.status.success() { return Ok(output.stdout); }
+        if output.status.success() {
+            return Ok(output.stdout);
+        }
         Err(explain(&String::from_utf8_lossy(&output.stderr), &self.auth, &self.host).into())
     }
 }
@@ -194,53 +219,81 @@ pub fn askpass(target: &str, prompt: &str) -> i32 {
 }
 
 pub fn save_password(user: &str, password: &str) -> Result<()> {
-    if password.is_empty() { return Err("Enter the Deck password.".into()); }
+    if password.is_empty() {
+        return Err("Enter the Deck password.".into());
+    }
     crate::credentials::save_to(CREDENTIAL, user, password)
 }
 
-pub fn has_password() -> bool { crate::credentials::load_from(CREDENTIAL).is_some_and(|(_, password)| !password.is_empty()) }
+pub fn has_password() -> bool {
+    crate::credentials::load_from(CREDENTIAL).is_some_and(|(_, password)| !password.is_empty())
+}
 
-pub fn forget_password() -> Result<()> { crate::credentials::delete_from(CREDENTIAL) }
+pub fn forget_password() -> Result<()> {
+    crate::credentials::delete_from(CREDENTIAL)
+}
 
 /// Creates Fit's own key pair if it does not exist yet and returns the public key line.
 pub fn ensure_key(key: &Path) -> Result<String> {
     if !key.exists() {
-        if let Some(parent) = key.parent() { std::fs::create_dir_all(parent).text()?; }
+        if let Some(parent) = key.parent() {
+            std::fs::create_dir_all(parent).text()?;
+        }
         let output = crate::steam::hidden("ssh-keygen.exe")
-            .args(["-q", "-t", "ed25519", "-N", "", "-C", "fit-steam-importer"]).arg("-f").arg(key)
-            .stdin(Stdio::null()).output().map_err(|error| format!("ssh-keygen could not start: {error}"))?;
-        if !output.status.success() { return Err(format!("ssh-keygen could not create a key: {}", String::from_utf8_lossy(&output.stderr).trim()).into()); }
+            .args(["-q", "-t", "ed25519", "-N", "", "-C", "fit-steam-importer"])
+            .arg("-f")
+            .arg(key)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| format!("ssh-keygen could not start: {error}"))?;
+        if !output.status.success() {
+            return Err(format!("ssh-keygen could not create a key: {}", String::from_utf8_lossy(&output.stderr).trim()).into());
+        }
     }
     let public = std::fs::read_to_string(key.with_extension("pub")).text()?;
     let line = public.trim().to_owned();
-    if !line.starts_with("ssh-ed25519 ") { return Err("Fit's public key looks damaged. Delete deck_ed25519 in the app data folder and try again.".into()); }
+    if !line.starts_with("ssh-ed25519 ") {
+        return Err("Fit's public key looks damaged. Delete deck_ed25519 in the app data folder and try again.".into());
+    }
     Ok(line)
 }
 
 /// The Deck-side command that adds a public key to authorized_keys once, like ssh-copy-id.
 pub fn install_key_script(public: &str) -> Result<String> {
-    if !public.starts_with("ssh-ed25519 ") || public.contains('\'') || public.contains('\n') { return Err("Fit's public key looks damaged.".into()); }
-    Ok(format!("umask 077; mkdir -p \"$HOME/.ssh\" && touch \"$HOME/.ssh/authorized_keys\" && (grep -qxF '{public}' \"$HOME/.ssh/authorized_keys\" || printf '%s\\n' '{public}' >> \"$HOME/.ssh/authorized_keys\") && chmod 700 \"$HOME/.ssh\" && chmod 600 \"$HOME/.ssh/authorized_keys\" && echo installed"))
+    if !public.starts_with("ssh-ed25519 ") || public.contains('\'') || public.contains('\n') {
+        return Err("Fit's public key looks damaged.".into());
+    }
+    Ok(format!(
+        "umask 077; mkdir -p \"$HOME/.ssh\" && touch \"$HOME/.ssh/authorized_keys\" && (grep -qxF '{public}' \"$HOME/.ssh/authorized_keys\" || printf '%s\\n' '{public}' >> \"$HOME/.ssh/authorized_keys\") && chmod 700 \"$HOME/.ssh\" && chmod 600 \"$HOME/.ssh/authorized_keys\" && echo installed"
+    ))
 }
 
 /// Installs Fit's key with a password connection, then checks that the key alone signs in.
 pub fn use_key(password: &Connection, key: &Path) -> Result<()> {
     let public = ensure_key(key)?;
     let reply = password.run(&install_key_script(&public)?, &[])?;
-    if String::from_utf8_lossy(&reply).trim() != "installed" { return Err("The Deck did not confirm that the key was installed.".into()); }
+    if String::from_utf8_lossy(&reply).trim() != "installed" {
+        return Err("The Deck did not confirm that the key was installed.".into());
+    }
     let keyed = Connection { auth: Auth::Key(key.to_owned()), ..password.clone() };
     let check = keyed.run("echo ok", &[])?;
-    if String::from_utf8_lossy(&check).trim() != "ok" { return Err("Fit's key was installed but did not sign in.".into()); }
+    if String::from_utf8_lossy(&check).trim() != "ok" {
+        return Err("Fit's key was installed but did not sign in.".into());
+    }
     Ok(())
 }
 
 /// Forgets the Deck's old host key so the next connection trusts the new one.
 pub fn trust_new_key(known_hosts: &Path, host: &str, port: u16) -> Result<()> {
-    if !known_hosts.exists() { return Ok(()); }
+    if !known_hosts.exists() {
+        return Ok(());
+    }
     let name = if port == 22 { host.to_owned() } else { format!("[{host}]:{port}") };
-    let output = crate::steam::hidden("ssh-keygen.exe").arg("-R").arg(&name).arg("-f").arg(known_hosts)
-        .stdin(Stdio::null()).output().map_err(|error| format!("ssh-keygen could not start: {error}"))?;
-    if !output.status.success() { return Err(format!("Fit could not forget the old host key: {}", String::from_utf8_lossy(&output.stderr).trim()).into()); }
+    let output =
+        crate::steam::hidden("ssh-keygen.exe").arg("-R").arg(&name).arg("-f").arg(known_hosts).stdin(Stdio::null()).output().map_err(|error| format!("ssh-keygen could not start: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("Fit could not forget the old host key: {}", String::from_utf8_lossy(&output.stderr).trim()).into());
+    }
     let _ = std::fs::remove_file(known_hosts.with_extension("old"));
     Ok(())
 }

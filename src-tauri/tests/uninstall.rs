@@ -1,8 +1,8 @@
 use fit::{
+    Game, Result,
     fakes::FakeProcesses,
     steps::{Event, Sink, Status, StepId, Tracker},
     uninstall::{self, Actions, Choice, Context, Places, Trash},
-    Game, Result,
 };
 use std::{
     cell::RefCell,
@@ -12,31 +12,51 @@ use std::{
 };
 
 #[derive(Default)]
-struct FakeTrash { calls: RefCell<Vec<(PathBuf, bool)>>, fail: Vec<String> }
+struct FakeTrash {
+    calls: RefCell<Vec<(PathBuf, bool)>>,
+    fail: Vec<String>,
+}
 
 impl Trash for FakeTrash {
     fn remove(&self, path: &Path, permanent: bool) -> Result<()> {
-        if self.fail.iter().any(|name| path.ends_with(name)) { return Err(format!("{} is in use", path.display()).into()); }
+        if self.fail.iter().any(|name| path.ends_with(name)) {
+            return Err(format!("{} is in use", path.display()).into());
+        }
         self.calls.borrow_mut().push((path.to_owned(), permanent));
         if path.is_dir() { Ok(fs::remove_dir_all(path)?) } else { Ok(fs::remove_file(path)?) }
     }
 }
 
-struct Steps { events: RefCell<Vec<Event>>, cancel_after: Option<StepId>, cancel: AtomicBool }
+struct Steps {
+    events: RefCell<Vec<Event>>,
+    cancel_after: Option<StepId>,
+    cancel: AtomicBool,
+}
 
 impl Steps {
-    fn new(cancel_after: Option<StepId>) -> Self { Self { events: RefCell::new(Vec::new()), cancel_after, cancel: AtomicBool::new(false) } }
+    fn new(cancel_after: Option<StepId>) -> Self {
+        Self { events: RefCell::new(Vec::new()), cancel_after, cancel: AtomicBool::new(false) }
+    }
 }
 
 impl Sink for Steps {
     fn emit(&self, event: &Event) {
         if let (Event::Step { step, .. }, Some(id)) = (event, self.cancel_after)
-            && step.id == id && step.status == Status::Done { self.cancel.store(true, Ordering::SeqCst); }
+            && step.id == id
+            && step.status == Status::Done
+        {
+            self.cancel.store(true, Ordering::SeqCst);
+        }
         self.events.borrow_mut().push(event.clone());
     }
 }
 
-struct World { _temp: tempfile::TempDir, root: PathBuf, places: Places, game: Game }
+struct World {
+    _temp: tempfile::TempDir,
+    root: PathBuf,
+    places: Places,
+    game: Game,
+}
 
 fn write(path: &Path, bytes: usize) {
     fs::create_dir_all(path.parent().expect("parent")).expect("dir");
@@ -73,7 +93,9 @@ fn world() -> World {
     World { _temp: temp, root, places, game }
 }
 
-fn context(world: &World) -> Context<'_> { Context { root: &world.root, grid: None, collections: Vec::new(), on_deck: false, places: &world.places } }
+fn context(world: &World) -> Context<'_> {
+    Context { root: &world.root, grid: None, collections: Vec::new(), on_deck: false, places: &world.places }
+}
 
 #[test]
 fn guards_refuse_paths_outside_the_root_links_and_drive_roots() {
@@ -104,14 +126,17 @@ fn leftovers_match_exact_names_only_and_flag_saves() {
     let base = world.root.parent().expect("base");
     let mut found: Vec<(String, bool)> = plan.leftovers.iter().map(|item| (item.path.as_ref().expect("path").strip_prefix(base).expect("inside").display().to_string(), item.save)).collect();
     found.sort();
-    assert_eq!(found, [
-        (r"Desktop\Hades.url".to_owned(), false),
-        (r"Local\Hades".to_owned(), false),
-        (r"Local\NVIDIA\DXCache\hades".to_owned(), false),
-        (r"Roaming\Supergiant Games\Hades".to_owned(), false),
-        (r"Saved Games\Hades".to_owned(), true),
-        (r"Start\Hades.lnk".to_owned(), false),
-    ]);
+    assert_eq!(
+        found,
+        [
+            (r"Desktop\Hades.url".to_owned(), false),
+            (r"Local\Hades".to_owned(), false),
+            (r"Local\NVIDIA\DXCache\hades".to_owned(), false),
+            (r"Roaming\Supergiant Games\Hades".to_owned(), false),
+            (r"Saved Games\Hades".to_owned(), true),
+            (r"Start\Hades.lnk".to_owned(), false),
+        ]
+    );
     assert!(plan.leftovers.iter().all(|item| item.optional));
     assert_eq!(uninstall::names(&Game { name: "Hades™".into(), ..world.game.clone() }), ["hades"]);
     assert_eq!(uninstall::names(&Game { name: "Go".into(), folder: PathBuf::from("Go"), ..world.game.clone() }), [] as [std::string::String; 0]);
@@ -119,10 +144,22 @@ fn leftovers_match_exact_names_only_and_flag_saves() {
 
 fn uninstall_with(world: &World, plan: &uninstall::Plan, trash: &FakeTrash, processes: &FakeProcesses, choice: &Choice, steps: &Steps) -> (Result<u64>, fit::steps::Run, Vec<&'static str>) {
     let calls = RefCell::new(Vec::new());
-    let remove_steam = |_: &Game| { calls.borrow_mut().push("steam"); Ok(()) };
-    let remove_vibepollo = |_: &Game| { calls.borrow_mut().push("vibepollo"); Ok(()) };
-    let forget = |_: &Game| { calls.borrow_mut().push("forget"); Ok(vec!["Forgot the launch test".into()]) };
-    let deck = |_: &Game| { calls.borrow_mut().push("deck"); Ok("Queued".into()) };
+    let remove_steam = |_: &Game| {
+        calls.borrow_mut().push("steam");
+        Ok(())
+    };
+    let remove_vibepollo = |_: &Game| {
+        calls.borrow_mut().push("vibepollo");
+        Ok(())
+    };
+    let forget = |_: &Game| {
+        calls.borrow_mut().push("forget");
+        Ok(vec!["Forgot the launch test".into()])
+    };
+    let deck = |_: &Game| {
+        calls.borrow_mut().push("deck");
+        Ok("Queued".into())
+    };
     let actions = Actions { processes, trash, remove_steam: &remove_steam, remove_vibepollo: &remove_vibepollo, forget: &forget, deck: &deck };
     let mut tracker = Tracker::new("uninstall", "Hades", &StepId::UNINSTALL, steps, Some(&steps.cancel));
     let result = uninstall::execute(&world.game, plan, &context(world), &actions, choice, &mut tracker);

@@ -1,6 +1,11 @@
-use crate::{actions::edit_steam, catalog, event, log, steam::ShortcutEdit, Game, Result, Shared};
+use crate::{Game, Result, Shared, actions::edit_steam, catalog, event, log, steam::ShortcutEdit};
 use serde_json::{Map, Value};
-use std::{fs, io::{ErrorKind, Write}, path::{Path, PathBuf}, process::Command};
+use std::{
+    fs,
+    io::{ErrorKind, Write},
+    path::{Path, PathBuf},
+    process::Command,
+};
 use tauri::{Manager, State};
 
 /// Which game a command is about, as the window sends it.
@@ -13,16 +18,23 @@ pub struct GameRef {
 }
 
 fn lookup(state: &Shared, game: &GameRef) -> Result<Game> {
-    state.lock()?.view.games.iter()
+    state
+        .lock()?
+        .view
+        .games
+        .iter()
         .find(|row| row.folder == game.folder && row.target == game.target && row.shortcut_id == game.shortcut_id)
-        .cloned().ok_or_else(|| "The collection changed. Select the game again.".into())
+        .cloned()
+        .ok_or_else(|| "The collection changed. Select the game again.".into())
 }
 
 #[tauri::command]
 pub fn game_open_folder(game: GameRef, state: State<'_, Shared>) -> Result<()> {
     let game = lookup(&state, &game)?;
     let directory = game.target.parent().filter(|p| p.is_dir()).unwrap_or(&game.folder);
-    if !directory.is_dir() { return Err("The game folder no longer exists.".into()); }
+    if !directory.is_dir() {
+        return Err("The game folder no longer exists.".into());
+    }
     Command::new("explorer.exe").arg(directory).spawn()?;
     log(&state, format!("Opened in File Explorer · {}\n{}", game.name, directory.display()));
     Ok(())
@@ -47,9 +59,13 @@ fn change_launcher(game: &Game, selected: &Path, restart: bool, state: &Shared) 
     let folder = game.folder.canonicalize()?;
     let selected = selected.canonicalize()?;
     let relative = selected.strip_prefix(&folder).map_err(|_| "Choose an executable inside this game's folder.")?;
-    if !selected.is_file() || !catalog::executable(&selected) { return Err("Choose a game executable (.exe).".into()); }
+    if !selected.is_file() || !catalog::executable(&selected) {
+        return Err("Choose a game executable (.exe).".into());
+    }
     let path = game.folder.join(relative);
-    if path == game.target { return Ok(()); }
+    if path == game.target {
+        return Ok(());
+    }
     if game.shortcut_id.is_some() {
         edit_steam(restart, state, |steam| steam.edit_shortcut(game, ShortcutEdit::Target(&path)))?;
         event(state, "info", Some(game), "Changed the Steam launcher", path.display().to_string());
@@ -65,13 +81,16 @@ pub async fn game_select_executable(game: GameRef, selected: PathBuf, restart: b
     with_game_edit(state.inner().clone(), game, move |game, shared| change_launcher(game, &selected, restart, shared)).await
 }
 
-
 async fn with_game_edit<F, T: Send + 'static>(shared: Shared, game: GameRef, operation: F) -> Result<T>
-where F: FnOnce(&Game, &Shared) -> Result<T> + Send + 'static {
+where
+    F: FnOnce(&Game, &Shared) -> Result<T> + Send + 'static,
+{
     let game = lookup(&shared, &game)?;
     {
         let mut running = shared.lock()?;
-        if running.view.busy { return Err(crate::AppError::busy()); }
+        if running.view.busy {
+            return Err(crate::AppError::busy());
+        }
         running.view.busy = true;
     }
     let job_state = shared.clone();
@@ -83,24 +102,38 @@ where F: FnOnce(&Game, &Shared) -> Result<T> + Send + 'static {
 #[tauri::command]
 pub async fn game_rename(game: GameRef, name: String, restart: bool, state: State<'_, Shared>) -> Result<()> {
     let name = name.trim().to_owned();
-    if name.is_empty() || name.chars().count() > 200 || name.chars().any(char::is_control) { return Err("Enter a game name of 1–200 characters.".into()); }
+    if name.is_empty() || name.chars().count() > 200 || name.chars().any(char::is_control) {
+        return Err("Enter a game name of 1–200 characters.".into());
+    }
     with_game_edit(state.inner().clone(), game, move |game, shared| {
-        if name == game.name { return Ok(()); }
-        if game.shortcut_id.is_some() { edit_steam(restart, shared, |steam| steam.edit_shortcut(game, ShortcutEdit::Name(&name)))?; }
-        else { write_override(&game.folder, "displayName", &name)?; }
+        if name == game.name {
+            return Ok(());
+        }
+        if game.shortcut_id.is_some() {
+            edit_steam(restart, shared, |steam| steam.edit_shortcut(game, ShortcutEdit::Name(&name)))?;
+        } else {
+            write_override(&game.folder, "displayName", &name)?;
+        }
         event(shared, "info", Some(game), format!("Renamed to {name}"), String::new());
         Ok(())
-    }).await
+    })
+    .await
 }
 
 #[derive(Default, serde::Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct MenuState { can_test: bool, user_admin: bool, machine_admin: bool }
+pub struct MenuState {
+    can_test: bool,
+    user_admin: bool,
+    machine_admin: bool,
+}
 
 #[tauri::command]
 pub fn game_menu_state(game: GameRef, app: tauri::AppHandle, state: State<'_, Shared>) -> Result<MenuState> {
     let game = lookup(&state, &game)?;
-    if !game.target.is_file() || !game.target.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) { return Ok(MenuState::default()); }
+    if !game.target.is_file() || !game.target.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
+        return Ok(MenuState::default());
+    }
     let (user_admin, machine_admin) = crate::compatibility::admin_flags(&game.target)?;
     let file = app.path().app_local_data_dir()?.join("launch-tests.json");
     let tested = crate::history::History::load(&file)?.passed(&game);
@@ -116,11 +149,23 @@ pub async fn game_test(game: GameRef, app: tauri::AppHandle, state: State<'_, Sh
         let mut history = crate::history::History::load(&file)?;
         log(shared, format!("Testing one game · {}\n{}", game.name, game.target.display()));
         let result = crate::confirmed_test(&mut game, &mut history, shared);
-        game.status = if game.shortcut_id.is_some() { "In Steam" } else if result.is_ok() && game.store_id.is_some() { "Ready to add" } else { "Needs review" }.into();
-        game.note = match &result { Err(reason) => reason.to_string(), Ok(()) if game.store_id.is_none() && game.shortcut_id.is_none() => selected.note.clone(), Ok(()) => "Main menu confirmed".into() };
+        game.status = if game.shortcut_id.is_some() {
+            "In Steam"
+        } else if result.is_ok() && game.store_id.is_some() {
+            "Ready to add"
+        } else {
+            "Needs review"
+        }
+        .into();
+        game.note = match &result {
+            Err(reason) => reason.to_string(),
+            Ok(()) if game.store_id.is_none() && game.shortcut_id.is_none() => selected.note.clone(),
+            Ok(()) => "Main menu confirmed".into(),
+        };
         crate::update(shared, game);
         result
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -130,12 +175,15 @@ pub async fn game_remove_admin_flag(game: GameRef, state: State<'_, Shared>) -> 
         if game.note.starts_with("Run as administrator is enabled") && crate::compatibility::check(&game.target).is_ok() {
             let mut refreshed = game.clone();
             refreshed.note.clear();
-            if refreshed.shortcut_id.is_none() && refreshed.store_id.is_some() { refreshed.status = "Ready to test".into(); }
+            if refreshed.shortcut_id.is_none() && refreshed.store_id.is_some() {
+                refreshed.status = "Ready to test".into();
+            }
             crate::update(shared, refreshed);
         }
         event(shared, "info", Some(game), "Administrator setting", message.clone());
         Ok(message)
-    }).await
+    })
+    .await
 }
 
 /// This area's commands, routed here by their name prefix (see `commands::handler`).

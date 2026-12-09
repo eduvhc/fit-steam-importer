@@ -1,5 +1,5 @@
-use crate::Text;
 use crate::Result;
+use crate::Text;
 use serde_json::Value;
 use std::{io::Read, path::Path, time::Duration};
 
@@ -47,11 +47,7 @@ pub struct HttpWeb {
 
 impl HttpWeb {
     pub fn new() -> Result<Self> {
-        let client = reqwest::blocking::Client::builder()
-            .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
-            .user_agent("FitSteamImporter/1.0")
-            .build().text()?;
+        let client = reqwest::blocking::Client::builder().connect_timeout(CONNECT_TIMEOUT).timeout(REQUEST_TIMEOUT).user_agent("FitSteamImporter/1.0").build().text()?;
         Ok(Self { client })
     }
 }
@@ -59,13 +55,19 @@ impl HttpWeb {
 impl Web for HttpWeb {
     fn get(&self, url: &str, query: &[(&str, String)], headers: &[(&str, String)]) -> Result<Response> {
         let mut request = self.client.get(url).query(query);
-        for (name, value) in headers { request = request.header(*name, value); }
+        for (name, value) in headers {
+            request = request.header(*name, value);
+        }
         let response = request.send().text()?;
-        if response.content_length().is_some_and(|bytes| bytes > MAX_BODY) { return Err("response is larger than 16 MB".into()); }
+        if response.content_length().is_some_and(|bytes| bytes > MAX_BODY) {
+            return Err("response is larger than 16 MB".into());
+        }
         let status = response.status().as_u16();
         let mut body = Vec::new();
         response.take(MAX_BODY + 1).read_to_end(&mut body).text()?;
-        if body.len() as u64 > MAX_BODY { return Err("response is larger than 16 MB".into()); }
+        if body.len() as u64 > MAX_BODY {
+            return Err("response is larger than 16 MB".into());
+        }
         Ok(Response { status, body })
     }
 }
@@ -79,9 +81,15 @@ pub trait Vault: Send + Sync {
 pub struct WindowsVault;
 
 impl Vault for WindowsVault {
-    fn load(&self, target: &str) -> Option<(String, String)> { crate::credentials::load_from(target) }
-    fn save(&self, target: &str, username: &str, secret: &str) -> Result<()> { crate::credentials::save_to(target, username, secret) }
-    fn delete(&self, target: &str) -> Result<()> { crate::credentials::delete_from(target) }
+    fn load(&self, target: &str) -> Option<(String, String)> {
+        crate::credentials::load_from(target)
+    }
+    fn save(&self, target: &str, username: &str, secret: &str) -> Result<()> {
+        crate::credentials::save_to(target, username, secret)
+    }
+    fn delete(&self, target: &str) -> Result<()> {
+        crate::credentials::delete_from(target)
+    }
 }
 
 pub trait Processes: Send + Sync {
@@ -94,9 +102,13 @@ pub struct WindowsProcesses;
 
 fn tasklist(filter: Option<&str>) -> Result<String> {
     let mut command = crate::steam::hidden("tasklist.exe");
-    if let Some(filter) = filter { command.args(["/FI", filter]); }
+    if let Some(filter) = filter {
+        command.args(["/FI", filter]);
+    }
     let output = command.args(["/FO", "CSV", "/NH"]).output().text()?;
-    if !output.status.success() { return Err("Could not list running programs.".into()); }
+    if !output.status.success() {
+        return Err("Could not list running programs.".into());
+    }
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
@@ -111,9 +123,14 @@ impl Processes for WindowsProcesses {
     }
 
     fn start(&self, program: &Path, args: &[&str]) -> Result<()> {
-        crate::steam::hidden(program).args(args)
-            .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null())
-            .spawn().map(|_| ()).map_err(|error| format!("Could not start {}: {error}", program.display()).into())
+        crate::steam::hidden(program)
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| format!("Could not start {}: {error}", program.display()).into())
     }
 }
 
@@ -131,7 +148,9 @@ pub struct StoredVibepollo {
 }
 
 impl Vibepollo for StoredVibepollo {
-    fn signed_in(&self) -> bool { self.vault.load(crate::credentials::TARGET).is_some() }
+    fn signed_in(&self) -> bool {
+        self.vault.load(crate::credentials::TARGET).is_some()
+    }
 
     fn connect(&self) -> Result<Box<dyn Request>> {
         let (username, password) = self.vault.load(crate::credentials::TARGET).ok_or(crate::vibepollo::SIGN_IN)?;
@@ -146,7 +165,9 @@ pub trait SteamFinder: Send + Sync {
 pub struct RegistrySteam;
 
 impl SteamFinder for RegistrySteam {
-    fn locate(&self) -> Result<crate::steam::Steam> { crate::steam::Steam::locate() }
+    fn locate(&self) -> Result<crate::steam::Steam> {
+        crate::steam::Steam::locate()
+    }
 }
 
 pub trait Deck: Send + Sync {

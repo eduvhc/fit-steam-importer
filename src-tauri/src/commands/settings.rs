@@ -4,7 +4,9 @@ use std::path::{Path, PathBuf};
 use tauri::State;
 
 #[tauri::command]
-pub(crate) fn settings_get() -> settings::Settings { settings::current() }
+pub(crate) fn settings_get() -> settings::Settings {
+    settings::current()
+}
 
 #[tauri::command]
 pub(crate) fn settings_save(settings: settings::Settings, state: State<'_, Shared>) -> Result<settings::Settings> {
@@ -14,11 +16,22 @@ pub(crate) fn settings_save(settings: settings::Settings, state: State<'_, Share
 
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SteamInfo { path: String, account: String, shortcuts: String, running: bool }
+pub(crate) struct SteamInfo {
+    path: String,
+    account: String,
+    shortcuts: String,
+    running: bool,
+}
 
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Integrations { steam: Option<SteamInfo>, steam_error: Option<String>, vibepollo_url: &'static str, vibepollo_user: Option<String>, sgdb_key: bool }
+pub(crate) struct Integrations {
+    steam: Option<SteamInfo>,
+    steam_error: Option<String>,
+    vibepollo_url: &'static str,
+    vibepollo_user: Option<String>,
+    sgdb_key: bool,
+}
 
 #[tauri::command]
 pub(crate) fn settings_integrations() -> Integrations {
@@ -34,15 +47,20 @@ pub(crate) fn settings_integrations() -> Integrations {
 
 #[tauri::command]
 pub(crate) async fn steam_restart(state: State<'_, Shared>) -> Result<()> {
-    if state.lock().text()?.view.busy { return Err(crate::AppError::busy()); }
+    if state.lock().text()?.view.busy {
+        return Err(crate::AppError::busy());
+    }
     let shared = state.inner().clone();
     blocking(move || {
         let steam = steam::Steam::locate()?;
-        if steam.running()? { steam.stop_idle()?; }
+        if steam.running()? {
+            steam.stop_idle()?;
+        }
         steam.restart()?;
         event(&shared, "info", None, "Restarted Steam", "Requested from Settings.");
         Ok(())
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -63,7 +81,9 @@ pub(crate) fn settings_open_location(kind: String, state: State<'_, Shared>) -> 
         }
         _ => return Err("Unknown location.".into()),
     };
-    if !path.exists() { return Err(format!("{} does not exist yet.", path.display()).into()); }
+    if !path.exists() {
+        return Err(format!("{} does not exist yet.", path.display()).into());
+    }
     std::process::Command::new(program).arg(path).spawn().map(|_| ()).text()
 }
 

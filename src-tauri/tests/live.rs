@@ -1,6 +1,11 @@
-use fit::{activity::Activity, live::*, Game, Snapshot};
+use fit::{Game, Snapshot, activity::Activity, live::*};
 use serde_json::json;
-use std::{fs, net::TcpListener, path::PathBuf, time::{Duration, Instant}};
+use std::{
+    fs,
+    net::TcpListener,
+    path::PathBuf,
+    time::{Duration, Instant},
+};
 
 fn game(name: &str) -> Game {
     let target = PathBuf::from(format!("D:/Games/{name}/{name}.exe"));
@@ -130,7 +135,9 @@ fn the_deck_probe_sees_an_open_port_and_backs_off_when_offline() {
     assert_eq!(probe.delay(), DECK_EVERY);
     assert!(!probe.record(false, now));
     assert_eq!(probe.delay(), DECK_EVERY * 2);
-    for _ in 0..5 { probe.record(false, now); }
+    for _ in 0..5 {
+        probe.record(false, now);
+    }
     assert_eq!(probe.delay(), DECK_LONGEST);
     assert!(!probe.due(now));
     assert!(!probe.record(true, now), "one good answer after offline is not believed yet");

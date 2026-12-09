@@ -1,13 +1,20 @@
 use crate::*;
 use serde::Serialize;
-use std::{fs, path::{Path, PathBuf}, thread};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    thread,
+};
 use tauri::{Manager, State};
 
 #[derive(Serialize, specta::Type)]
-pub(crate) struct HeaderArtwork { banner: Option<String>, logo: Option<String> }
+pub(crate) struct HeaderArtwork {
+    banner: Option<String>,
+    logo: Option<String>,
+}
 
 pub(crate) fn data_url(path: PathBuf) -> Option<String> {
-    use base64::{engine::general_purpose::STANDARD, Engine};
+    use base64::{Engine, engine::general_purpose::STANDARD};
     use std::io::Read;
     let mime = if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("png")) { "png" } else { "jpeg" };
     let mut bytes = Vec::new();
@@ -18,17 +25,18 @@ pub(crate) fn data_url(path: PathBuf) -> Option<String> {
 #[tauri::command]
 pub(crate) fn library_hero_art(id: Option<u32>, app_id: Option<u32>, state: State<'_, Shared>) -> Option<HeaderArtwork> {
     if let Some(app_id) = app_id {
-        if !state.lock().ok()?.view.games.iter().any(|game| game.app_id == Some(app_id)) { return None; }
+        if !state.lock().ok()?.view.games.iter().any(|game| game.app_id == Some(app_id)) {
+            return None;
+        }
         let steam = steam::Steam::locate().ok()?;
-        return Some(HeaderArtwork {
-            banner: steam.library_asset(app_id, &["library_hero.jpg"]).and_then(data_url),
-            logo: steam.library_asset(app_id, &["logo.png"]).and_then(data_url),
-        });
+        return Some(HeaderArtwork { banner: steam.library_asset(app_id, &["library_hero.jpg"]).and_then(data_url), logo: steam.library_asset(app_id, &["logo.png"]).and_then(data_url) });
     }
     let id = id?;
     let grid = {
         let state = state.lock().ok()?;
-        if !state.view.games.iter().any(|game| game.shortcut_id == Some(id)) { return None; }
+        if !state.view.games.iter().any(|game| game.shortcut_id == Some(id)) {
+            return None;
+        }
         state.steam_vdf.as_ref()?.parent()?.join("grid")
     };
     let art = |kind: &str| catalog::grid_art(&grid, &format!("{id}_{kind}")).and_then(data_url);
@@ -46,8 +54,12 @@ pub(crate) fn library_snapshot(state: State<'_, Shared>, live: State<'_, live::L
 #[tauri::command]
 pub(crate) fn library_job(root: String, action: String, restart: bool, state: State<'_, Shared>, app: tauri::AppHandle) -> Result<()> {
     let root = PathBuf::from(root.trim());
-    if !root.is_absolute() || !root.is_dir() { return Err("Choose an existing games folder.".into()); }
-    if !matches!(action.as_str(), "scan" | "import") { return Err("Unknown importer action.".into()); }
+    if !root.is_absolute() || !root.is_dir() {
+        return Err("Choose an existing games folder.".into());
+    }
+    if !matches!(action.as_str(), "scan" | "import") {
+        return Err("Unknown importer action.".into());
+    }
     let history_path = app.path().app_local_data_dir().text()?.join("launch-tests.json");
     start_job(state.inner().clone(), root, action, restart, history_path)
 }
@@ -55,10 +67,20 @@ pub(crate) fn library_job(root: String, action: String, restart: bool, state: St
 pub(crate) fn start_job(shared: Shared, root: PathBuf, action: String, restart: bool, history_path: PathBuf) -> Result<()> {
     let backend = Backend::real()?;
     let read_only = action == "scan";
-    spawn_job(&shared, move |running| { running.read_only_job = read_only; Ok(()) }, move |shared, ()| {
-        log(shared, if action == "import" { "Checking launchers and artwork before adding games…" } else { "Scanning games and Steam…" });
-        run_job(&backend, root, &action, restart, None, history_path, shared).unwrap_or_else(|error| { event(shared, "error", None, "Scan or import stopped", error); 1 })
-    })
+    spawn_job(
+        &shared,
+        move |running| {
+            running.read_only_job = read_only;
+            Ok(())
+        },
+        move |shared, ()| {
+            log(shared, if action == "import" { "Checking launchers and artwork before adding games…" } else { "Scanning games and Steam…" });
+            run_job(&backend, root, &action, restart, None, history_path, shared).unwrap_or_else(|error| {
+                event(shared, "error", None, "Scan or import stopped", error);
+                1
+            })
+        },
+    )
 }
 
 #[tauri::command]
@@ -67,18 +89,30 @@ pub(crate) fn library_bulk_job(add: bool, target: bulk::Target, keys: Vec<String
     let shared = state.inner().clone();
     let backend = Backend::real()?;
     let signed_in = backend.vibepollo.signed_in();
-    spawn_job(&shared, |running| {
-        let root = running.root.clone().ok_or("Scan the games folder first.")?;
-        let plan = bulk::plan(&running.view.games, &keys, add, target);
-        if plan.total() == 0 { return Err(bulk::nothing_to_do(add, target).into()); }
-        if !plan.vibepollo.is_empty() && !signed_in { return Err(vibepollo::SIGN_IN.into()); }
-        Ok((root, plan))
-    }, move |shared, (root, plan)| {
-        if !add { undo::begin(shared); }
-        let failed = apply_plan(&backend, &root, &plan, add, restart, &history_path, shared);
-        if !add { undo::finish(shared); }
-        i32::from(failed)
-    })
+    spawn_job(
+        &shared,
+        |running| {
+            let root = running.root.clone().ok_or("Scan the games folder first.")?;
+            let plan = bulk::plan(&running.view.games, &keys, add, target);
+            if plan.total() == 0 {
+                return Err(bulk::nothing_to_do(add, target).into());
+            }
+            if !plan.vibepollo.is_empty() && !signed_in {
+                return Err(vibepollo::SIGN_IN.into());
+            }
+            Ok((root, plan))
+        },
+        move |shared, (root, plan)| {
+            if !add {
+                undo::begin(shared);
+            }
+            let failed = apply_plan(&backend, &root, &plan, add, restart, &history_path, shared);
+            if !add {
+                undo::finish(shared);
+            }
+            i32::from(failed)
+        },
+    )
 }
 
 #[tauri::command]
@@ -90,7 +124,9 @@ pub(crate) fn activity_record(message: String, state: State<'_, Shared>) {
 pub(crate) fn activity_clear(state: State<'_, Shared>) -> Result<()> {
     let mut running = state.lock().text()?;
     running.view.log.clear();
-    if let Some(dir) = &running.data_dir { activity::save(&dir.join("activity.json"), &[])?; }
+    if let Some(dir) = &running.data_dir {
+        activity::save(&dir.join("activity.json"), &[])?;
+    }
     Ok(())
 }
 
@@ -108,7 +144,6 @@ pub(crate) fn stamp(path: &Path) -> Option<(u64, std::time::SystemTime)> {
     Some((metadata.len(), metadata.modified().ok()?))
 }
 
-
 #[tauri::command]
 pub(crate) fn library_undo_removal(id: u64, restart: bool, state: State<'_, Shared>, app: tauri::AppHandle) -> Result<()> {
     let shared = state.inner().clone();
@@ -116,7 +151,9 @@ pub(crate) fn library_undo_removal(id: u64, restart: bool, state: State<'_, Shar
     let backend = Backend::real()?;
     let root = {
         let mut running = shared.lock().text()?;
-        if running.view.busy { return Err(crate::AppError::busy()); }
+        if running.view.busy {
+            return Err(crate::AppError::busy());
+        }
         running.view.busy = true;
         running.view.outcome = None;
         running.root.clone()
@@ -124,7 +161,9 @@ pub(crate) fn library_undo_removal(id: u64, restart: bool, state: State<'_, Shar
     let stash = match undo::take(&shared, id) {
         Ok(stash) => stash,
         Err(error) => {
-            if let Ok(mut running) = shared.lock() { running.view.busy = false; }
+            if let Ok(mut running) = shared.lock() {
+                running.view.busy = false;
+            }
             return Err(error);
         }
     };
@@ -135,18 +174,27 @@ pub(crate) fn library_undo_removal(id: u64, restart: bool, state: State<'_, Shar
         if let Some(files) = &stash.steam {
             match actions::edit_steam(restart, &shared, |_| undo::restore_steam(files)) {
                 Ok(()) => event(&shared, "steam-added", None, "Put back in Steam", "The game list and artwork were restored exactly as before."),
-                Err(error) => { failed = true; event(&shared, "error", None, "Steam was not changed", error); }
+                Err(error) => {
+                    failed = true;
+                    event(&shared, "error", None, "Steam was not changed", error);
+                }
             }
         }
         if !stash.apps.is_empty() {
             match backend.vibepollo.connect().and_then(|mut api| undo::restore_apps(api.as_mut(), &stash.apps)) {
                 Ok(count) => event(&shared, "vibepollo-added", None, "Streaming put back", format!("{count} Vibepollo app(s) restored with their original settings.")),
-                Err(error) => { failed = true; event(&shared, "error", None, "Vibepollo was not changed", error); }
+                Err(error) => {
+                    failed = true;
+                    event(&shared, "error", None, "Vibepollo was not changed", error);
+                }
             }
         }
         set_progress(&shared, "Refreshing library", None, 1, 2);
         if let Some(root) = root
-            && let Err(error) = run_job(&backend, root, "scan", restart, None, history_path, &shared) { event(&shared, "error", None, "Scan stopped", error); }
+            && let Err(error) = run_job(&backend, root, "scan", restart, None, history_path, &shared)
+        {
+            event(&shared, "error", None, "Scan stopped", error);
+        }
         if let Ok(mut state) = shared.lock() {
             state.view.busy = false;
             state.view.progress = None;

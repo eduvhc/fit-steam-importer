@@ -1,5 +1,5 @@
 use crate::Text;
-use crate::{now, Game, Shared};
+use crate::{Game, Shared, now};
 use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, path::Path};
 
@@ -17,17 +17,27 @@ pub struct Activity {
 
 pub fn area_of(entry: &Activity) -> &'static str {
     let message = entry.message.to_lowercase();
-    if entry.game.is_some() { "game" }
-    else if entry.kind == "deck" || message.contains("steam deck") { "deck" }
-    else if entry.kind == "collections" || message.contains("collection") { "collections" }
-    else if message.contains("vibepollo") { "vibepollo" }
-    else if entry.kind == "cover" || message.contains("cover") { "covers" }
-    else if message.contains("steam") { "steam" }
-    else { "system" }
+    if entry.game.is_some() {
+        "game"
+    } else if entry.kind == "deck" || message.contains("steam deck") {
+        "deck"
+    } else if entry.kind == "collections" || message.contains("collection") {
+        "collections"
+    } else if message.contains("vibepollo") {
+        "vibepollo"
+    } else if entry.kind == "cover" || message.contains("cover") {
+        "covers"
+    } else if message.contains("steam") {
+        "steam"
+    } else {
+        "system"
+    }
 }
 
 fn with_area(mut entry: Activity) -> Activity {
-    if entry.area.is_empty() { entry.area = area_of(&entry).into(); }
+    if entry.area.is_empty() {
+        entry.area = area_of(&entry).into();
+    }
     entry
 }
 
@@ -45,7 +55,9 @@ pub fn log(state: &Shared, line: impl Into<String>) {
     append_debug(file.as_deref(), &line);
 }
 
-pub fn belongs(entry: &Activity) -> bool { entry.game.is_some() || entry.kind != "info" }
+pub fn belongs(entry: &Activity) -> bool {
+    entry.game.is_some() || entry.kind != "info"
+}
 
 pub fn event(state: &Shared, kind: &str, game: Option<&Game>, message: impl Into<String>, detail: impl Into<String>) {
     let entry = with_area(Activity {
@@ -60,15 +72,21 @@ pub fn event(state: &Shared, kind: &str, game: Option<&Game>, message: impl Into
     let Ok(mut running) = state.lock() else { return };
     let dir = running.data_dir.clone();
     append_debug(dir.as_ref().map(|dir| dir.join("debug.log")).as_deref(), &format!("{} · {} {}", entry.kind, entry.message, entry.detail));
-    if !belongs(&entry) { return; }
+    if !belongs(&entry) {
+        return;
+    }
     push(&mut running.view.log, entry);
-    if let Some(dir) = dir { let _ = save(&dir.join("activity.json"), &running.view.log); }
+    if let Some(dir) = dir {
+        let _ = save(&dir.join("activity.json"), &running.view.log);
+    }
 }
 
 pub fn push(entries: &mut Vec<Activity>, entry: Activity) {
     entries.push(entry);
     let keep = (crate::settings::current().history_length as usize).max(1);
-    if entries.len() > keep { entries.drain(..entries.len() - keep); }
+    if entries.len() > keep {
+        entries.drain(..entries.len() - keep);
+    }
 }
 
 pub fn load(file: &Path) -> Vec<Activity> {
@@ -77,7 +95,9 @@ pub fn load(file: &Path) -> Vec<Activity> {
 }
 
 pub fn save(file: &Path, entries: &[Activity]) -> crate::Result<()> {
-    if let Some(parent) = file.parent() { fs::create_dir_all(parent).text()?; }
+    if let Some(parent) = file.parent() {
+        fs::create_dir_all(parent).text()?;
+    }
     crate::system::write_bytes(file, serde_json::to_vec(entries).text()?).text()
 }
 
@@ -118,7 +138,9 @@ mod tests {
     #[test]
     fn activity_keeps_the_newest_entries_and_round_trips() {
         let mut entries = Vec::new();
-        for index in 0..KEEP + 5 { push(&mut entries, Activity { kind: "warning".into(), area: "system".into(), ..entry(&index.to_string()) }); }
+        for index in 0..KEEP + 5 {
+            push(&mut entries, Activity { kind: "warning".into(), area: "system".into(), ..entry(&index.to_string()) });
+        }
         assert_eq!(entries.len(), KEEP);
         assert_eq!(entries[0].message, "5");
         let folder = tempfile::tempdir().unwrap();

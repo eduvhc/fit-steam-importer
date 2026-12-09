@@ -32,7 +32,9 @@ pub fn forget_game(game: &Game, dir: Option<&Path>) -> Result<Vec<String>> {
     for collection in &mut store.collections {
         let before = collection.games.len();
         collection.games.retain(|item| item != &key);
-        if collection.games.len() != before { changed.push(collection.name.clone()); }
+        if collection.games.len() != before {
+            changed.push(collection.name.clone());
+        }
     }
     if !changed.is_empty() {
         collections::save(&file, &store)?;
@@ -75,7 +77,8 @@ pub(crate) async fn uninstall_preview(key: String, state: State<'_, Shared>) -> 
             (running.root.clone().ok_or("Scan the games folder first.")?, running.data_dir.clone(), running.deck.clone())
         };
         uninstall_plan(&Backend::real()?, &game, &root, dir.as_deref(), &deck_keys, &uninstall::Places::real())
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -83,12 +86,16 @@ pub(crate) fn uninstall_game(key: String, leftovers: Vec<PathBuf>, state: State<
     let backend = Backend::real()?;
     let shared = state.inner().clone();
     let game = find_game(&shared, &key)?;
-    if game.app_id.is_some() { return Err("Steam games are uninstalled from Steam itself.".into()); }
+    if game.app_id.is_some() {
+        return Err("Steam games are uninstalled from Steam itself.".into());
+    }
     let history_path = app.path().app_local_data_dir().text()?.join("launch-tests.json");
     let active = steps::Active::claim()?;
     let (games, root, dir, deck_keys) = {
         let mut running = shared.lock().text()?;
-        if running.view.busy { return Err(crate::AppError::busy()); }
+        if running.view.busy {
+            return Err(crate::AppError::busy());
+        }
         running.view.busy = true;
         running.view.outcome = None;
         (running.view.games.clone(), running.root.clone().ok_or("Scan the games folder first.")?, running.data_dir.clone(), running.deck.clone())
@@ -115,7 +122,14 @@ pub(crate) fn uninstall_game(key: String, leftovers: Vec<PathBuf>, state: State<
             };
             let forget = |game: &Game| forget_game(game, dir.as_deref());
             let deck = |_: &Game| deck_now(&backend, &others, &root, dir.as_deref());
-            let actions = uninstall::Actions { processes: &system::WindowsProcesses, trash: &uninstall::SystemTrash, remove_steam: &remove_steam, remove_vibepollo: &remove_vibepollo, forget: &forget, deck: &deck };
+            let actions = uninstall::Actions {
+                processes: &system::WindowsProcesses,
+                trash: &uninstall::SystemTrash,
+                remove_steam: &remove_steam,
+                remove_vibepollo: &remove_vibepollo,
+                forget: &forget,
+                deck: &deck,
+            };
             uninstall::execute(&game, &plan, &context, &actions, &uninstall::Choice { leftovers: leftovers.clone(), permanent: settings.uninstall_permanent }, &mut tracker)
         })();
         let run = tracker.finish(&result);
@@ -129,8 +143,12 @@ pub(crate) fn uninstall_game(key: String, leftovers: Vec<PathBuf>, state: State<
             }
         }
         set_progress(&shared, "Refreshing library", None, 1, 1);
-        if let Err(error) = run_job(&backend, root.clone(), "scan", settings.restart_idle_steam, None, history_path, &shared) { event(&shared, "error", None, "Scan stopped", error); }
-        if let Ok(mut running) = shared.lock() { running.view.outcome = Some(i32::from(result.is_err())); }
+        if let Err(error) = run_job(&backend, root.clone(), "scan", settings.restart_idle_steam, None, history_path, &shared) {
+            event(&shared, "error", None, "Scan stopped", error);
+        }
+        if let Ok(mut running) = shared.lock() {
+            running.view.outcome = Some(i32::from(result.is_err()));
+        }
     });
     Ok(())
 }

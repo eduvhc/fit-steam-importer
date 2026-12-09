@@ -13,7 +13,8 @@ pub(crate) async fn clients_update(change: clients::Change, state: State<'_, Sha
         clients::update(&change)?;
         log(&shared, format!("Vibepollo client {} updated", change.uuid));
         clients::list()
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -24,7 +25,8 @@ pub(crate) async fn clients_preset(uuid: String, preset: String, state: State<'_
         clients::update(&clients::Change { uuid: uuid.clone(), perm: Some(perm), ..clients::Change::default() })?;
         log(&shared, format!("Vibepollo client {uuid} set to the {preset} preset"));
         clients::list()
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -34,7 +36,8 @@ pub(crate) async fn clients_unpair(uuid: String, state: State<'_, Shared>) -> Re
         clients::unpair(&uuid)?;
         event(&shared, "info", None, "Vibepollo client unpaired", format!("Client {uuid} must pair again before it can stream."));
         clients::list()
-    }).await
+    })
+    .await
 }
 
 /// This area's commands, routed here by their name prefix (see `commands::handler`).

@@ -1,9 +1,13 @@
 use crate::Result;
 use std::{io::ErrorKind, path::Path};
-use winreg::{enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE}, RegKey};
+use winreg::{
+    RegKey,
+    enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE},
+};
 
 const LAYERS: &str = r"Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers";
-const ALL_USERS: &str = "The all-users administrator flag is enabled. In File Explorer, open the executable's Properties → Compatibility → Change settings for all users, then clear Run this program as an administrator.";
+const ALL_USERS: &str =
+    "The all-users administrator flag is enabled. In File Explorer, open the executable's Properties → Compatibility → Change settings for all users, then clear Run this program as an administrator.";
 
 fn flags(hive: &RegKey, target: &Path) -> Result<String> {
     match hive.open_subkey(LAYERS).and_then(|key| key.get_value(target.as_os_str())) {
@@ -13,7 +17,9 @@ fn flags(hive: &RegKey, target: &Path) -> Result<String> {
     }
 }
 
-fn is_admin(flag: &str) -> bool { flag.eq_ignore_ascii_case("RUNASADMIN") }
+fn is_admin(flag: &str) -> bool {
+    flag.eq_ignore_ascii_case("RUNASADMIN")
+}
 
 pub fn admin_flags(target: &Path) -> Result<(bool, bool)> {
     let enabled = |hive| flags(&RegKey::predef(hive), target).map(|value| value.split_whitespace().any(is_admin));
@@ -22,8 +28,12 @@ pub fn admin_flags(target: &Path) -> Result<(bool, bool)> {
 
 pub fn check(target: &Path) -> Result<()> {
     let (user, machine) = admin_flags(target)?;
-    if user { return Err("Run as administrator is enabled for this executable. Right-click the game and choose Remove administrator flag.".into()); }
-    if machine { return Err(ALL_USERS.into()); }
+    if user {
+        return Err("Run as administrator is enabled for this executable. Right-click the game and choose Remove administrator flag.".into());
+    }
+    if machine {
+        return Err(ALL_USERS.into());
+    }
     Ok(())
 }
 
@@ -45,6 +55,9 @@ pub fn clear_user_flag(target: &Path) -> Result<String> {
         }
         message = "Removed Run as administrator for your Windows account.".into();
     }
-    if machine.split_whitespace().any(is_admin) { message.push(' '); message.push_str(ALL_USERS); }
+    if machine.split_whitespace().any(is_admin) {
+        message.push(' ');
+        message.push_str(ALL_USERS);
+    }
     Ok(message)
 }

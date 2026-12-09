@@ -4,7 +4,7 @@
 use crate::{Result, Shared, Text};
 use serde::Serialize;
 use std::sync::Mutex;
-use tauri::{ipc::Channel, AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, ipc::Channel};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 #[derive(Serialize, specta::Type)]
@@ -41,8 +41,20 @@ pub(crate) async fn update_download(app: AppHandle, state: State<'_, Shared>, pr
     let version = update.version.clone();
     crate::log(&state, format!("Downloading Fit {version}"));
     let mut done = 0u64;
-    let bytes = update.download(|chunk, total| { done += chunk as u64; let _ = progress.send(Progress { done, total }); }, || {}).await
-        .map_err(|error| { crate::log(&state, format!("Update download failed: {error}")); error }).text()?;
+    let bytes = update
+        .download(
+            |chunk, total| {
+                done += chunk as u64;
+                let _ = progress.send(Progress { done, total });
+            },
+            || {},
+        )
+        .await
+        .map_err(|error| {
+            crate::log(&state, format!("Update download failed: {error}"));
+            error
+        })
+        .text()?;
     *app.state::<Pending>().0.lock().text()? = Some((update, bytes));
     crate::log(&state, format!("Fit {version} is downloaded and verified"));
     Ok(version)
@@ -52,10 +64,18 @@ pub(crate) async fn update_download(app: AppHandle, state: State<'_, Shared>, pr
 /// On any failure Fit keeps running the current version.
 #[tauri::command]
 pub(crate) async fn update_install(app: AppHandle, state: State<'_, Shared>) -> Result<()> {
-    if state.lock().text()?.view.busy { return Err(crate::AppError::Busy("Wait for the current operation to finish, then restart to update.".into())); }
+    if state.lock().text()?.view.busy {
+        return Err(crate::AppError::Busy("Wait for the current operation to finish, then restart to update.".into()));
+    }
     let Some((update, bytes)) = app.state::<Pending>().0.lock().text()?.take() else { return Err("Download the update first.".into()) };
     crate::log(&state, format!("Updating Fit from {} to {} (quiet, in place)", update.current_version, update.version));
-    update.install(bytes).map_err(|error| { crate::log(&state, format!("Update install failed: {error}")); error }).text()?;
+    update
+        .install(bytes)
+        .map_err(|error| {
+            crate::log(&state, format!("Update install failed: {error}"));
+            error
+        })
+        .text()?;
     app.restart();
 }
 

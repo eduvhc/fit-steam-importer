@@ -46,7 +46,7 @@ test("the docs hold no private network addresses", () => {
 
 test("every troubleshooter Help link points at a real section", () => {
   const source = fs.readFileSync(path.join(root, "src-tauri/src/troubleshoot.rs"), "utf8");
-  const wanted = new Set([...source.matchAll(/Some\("([a-z0-9-]+)"\)\)/g)].map((match) => match[1]).filter((name) => name.includes("-") && !["redetect-steam", "deck-setup", "vibepollo-sign-in", "repair-settings", "restore-settings", "clear-store-cache"].includes(name)));
+  const wanted = new Set([...source.matchAll(/Some\("([a-z0-9-]+)"\),?\s*\)/g)].map((match) => match[1]).filter((name) => name.includes("-") && !["redetect-steam", "deck-setup", "vibepollo-sign-in", "repair-settings", "restore-settings", "clear-store-cache"].includes(name)));
   const have = anchors(path.join(root, "docs/troubleshooting.md"));
   assert.ok(wanted.size >= 7, [...wanted].join(","));
   for (const anchor of wanted) assert.ok(have.has(anchor), anchor);

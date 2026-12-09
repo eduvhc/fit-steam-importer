@@ -2,7 +2,10 @@ use crate::Result;
 use serde::{Deserialize, Serialize};
 use std::{
     path::Path,
-    sync::{atomic::{AtomicBool, AtomicU64, Ordering}, Mutex},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
+    },
     time::Instant,
 };
 
@@ -10,7 +13,23 @@ pub const CANCELLED: &str = "Cancelled.";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "kebab-case")]
-pub enum StepId { Connect, Read, Plan, Artwork, Shortcuts, Collections, Restart, Verify, Check, Steam, Vibepollo, Forget, DeckQueue, Folder, Leftovers }
+pub enum StepId {
+    Connect,
+    Read,
+    Plan,
+    Artwork,
+    Shortcuts,
+    Collections,
+    Restart,
+    Verify,
+    Check,
+    Steam,
+    Vibepollo,
+    Forget,
+    DeckQueue,
+    Folder,
+    Leftovers,
+}
 
 impl StepId {
     pub const SYNC: [StepId; 8] = [StepId::Connect, StepId::Read, StepId::Plan, StepId::Artwork, StepId::Shortcuts, StepId::Collections, StepId::Restart, StepId::Verify];
@@ -41,11 +60,22 @@ impl StepId {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "lowercase")]
-pub enum Status { Pending, Running, Done, Failed, Skipped, Cancelled }
+pub enum Status {
+    Pending,
+    Running,
+    Done,
+    Failed,
+    Skipped,
+    Cancelled,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub struct Problem { pub title: String, pub hint: String, pub raw: String }
+pub struct Problem {
+    pub title: String,
+    pub hint: String,
+    pub raw: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -76,9 +106,17 @@ pub struct Run {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, specta::Type)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Event {
-    Start { run: Run },
-    Step { #[serde(rename = "runId")] run_id: u64, step: Step },
-    Finish { run: Run },
+    Start {
+        run: Run,
+    },
+    Step {
+        #[serde(rename = "runId")]
+        run_id: u64,
+        step: Step,
+    },
+    Finish {
+        run: Run,
+    },
 }
 
 pub trait Sink {
@@ -86,7 +124,9 @@ pub trait Sink {
 }
 
 pub struct Silent;
-impl Sink for Silent { fn emit(&self, _: &Event) {} }
+impl Sink for Silent {
+    fn emit(&self, _: &Event) {}
+}
 
 /// One plain sentence for any error: the same words in errors, the troubleshooter and reports.
 pub fn sentence(error: &str) -> String {
@@ -146,9 +186,14 @@ pub fn friendly(error: &str) -> Problem {
 }
 
 fn raw_stderr(error: &str) -> String {
-    if let Some(rest) = error.strip_prefix("The Deck command failed: ") { return rest.to_owned(); }
+    if let Some(rest) = error.strip_prefix("The Deck command failed: ") {
+        return rest.to_owned();
+    }
     if error.ends_with(')')
-        && let Some(start) = error.find(". (") { return error[start + 3..error.len() - 1].to_owned(); }
+        && let Some(start) = error.find(". (")
+    {
+        return error[start + 3..error.len() - 1].to_owned();
+    }
     error.to_owned()
 }
 
@@ -158,17 +203,23 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 static LAST: Mutex<Option<Run>> = Mutex::new(None);
 
 pub fn request_cancel() -> bool {
-    if !ACTIVE.load(Ordering::SeqCst) { return false; }
+    if !ACTIVE.load(Ordering::SeqCst) {
+        return false;
+    }
     CANCEL.store(true, Ordering::SeqCst);
     true
 }
 
-pub fn cancel_flag() -> &'static AtomicBool { &CANCEL }
+pub fn cancel_flag() -> &'static AtomicBool {
+    &CANCEL
+}
 
 pub struct Active;
 impl Active {
     pub fn claim() -> Result<Self> {
-        if ACTIVE.swap(true, Ordering::SeqCst) { return Err("A Steam Deck run is already in progress.".into()); }
+        if ACTIVE.swap(true, Ordering::SeqCst) {
+            return Err("A Steam Deck run is already in progress.".into());
+        }
         CANCEL.store(false, Ordering::SeqCst);
         Ok(Active)
     }
@@ -181,16 +232,22 @@ impl Drop for Active {
 }
 
 pub fn remember(run: &Run) {
-    if let Ok(mut last) = LAST.lock() { *last = Some(run.clone()); }
+    if let Ok(mut last) = LAST.lock() {
+        *last = Some(run.clone());
+    }
 }
 
 pub fn save_last(dir: &Path, run: &Run) {
     remember(run);
-    if let Ok(bytes) = serde_json::to_vec(run) { let _ = crate::system::write_atomic(&dir.join("deck-run.json"), &bytes); }
+    if let Ok(bytes) = serde_json::to_vec(run) {
+        let _ = crate::system::write_atomic(&dir.join("deck-run.json"), &bytes);
+    }
 }
 
 pub fn last(dir: Option<&Path>) -> Option<Run> {
-    if let Some(run) = LAST.lock().ok().and_then(|last| last.clone()) { return Some(run); }
+    if let Some(run) = LAST.lock().ok().and_then(|last| last.clone()) {
+        return Some(run);
+    }
     let bytes = std::fs::read(dir?.join("deck-run.json")).ok()?;
     serde_json::from_slice(&bytes).ok()
 }
@@ -204,27 +261,51 @@ pub struct Tracker<'a> {
 }
 
 impl Tracker<'static> {
-    pub fn silent() -> Self { Tracker::new("silent", "", &[], &Silent, None) }
+    pub fn silent() -> Self {
+        Tracker::new("silent", "", &[], &Silent, None)
+    }
 }
 
 impl<'a> Tracker<'a> {
     pub fn new(kind: &str, target: &str, ids: &[StepId], sink: &'a dyn Sink, cancel: Option<&'a AtomicBool>) -> Self {
-        let steps = ids.iter().map(|id| Step { id: *id, title: id.title().into(), status: Status::Pending, summary: String::new(), details: Vec::new(), duration_ms: None, done: None, total: None, bytes: None, problem: None }).collect();
+        let steps = ids
+            .iter()
+            .map(|id| Step {
+                id: *id,
+                title: id.title().into(),
+                status: Status::Pending,
+                summary: String::new(),
+                details: Vec::new(),
+                duration_ms: None,
+                done: None,
+                total: None,
+                bytes: None,
+                problem: None,
+            })
+            .collect();
         let started = crate::now();
         let run = Run { id: NEXT.fetch_add(1, Ordering::SeqCst), kind: kind.into(), target: target.into(), started, outcome: "running".into(), steps };
-        if !ids.is_empty() { sink.emit(&Event::Start { run: run.clone() }); }
+        if !ids.is_empty() {
+            sink.emit(&Event::Start { run: run.clone() });
+        }
         Tracker { run, sink, cancel, current: None, committed: false }
     }
 
-    pub fn run(&self) -> &Run { &self.run }
+    pub fn run(&self) -> &Run {
+        &self.run
+    }
 
     fn emit(&self, index: usize) {
         self.sink.emit(&Event::Step { run_id: self.run.id, step: self.run.steps[index].clone() });
     }
 
-    fn index(&self, id: StepId) -> Option<usize> { self.run.steps.iter().position(|step| step.id == id) }
+    fn index(&self, id: StepId) -> Option<usize> {
+        self.run.steps.iter().position(|step| step.id == id)
+    }
 
-    pub fn cancelled(&self) -> bool { !self.committed && self.cancel.is_some_and(|flag| flag.load(Ordering::SeqCst)) }
+    pub fn cancelled(&self) -> bool {
+        !self.committed && self.cancel.is_some_and(|flag| flag.load(Ordering::SeqCst))
+    }
 
     pub fn checkpoint(&self) -> Result<()> {
         if self.cancelled() { Err(CANCELLED.into()) } else { Ok(()) }
@@ -256,7 +337,9 @@ impl<'a> Tracker<'a> {
         self.emit(index);
     }
 
-    pub fn commit(&mut self) { self.committed = true; }
+    pub fn commit(&mut self) {
+        self.committed = true;
+    }
 
     pub fn done(&mut self, summary: impl Into<String>) {
         let Some((index, started)) = self.current.take() else { return };
@@ -277,8 +360,7 @@ impl<'a> Tracker<'a> {
     pub fn finish<T>(mut self, result: &Result<T>) -> Run {
         let cancelled = matches!(result, Err(error) if error == CANCELLED);
         if let Err(error) = result {
-            let index = self.current.take().map(|(index, started)| (index, Some(started)))
-                .or_else(|| self.run.steps.iter().position(|step| step.status == Status::Pending).map(|index| (index, None)));
+            let index = self.current.take().map(|(index, started)| (index, Some(started))).or_else(|| self.run.steps.iter().position(|step| step.status == Status::Pending).map(|index| (index, None)));
             if let Some((index, started)) = index {
                 let step = &mut self.run.steps[index];
                 step.status = if cancelled { Status::Cancelled } else { Status::Failed };
@@ -293,8 +375,15 @@ impl<'a> Tracker<'a> {
                 self.emit(index);
             }
         }
-        self.run.outcome = match result { Ok(_) => "done", Err(_) if cancelled => "cancelled", Err(_) => "failed" }.into();
-        if !self.run.steps.is_empty() { self.sink.emit(&Event::Finish { run: self.run.clone() }); }
+        self.run.outcome = match result {
+            Ok(_) => "done",
+            Err(_) if cancelled => "cancelled",
+            Err(_) => "failed",
+        }
+        .into();
+        if !self.run.steps.is_empty() {
+            self.sink.emit(&Event::Finish { run: self.run.clone() });
+        }
         self.run
     }
 }
@@ -313,13 +402,25 @@ pub fn bytes(count: u64) -> String {
 }
 
 pub fn text_line(step: &Step) -> String {
-    let mark = match step.status { Status::Done => "[ok]  ", Status::Failed => "[FAIL]", Status::Cancelled => "[stop]", Status::Skipped => "[skip]", Status::Running => "[..]  ", Status::Pending => "[ ]   " };
-    let mut line = format!("{mark} {:<31} {:>7}  {}", step.title, seconds(step.duration_ms), step.problem.as_ref().map_or(step.summary.as_str(), |problem| problem.title.as_str())).trim_end().to_owned();
+    let mark = match step.status {
+        Status::Done => "[ok]  ",
+        Status::Failed => "[FAIL]",
+        Status::Cancelled => "[stop]",
+        Status::Skipped => "[skip]",
+        Status::Running => "[..]  ",
+        Status::Pending => "[ ]   ",
+    };
+    let mut line =
+        format!("{mark} {:<31} {:>7}  {}", step.title, seconds(step.duration_ms), step.problem.as_ref().map_or(step.summary.as_str(), |problem| problem.title.as_str())).trim_end().to_owned();
     if let Some(problem) = &step.problem {
         line.push_str(&format!("\n       {}", problem.hint));
-        if problem.raw != problem.title && !problem.raw.is_empty() { line.push_str(&format!("\n       Details: {}", problem.raw)); }
+        if problem.raw != problem.title && !problem.raw.is_empty() {
+            line.push_str(&format!("\n       Details: {}", problem.raw));
+        }
     } else {
-        for detail in &step.details { line.push_str(&format!("\n       {detail}")); }
+        for detail in &step.details {
+            line.push_str(&format!("\n       {detail}"));
+        }
     }
     line
 }

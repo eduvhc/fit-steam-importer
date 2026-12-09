@@ -1,38 +1,41 @@
 pub mod actions;
-pub mod collections;
-pub mod deck;
-pub mod deck_ssh;
-pub mod steps;
-pub mod uninstall;
-pub mod artwork;
-pub mod sgdb;
-pub mod settings;
-pub mod bulk;
 pub mod activity;
-pub mod credentials;
+pub mod artwork;
+pub mod bulk;
+pub mod catalog;
+pub mod cli;
+pub mod clients;
+pub mod collections;
+pub mod commands;
 pub mod compatibility;
 pub mod covers;
-pub mod catalog;
-pub mod clients;
-pub mod history;
-pub mod launch;
-pub mod steam;
-pub mod vibepollo;
-pub mod system;
-pub mod fakes;
-pub mod cli;
 pub mod crashlog;
-pub mod commands;
+pub mod credentials;
+pub mod deck;
+pub mod deck_ssh;
+pub mod fakes;
+pub mod history;
 pub mod jobs;
-pub mod state;
+pub mod launch;
 pub mod live;
-pub mod undo;
 pub mod report;
+pub mod settings;
+pub mod sgdb;
+pub mod state;
+pub mod steam;
+pub mod steps;
+pub mod system;
 pub mod troubleshoot;
+pub mod undo;
+pub mod uninstall;
+pub mod vibepollo;
 
-use std::{fs, sync::{Arc, Mutex}};
-use tauri::Manager;
 pub(crate) use activity::{event, log};
+use std::{
+    fs,
+    sync::{Arc, Mutex},
+};
+use tauri::Manager;
 
 pub mod error;
 pub mod logging;
@@ -45,7 +48,9 @@ pub trait Text<T> {
 }
 
 impl<T, E: std::fmt::Display> Text<T> for std::result::Result<T, E> {
-    fn text(self) -> Result<T> { self.map_err(|error| AppError::Message(error.to_string())) }
+    fn text(self) -> Result<T> {
+        self.map_err(|error| AppError::Message(error.to_string()))
+    }
 }
 
 pub(crate) async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
@@ -56,24 +61,35 @@ pub(crate) fn now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()
 }
 
-pub use state::*;
-pub use jobs::*;
-pub(crate) use commands::{artwork::*, collections::*, deck::*, library::*};
 pub use commands::uninstall::{forget_game, uninstall_context, uninstall_plan};
-pub use commands::{artwork::steam_grid, deck::{deck_apply, deck_files, deck_plan, DeckPlan}};
+pub use commands::{
+    artwork::steam_grid,
+    deck::{DeckPlan, deck_apply, deck_files, deck_plan},
+};
+pub(crate) use commands::{artwork::*, collections::*, deck::*, library::*};
+pub use jobs::*;
+pub use state::*;
 
 fn focus_existing(identifier: &str, title: &str) -> bool {
-    use windows_sys::Win32::{Foundation::{GetLastError, ERROR_ALREADY_EXISTS}, System::Threading::CreateMutexW, UI::WindowsAndMessaging::{FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE}};
+    use windows_sys::Win32::{
+        Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
+        System::Threading::CreateMutexW,
+        UI::WindowsAndMessaging::{FindWindowW, IsIconic, SW_RESTORE, SetForegroundWindow, ShowWindow},
+    };
     let wide = |text: &str| text.encode_utf16().chain([0]).collect::<Vec<u16>>();
     // The release identifier keeps the original name; a test build with another identifier gets its own.
     let name = wide(&format!("Local\\FitSteamImporter.Single{}", identifier.strip_prefix("local.fit.steamimporter").unwrap_or(identifier)));
     unsafe {
         let mutex = CreateMutexW(std::ptr::null(), 0, name.as_ptr());
-        if mutex.is_null() || GetLastError() != ERROR_ALREADY_EXISTS { return false; }
+        if mutex.is_null() || GetLastError() != ERROR_ALREADY_EXISTS {
+            return false;
+        }
         let title = wide(title);
         let window = FindWindowW(std::ptr::null(), title.as_ptr());
         if !window.is_null() {
-            if IsIconic(window) != 0 { ShowWindow(window, SW_RESTORE); }
+            if IsIconic(window) != 0 {
+                ShowWindow(window, SW_RESTORE);
+            }
             SetForegroundWindow(window);
         }
         true
@@ -85,7 +101,9 @@ pub fn run() {
     logging::install();
     let context = tauri::generate_context!();
     let (identifier, title) = (context.config().identifier.clone(), context.config().product_name.clone().unwrap_or_default());
-    if focus_existing(&identifier, &title) { return; }
+    if focus_existing(&identifier, &title) {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -121,23 +139,33 @@ pub fn run() {
                         api.prevent_close();
                         use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
                         let window = window.clone();
-                        window.dialog().message("Fit is still working. Closing now can leave a Steam or Vibepollo change half done.")
+                        window
+                            .dialog()
+                            .message("Fit is still working. Closing now can leave a Steam or Vibepollo change half done.")
                             .title("Close Fit Steam Importer?")
                             .kind(MessageDialogKind::Warning)
                             .buttons(MessageDialogButtons::OkCancelCustom("Close anyway".into(), "Keep open".into()))
-                            .show(move |close| { state::close_answered(&shared, close); if close { let _ = window.destroy(); } });
+                            .show(move |close| {
+                                state::close_answered(&shared, close);
+                                if close {
+                                    let _ = window.destroy();
+                                }
+                            });
                     }
                 }
             }
         })
         .run(context)
-        .unwrap_or_else(|error| { crashlog::record(&format!("Fit Steam Importer could not start: {error}")); std::process::exit(1) });
+        .unwrap_or_else(|error| {
+            crashlog::record(&format!("Fit Steam Importer could not start: {error}"));
+            std::process::exit(1)
+        });
 }
 
 #[cfg(test)]
 mod grid_tests {
-    use std::{path::PathBuf, thread};
     use super::*;
+    use std::{path::PathBuf, thread};
 
     fn closes_within(shared: &Shared, limit: std::time::Duration) -> state::CloseChoice {
         let started = std::time::Instant::now();
@@ -157,12 +185,29 @@ mod grid_tests {
         let shared: Shared = Arc::new(Mutex::new(Running::default()));
         let (release, wait) = std::sync::mpsc::channel::<()>();
         let (done, finished) = std::sync::mpsc::channel::<()>();
-        state::spawn_job(&shared, |running| { running.read_only_job = true; Ok(()) }, move |_, ()| { let _ = wait.recv(); let _ = done.send(()); 0 }).unwrap();
+        state::spawn_job(
+            &shared,
+            |running| {
+                running.read_only_job = true;
+                Ok(())
+            },
+            move |_, ()| {
+                let _ = wait.recv();
+                let _ = done.send(());
+                0
+            },
+        )
+        .unwrap();
         assert!(shared.lock().unwrap().view.busy);
         assert_eq!(closes_within(&shared, std::time::Duration::from_secs(2)), state::CloseChoice::Now, "a scan only reads, so it must not hold the close");
         release.send(()).unwrap();
         finished.recv().unwrap();
-        for _ in 0..200 { if !shared.lock().unwrap().view.busy { break } thread::sleep(std::time::Duration::from_millis(5)); }
+        for _ in 0..200 {
+            if !shared.lock().unwrap().view.busy {
+                break;
+            }
+            thread::sleep(std::time::Duration::from_millis(5));
+        }
         let running = shared.lock().unwrap();
         assert!(!running.view.busy && !running.read_only_job, "the scan must release busy and the read-only flag");
         drop(running);
@@ -173,23 +218,41 @@ mod grid_tests {
     fn close_while_watchers_run_is_immediate() {
         let shared: Shared = Arc::new(Mutex::new(Running::default()));
         let stop = Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let watchers: Vec<_> = (0..3).map(|_| {
-            let (shared, stop) = (shared.clone(), stop.clone());
-            thread::spawn(move || while !stop.load(std::sync::atomic::Ordering::Relaxed) {
-                if let Ok(mut running) = shared.lock() { running.view.steam_running = Some(!running.view.steam_running.unwrap_or(false)); }
-                thread::sleep(std::time::Duration::from_millis(1));
+        let watchers: Vec<_> = (0..3)
+            .map(|_| {
+                let (shared, stop) = (shared.clone(), stop.clone());
+                thread::spawn(move || {
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        if let Ok(mut running) = shared.lock() {
+                            running.view.steam_running = Some(!running.view.steam_running.unwrap_or(false));
+                        }
+                        thread::sleep(std::time::Duration::from_millis(1));
+                    }
+                })
             })
-        }).collect();
-        for _ in 0..20 { assert_eq!(closes_within(&shared, std::time::Duration::from_secs(2)), state::CloseChoice::Now); }
+            .collect();
+        for _ in 0..20 {
+            assert_eq!(closes_within(&shared, std::time::Duration::from_secs(2)), state::CloseChoice::Now);
+        }
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
-        for watcher in watchers { watcher.join().unwrap(); }
+        for watcher in watchers {
+            watcher.join().unwrap();
+        }
     }
 
     #[test]
     fn close_during_a_change_asks_once_and_never_ignores() {
         let shared: Shared = Arc::new(Mutex::new(Running::default()));
         let (release, wait) = std::sync::mpsc::channel::<()>();
-        state::spawn_job(&shared, |_| Ok(()), move |_, ()| { let _ = wait.recv(); 0 }).unwrap();
+        state::spawn_job(
+            &shared,
+            |_| Ok(()),
+            move |_, ()| {
+                let _ = wait.recv();
+                0
+            },
+        )
+        .unwrap();
         assert_eq!(state::close_requested(&shared), state::CloseChoice::Ask);
         assert_eq!(state::close_requested(&shared), state::CloseChoice::AlreadyAsking, "a second request must not stack or dismiss the question");
         state::close_answered(&shared, false);
@@ -214,7 +277,8 @@ mod grid_tests {
             let _busy = BusyGuard(worker.clone());
             worker.lock().unwrap().view.progress = Some(Progress::default());
             panic!("boom");
-        }).join();
+        })
+        .join();
         assert!(result.is_err());
         let running = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         assert!(!running.view.busy && running.view.progress.is_none());
@@ -223,7 +287,12 @@ mod grid_tests {
         let finished: Shared = Arc::new(Mutex::new(Running::default()));
         finished.lock().unwrap().view.busy = true;
         let worker = finished.clone();
-        thread::spawn(move || { let _busy = BusyGuard(worker.clone()); worker.lock().unwrap().view.outcome = Some(0); }).join().unwrap();
+        thread::spawn(move || {
+            let _busy = BusyGuard(worker.clone());
+            worker.lock().unwrap().view.outcome = Some(0);
+        })
+        .join()
+        .unwrap();
         assert_eq!(finished.lock().unwrap().view.outcome, Some(0));
         assert!(!finished.lock().unwrap().view.busy);
     }
@@ -239,4 +308,3 @@ mod grid_tests {
         assert_eq!(remember_grid(Some(other.clone()), &mut cached), Some(other));
     }
 }
-

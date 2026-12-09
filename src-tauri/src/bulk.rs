@@ -1,9 +1,13 @@
-use crate::{vibepollo::ADDED, Game};
+use crate::{Game, vibepollo::ADDED};
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, specta::Type)]
 #[serde(rename_all = "lowercase")]
-pub enum Target { Steam, Vibepollo, Both }
+pub enum Target {
+    Steam,
+    Vibepollo,
+    Both,
+}
 
 pub fn steam_applies(game: &Game, add: bool) -> bool {
     game.app_id.is_none() && if add { game.shortcut_id.is_none() && game.store_id.is_some() } else { game.shortcut_id.is_some() }
@@ -14,25 +18,38 @@ pub fn vibepollo_applies(game: &Game, add: bool) -> bool {
 }
 
 #[derive(Default)]
-pub struct Plan { pub steam: Vec<Game>, pub vibepollo: Vec<Game> }
+pub struct Plan {
+    pub steam: Vec<Game>,
+    pub vibepollo: Vec<Game>,
+}
 
 impl Plan {
-    pub fn total(&self) -> usize { self.steam.len() + self.vibepollo.len() }
+    pub fn total(&self) -> usize {
+        self.steam.len() + self.vibepollo.len()
+    }
 }
 
 pub fn plan(games: &[Game], keys: &[String], add: bool, target: Target) -> Plan {
     let chosen = games.iter().filter(|game| keys.contains(&game.key()));
     let mut plan = Plan::default();
     for game in chosen {
-        if target != Target::Vibepollo && steam_applies(game, add) { plan.steam.push(game.clone()); }
-        if target != Target::Steam && vibepollo_applies(game, add) { plan.vibepollo.push(game.clone()); }
+        if target != Target::Vibepollo && steam_applies(game, add) {
+            plan.steam.push(game.clone());
+        }
+        if target != Target::Steam && vibepollo_applies(game, add) {
+            plan.vibepollo.push(game.clone());
+        }
     }
     plan
 }
 
 pub fn nothing_to_do(add: bool, target: Target) -> String {
     let (verb, preposition) = if add { ("added", "to") } else { ("removed", "from") };
-    let place = match target { Target::Steam => "Steam", Target::Vibepollo => "Vibepollo", Target::Both => "Steam or Vibepollo" };
+    let place = match target {
+        Target::Steam => "Steam",
+        Target::Vibepollo => "Vibepollo",
+        Target::Both => "Steam or Vibepollo",
+    };
     format!("Nothing in this selection can be {verb} {preposition} {place}.")
 }
 

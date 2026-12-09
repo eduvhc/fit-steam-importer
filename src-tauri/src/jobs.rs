@@ -1,5 +1,9 @@
 use crate::*;
-use std::{fs, path::{Path, PathBuf}, thread};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    thread,
+};
 
 pub(crate) fn confirmed_test(game: &mut Game, history: &mut history::History, state: &Shared) -> Result<()> {
     history.invalidate(game)?;
@@ -14,10 +18,15 @@ pub(crate) fn confirmed_test(game: &mut Game, history: &mut history::History, st
 pub(crate) fn mark_vibepollo(backend: &Backend, root: &Path, state: &Shared) {
     let apps = match backend.apps() {
         Ok(apps) => apps,
-        Err(error) => { event(state, "error", None, "Could not read Vibepollo apps", error); return; }
+        Err(error) => {
+            event(state, "error", None, "Could not read Vibepollo apps", error);
+            return;
+        }
     };
     let Ok(mut state) = state.lock() else { return };
-    for game in &mut state.view.games { game.vibepollo = vibepollo::status(&apps, game, root); }
+    for game in &mut state.view.games {
+        game.vibepollo = vibepollo::status(&apps, game, root);
+    }
 }
 
 pub(crate) fn check_synced_covers(backend: &Backend, root: &Path, steam: &steam::Steam, catalog: &catalog::Catalog, state: &Shared) {
@@ -28,8 +37,7 @@ pub(crate) fn check_synced_covers(backend: &Backend, root: &Path, steam: &steam:
             Vec::new()
         })
     } else {
-        backend.apps().map_or_default(|apps| vibepollo::cover_problems(&apps))
-            .into_iter().map(|(id, reason)| (id, format!("{reason}. Sign in to Vibepollo so Fit can fix it."))).collect()
+        backend.apps().map_or_default(|apps| vibepollo::cover_problems(&apps)).into_iter().map(|(id, reason)| (id, format!("{reason}. Sign in to Vibepollo so Fit can fix it."))).collect()
     };
     let Ok(mut running) = state.lock() else { return };
     for game in &mut running.view.games {
@@ -41,19 +49,26 @@ pub(crate) fn load_steam_library(backend: &Backend, root: &Path, steam: &steam::
     let library = steam.library_apps();
     log(state, format!("Steam library · {} installed game(s)", library.len()));
     let apps = backend.apps().ok();
-    let games: Vec<Game> = library.into_iter().map(|app| {
-        let mut game = Game::library(app);
-        game.vibepollo = apps.as_ref().and_then(|apps| vibepollo::status(apps, &game, root));
-        let id = game.app_id.unwrap_or_default();
-        game.cover = ["library_600x900_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"].iter()
-            .filter_map(|name| steam.library_asset(id, &[name]).and_then(|file| fs::read(file).ok()))
-            .find(|bytes| covers::inspect(bytes).is_ok()).and_then(|bytes| catalog::thumbnail(&bytes));
-        update(state, game.clone());
-        game
-    }).collect();
+    let games: Vec<Game> = library
+        .into_iter()
+        .map(|app| {
+            let mut game = Game::library(app);
+            game.vibepollo = apps.as_ref().and_then(|apps| vibepollo::status(apps, &game, root));
+            let id = game.app_id.unwrap_or_default();
+            game.cover = ["library_600x900_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"]
+                .iter()
+                .filter_map(|name| steam.library_asset(id, &[name]).and_then(|file| fs::read(file).ok()))
+                .find(|bytes| covers::inspect(bytes).is_ok())
+                .and_then(|bytes| catalog::thumbnail(&bytes));
+            update(state, game.clone());
+            game
+        })
+        .collect();
     for mut game in games.into_iter().filter(|game| game.cover.is_none()) {
         game.cover = game.app_id.and_then(|id| catalog.portrait(id).ok()).and_then(|bytes| catalog::thumbnail(&bytes));
-        if game.cover.is_some() { update(state, game); }
+        if game.cover.is_some() {
+            update(state, game);
+        }
     }
 }
 
@@ -68,14 +83,18 @@ pub(crate) fn wait_for_steam<T>(state: &Shared, mut pause: impl FnMut(u32), mut 
     let found = loop {
         match locate() {
             Err(error) if error.starts_with("Sign in to Steam") && attempt < STEAM_WAIT => {
-                if let Ok(mut running) = state.lock() { running.view.waiting = true; }
+                if let Ok(mut running) = state.lock() {
+                    running.view.waiting = true;
+                }
                 pause(attempt);
                 attempt += 1;
             }
             other => break other,
         }
     };
-    if let Ok(mut running) = state.lock() { running.view.waiting = false; }
+    if let Ok(mut running) = state.lock() {
+        running.view.waiting = false;
+    }
     found
 }
 
@@ -85,7 +104,10 @@ impl Drop for Release<'_> {
     fn drop(&mut self) {
         if let Ok(mut running) = self.0.lock()
             && let Some(held) = running.held.take()
-                && !self.1 { running.view.games = held; }
+            && !self.1
+        {
+            running.view.games = held;
+        }
     }
 }
 
@@ -94,7 +116,9 @@ pub fn run_job(backend: &Backend, root: PathBuf, action: &str, restart: bool, on
     let steam = wait_for_steam(state, |attempt| thread::sleep(backoff(attempt)), || backend.steam.locate())?;
     {
         let mut running = state.lock().text()?;
-        if action == "scan" { running.held = Some(std::mem::take(&mut running.view.games)); }
+        if action == "scan" {
+            running.held = Some(std::mem::take(&mut running.view.games));
+        }
         running.steam_vdf = Some(steam.shortcuts.clone());
         running.root = Some(root.clone());
     }
@@ -106,7 +130,9 @@ pub fn run_job(backend: &Backend, root: PathBuf, action: &str, restart: bool, on
     let grid = steam.shortcuts.parent().ok_or("Missing Steam config folder.")?.join("grid");
     let present = |mut game: Game| {
         if history.passed(&game) && (game.store_id.is_some() || game.shortcut_id.is_some()) {
-            if game.shortcut_id.is_none() { game.status = "Ready to add".into(); }
+            if game.shortcut_id.is_none() {
+                game.status = "Ready to add".into();
+            }
             game.note = "Main menu confirmed".into();
         }
         game
@@ -125,7 +151,9 @@ pub fn run_job(backend: &Backend, root: PathBuf, action: &str, restart: bool, on
         log(state, format!("{} · {}\n{}\n{}", game.name, presented.status, launcher.display(), presented.note).trim_end());
     }
     let total = log_summary(state, &games, &history);
-    if action == "scan" || total == 0 { return Ok(0); }
+    if action == "scan" || total == 0 {
+        return Ok(0);
+    }
     if action == "import" && steam.running()? && !restart {
         return Err("Exit Steam first, or allow Fit to restart it when no games are running.".into());
     }
@@ -155,11 +183,15 @@ pub fn run_job(backend: &Backend, root: PathBuf, action: &str, restart: bool, on
                 game.status = "Needs review".into();
                 game.note = error.clone();
                 update(state, game);
-                if error.starts_with("Test stopped.") { return Ok(1); }
+                if error.starts_with("Test stopped.") {
+                    return Ok(1);
+                }
             }
         }
     }
-    if action == "import" && !passed.is_empty() { commit_passed(&steam, &passed, restart, state)?; }
+    if action == "import" && !passed.is_empty() {
+        commit_passed(&steam, &passed, restart, state)?;
+    }
     Ok(i32::from(passed.len() != total))
 }
 
@@ -175,12 +207,17 @@ fn log_summary(state: &Shared, games: &[Game], history: &history::History) -> us
 fn commit_passed(steam: &steam::Steam, passed: &[(Game, Vec<catalog::Art>)], restart: bool, state: &Shared) -> Result<()> {
     let running = steam.running()?;
     if running {
-        if !restart { return Err("Steam opened during testing. Close it before importing.".into()); }
+        if !restart {
+            return Err("Steam opened during testing. Close it before importing.".into());
+        }
         log(state, "Closing idle Steam to save the shortcuts…");
         steam.stop_idle()?;
     }
     let result = steam.commit(passed);
-    if running { steam.restart()?; log(state, "Restarted Steam."); }
+    if running {
+        steam.restart()?;
+        log(state, "Restarted Steam.");
+    }
     let added = result?;
     for (game, _) in passed.iter().filter(|(game, _)| added.contains(&game.name)) {
         let mut game = game.clone();
@@ -207,7 +244,10 @@ pub fn apply_plan(backend: &Backend, root: &Path, plan: &bulk::Plan, add: bool, 
         } else {
             actions::remove_shortcuts(&plan.steam, restart, shared)
         };
-        if let Err(error) = result { failed = true; event(shared, "error", None, "Steam was not changed", error); }
+        if let Err(error) = result {
+            failed = true;
+            event(shared, "error", None, "Steam was not changed", error);
+        }
     }
     if !plan.vibepollo.is_empty() {
         let label = format!("{verb} {} Vibepollo", if add { "to" } else { "from" });
@@ -227,13 +267,18 @@ pub fn apply_plan(backend: &Backend, root: &Path, plan: &bulk::Plan, add: bool, 
                     }
                 }
             }
-            Err(error) => { failed = true; event(shared, "error", None, "Vibepollo was not changed", error); }
+            Err(error) => {
+                failed = true;
+                event(shared, "error", None, "Vibepollo was not changed", error);
+            }
         }
     }
     set_progress(shared, "Refreshing library", None, total, total);
     if plan.steam.is_empty() {
         mark_vibepollo(backend, root, shared);
-    } else if let Err(error) = run_job(backend, root.to_owned(), "scan", restart, None, history_path.to_owned(), shared) { event(shared, "error", None, "Scan stopped", error); }
+    } else if let Err(error) = run_job(backend, root.to_owned(), "scan", restart, None, history_path.to_owned(), shared) {
+        event(shared, "error", None, "Scan stopped", error);
+    }
     failed
 }
 
@@ -253,10 +298,17 @@ mod wait_tests {
         state.lock().unwrap().view.games.push(Game::review("Kept".into(), String::new()));
         let mut calls = 0;
         let mut pauses = Vec::new();
-        let found = wait_for_steam(&state, |attempt| {
-            assert!(state.lock().unwrap().view.waiting);
-            pauses.push(attempt);
-        }, || { calls += 1; if calls < 3 { Err("Sign in to Steam first so Fit can identify the account.".into()) } else { Ok(7) } });
+        let found = wait_for_steam(
+            &state,
+            |attempt| {
+                assert!(state.lock().unwrap().view.waiting);
+                pauses.push(attempt);
+            },
+            || {
+                calls += 1;
+                if calls < 3 { Err("Sign in to Steam first so Fit can identify the account.".into()) } else { Ok(7) }
+            },
+        );
         assert_eq!(found, Ok(7));
         assert_eq!(pauses, [0, 1]);
         let running = state.lock().unwrap();

@@ -1,7 +1,11 @@
 use crate::Text;
-use crate::{clients, credentials, deck, settings, steps, vibepollo, Backend, Game, Result, Running, Shared};
-use serde_json::{json, Value};
-use std::{io::Write, path::{Path, PathBuf}, sync::{Arc, Mutex}};
+use crate::{Backend, Game, Result, Running, Shared, clients, credentials, deck, settings, steps, vibepollo};
+use serde_json::{Value, json};
+use std::{
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
 
 pub const USAGE: &str = "Usage: \"Fit Steam Importer.exe\" --cli <command> [--json] [--games <folder>] [--dry-run] [--yes]
 
@@ -51,13 +55,25 @@ fn parse(args: &[String]) -> std::result::Result<Options, String> {
         }
     }
     let command = command.ok_or("Choose a command.")?;
-    if !["scan", "status", "plan-sync", "sync", "doctor", "clients", "uninstall"].contains(&command.as_str()) { return Err(format!("Unknown command {command}.")); }
-    if command == "sync" && !dry_run { return Err("sync only runs with --dry-run here. Use Sync now in the app to change the Deck.".into()); }
-    if dry_run && command != "sync" && command != "uninstall" { return Err("--dry-run only applies to sync and uninstall.".into()); }
+    if !["scan", "status", "plan-sync", "sync", "doctor", "clients", "uninstall"].contains(&command.as_str()) {
+        return Err(format!("Unknown command {command}."));
+    }
+    if command == "sync" && !dry_run {
+        return Err("sync only runs with --dry-run here. Use Sync now in the app to change the Deck.".into());
+    }
+    if dry_run && command != "sync" && command != "uninstall" {
+        return Err("--dry-run only applies to sync and uninstall.".into());
+    }
     if command == "uninstall" {
-        if target.is_none() { return Err("uninstall needs a game name.".into()); }
-        if dry_run == yes { return Err("uninstall needs either --dry-run to preview or --yes to remove the game.".into()); }
-    } else if yes { return Err("--yes only applies to uninstall.".into()); }
+        if target.is_none() {
+            return Err("uninstall needs a game name.".into());
+        }
+        if dry_run == yes {
+            return Err("uninstall needs either --dry-run to preview or --yes to remove the game.".into());
+        }
+    } else if yes {
+        return Err("--yes only applies to uninstall.".into());
+    }
     Ok(Options { command, json, games, dry_run, yes, target })
 }
 
@@ -76,19 +92,28 @@ fn err(text: &str) {
 
 #[cfg(windows)]
 fn attach_console() -> bool {
-    use windows_sys::Win32::{Foundation::INVALID_HANDLE_VALUE, System::Console::{AttachConsole, GetStdHandle, ATTACH_PARENT_PROCESS, STD_OUTPUT_HANDLE}};
+    use windows_sys::Win32::{
+        Foundation::INVALID_HANDLE_VALUE,
+        System::Console::{ATTACH_PARENT_PROCESS, AttachConsole, GetStdHandle, STD_OUTPUT_HANDLE},
+    };
     unsafe {
         let handle = GetStdHandle(STD_OUTPUT_HANDLE);
-        if !handle.is_null() && handle != INVALID_HANDLE_VALUE { return false; }
+        if !handle.is_null() && handle != INVALID_HANDLE_VALUE {
+            return false;
+        }
         AttachConsole(ATTACH_PARENT_PROCESS) != 0
     }
 }
 
 #[cfg(not(windows))]
-fn attach_console() -> bool { false }
+fn attach_console() -> bool {
+    false
+}
 
 pub fn data_dir() -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("FIT_DATA_DIR") { return Some(PathBuf::from(dir)); }
+    if let Some(dir) = std::env::var_os("FIT_DATA_DIR") {
+        return Some(PathBuf::from(dir));
+    }
     std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("local.fit.steamimporter"))
 }
 
@@ -96,17 +121,24 @@ pub fn main(args: &[String]) -> i32 {
     crate::crashlog::install();
     crate::logging::install();
     let attached = attach_console();
-    if attached { out(""); }
+    if attached {
+        out("");
+    }
     let options = match parse(args) {
         Ok(options) => options,
         Err(message) => {
-            if message.is_empty() { out(USAGE); return 0; }
+            if message.is_empty() {
+                out(USAGE);
+                return 0;
+            }
             err(&format!("{message}\n\n{USAGE}"));
             return 2;
         }
     };
     let data = data_dir();
-    if let Some(dir) = &data { settings::load(dir); }
+    if let Some(dir) = &data {
+        settings::load(dir);
+    }
     let result = Backend::real().map_err(anyhow::Error::from).and_then(|mut backend| {
         backend.read_only = true;
         let root = options.games.clone().unwrap_or_else(|| PathBuf::from(settings::current().games_folder));
@@ -125,7 +157,11 @@ pub fn main(args: &[String]) -> i32 {
             i32::from(!report.ok)
         }
         Err(error) => {
-            if options.json { out(&json!({"error": error.to_string()}).to_string()); } else { err(&format!("Error: {error}")); }
+            if options.json {
+                out(&json!({"error": error.to_string()}).to_string());
+            } else {
+                err(&format!("Error: {error}"));
+            }
             1
         }
     }
@@ -137,10 +173,14 @@ pub struct Report {
     pub ok: bool,
 }
 
-fn quiet_state() -> Shared { Arc::new(Mutex::new(Running::default())) }
+fn quiet_state() -> Shared {
+    Arc::new(Mutex::new(Running::default()))
+}
 
 fn scanned_state(backend: &Backend, root: &Path, data: Option<&Path>) -> Result<(Shared, PathBuf)> {
-    if !root.is_dir() { return Err(format!("The games folder {} does not exist.", root.display()).into()); }
+    if !root.is_dir() {
+        return Err(format!("The games folder {} does not exist.", root.display()).into());
+    }
     let state = quiet_state();
     let history = data.map_or_else(|| PathBuf::from("launch-tests.json"), |dir| dir.join("launch-tests.json"));
     crate::run_job(backend, root.to_owned(), "scan", false, None, history.clone(), &state)?;
@@ -165,11 +205,24 @@ fn uninstall_game(backend: &Backend, root: &Path, data: Option<&Path>, name: &st
     let plan = crate::uninstall_plan(backend, &game, root, data, &deck_keys, &places)?;
     let mut text = format!("Uninstall {} would remove {}:\n", plan.game, steps::bytes(plan.total));
     for item in &plan.items {
-        text.push_str(&format!("  {:<34} {:>9}  {}\n", item.label, if item.bytes > 0 { steps::bytes(item.bytes) } else { String::new() }, item.path.as_ref().map_or_else(|| item.note.clone(), |path| path.display().to_string())));
+        text.push_str(&format!(
+            "  {:<34} {:>9}  {}\n",
+            item.label,
+            if item.bytes > 0 { steps::bytes(item.bytes) } else { String::new() },
+            item.path.as_ref().map_or_else(|| item.note.clone(), |path| path.display().to_string())
+        ));
     }
-    if !plan.leftovers.is_empty() { text.push_str("Optional leftovers (only in the app, unticked by default):\n"); }
+    if !plan.leftovers.is_empty() {
+        text.push_str("Optional leftovers (only in the app, unticked by default):\n");
+    }
     for item in &plan.leftovers {
-        text.push_str(&format!("  {:<34} {:>9}  {}{}\n", item.label, steps::bytes(item.bytes), item.path.as_ref().map_or_default(|path| path.display().to_string()), if item.save { "  [Saves]" } else { "" }));
+        text.push_str(&format!(
+            "  {:<34} {:>9}  {}{}\n",
+            item.label,
+            steps::bytes(item.bytes),
+            item.path.as_ref().map_or_default(|path| path.display().to_string()),
+            if item.save { "  [Saves]" } else { "" }
+        ));
     }
     let mut data_json = json!({"plan": plan});
     if !yes {
@@ -190,12 +243,22 @@ fn uninstall_game(backend: &Backend, root: &Path, data: Option<&Path>, name: &st
     };
     let forget = |game: &Game| crate::forget_game(game, data);
     let deck = |_: &Game| Ok("The next Deck sync removes it".to_owned());
-    let actions = crate::uninstall::Actions { processes: &crate::system::WindowsProcesses, trash: &crate::uninstall::SystemTrash, remove_steam: &remove_steam, remove_vibepollo: &remove_vibepollo, forget: &forget, deck: &deck };
+    let actions = crate::uninstall::Actions {
+        processes: &crate::system::WindowsProcesses,
+        trash: &crate::uninstall::SystemTrash,
+        remove_steam: &remove_steam,
+        remove_vibepollo: &remove_vibepollo,
+        forget: &forget,
+        deck: &deck,
+    };
     let result = crate::uninstall::execute(&game, &plan, &context, &actions, &crate::uninstall::Choice { leftovers: Vec::new(), permanent: settings.uninstall_permanent }, &mut tracker);
     let run = tracker.finish(&result);
     data_json["steps"] = json!(run.steps);
     match result {
-        Ok(freed) => { data_json["freed"] = json!(freed); Ok(Report { data: data_json, text: format!("Uninstalled {} · {} freed.", game.name, steps::bytes(freed)), ok: true }) }
+        Ok(freed) => {
+            data_json["freed"] = json!(freed);
+            Ok(Report { data: data_json, text: format!("Uninstalled {} · {} freed.", game.name, steps::bytes(freed)), ok: true })
+        }
         Err(error) => {
             let problem = steps::friendly(&error);
             data_json["error"] = json!(error.to_string());
@@ -236,12 +299,20 @@ fn scan(backend: &Backend, root: &Path, data: Option<&Path>) -> anyhow::Result<R
     let problems: Vec<Value> = events.iter().filter(|entry| matches!(entry.kind.as_str(), "error" | "warning")).map(|entry| json!({"message": entry.message, "detail": entry.detail})).collect();
     let mut text = format!("Games folder: {}\n", root.display());
     for game in &games {
-        let place = match game.vibepollo { Some(vibepollo::SYNCED) => " · Synced by Vibepollo", Some(_) => " · In Vibepollo", None => "" };
+        let place = match game.vibepollo {
+            Some(vibepollo::SYNCED) => " · Synced by Vibepollo",
+            Some(_) => " · In Vibepollo",
+            None => "",
+        };
         text.push_str(&format!("  {:<14} {}{}{}\n", game.status, game.name, place, if game.note.is_empty() || game.app_id.is_some() { String::new() } else { format!(" ({})", game.note) }));
     }
-    text.push_str(&format!("{} games: {} Steam, {} non-Steam ({} in Steam, {} ready to test, {} need review), {} in Vibepollo.",
-        counts["total"], counts["steam"], counts["nonSteam"], counts["inSteam"], counts["readyToTest"], counts["needsReview"], counts["inVibepollo"]));
-    for problem in &problems { text.push_str(&format!("\n  ! {}: {}", problem["message"].as_str().unwrap_or_default(), problem["detail"].as_str().unwrap_or_default())); }
+    text.push_str(&format!(
+        "{} games: {} Steam, {} non-Steam ({} in Steam, {} ready to test, {} need review), {} in Vibepollo.",
+        counts["total"], counts["steam"], counts["nonSteam"], counts["inSteam"], counts["readyToTest"], counts["needsReview"], counts["inVibepollo"]
+    ));
+    for problem in &problems {
+        text.push_str(&format!("\n  ! {}: {}", problem["message"].as_str().unwrap_or_default(), problem["detail"].as_str().unwrap_or_default()));
+    }
     Ok(Report { data: json!({"gamesFolder": root, "counts": counts, "games": games.iter().map(game_json).collect::<Vec<_>>(), "problems": problems}), text, ok: true })
 }
 
@@ -270,7 +341,14 @@ fn status(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
     let mut text = String::new();
     text.push_str(&format!("Games folder  {} ({} game folders)\n", root.display(), games["folders"]));
     text.push_str(&match steam["found"].as_bool() {
-        Some(true) => format!("Steam         {} · account {} · {} shortcuts · {} library games · {}\n", steam["path"].as_str().unwrap_or_default(), steam["account"].as_str().unwrap_or("?"), steam["shortcuts"], steam["libraryGames"], if steam["running"] == true { "running" } else { "not running" }),
+        Some(true) => format!(
+            "Steam         {} · account {} · {} shortcuts · {} library games · {}\n",
+            steam["path"].as_str().unwrap_or_default(),
+            steam["account"].as_str().unwrap_or("?"),
+            steam["shortcuts"],
+            steam["libraryGames"],
+            if steam["running"] == true { "running" } else { "not running" }
+        ),
         _ => format!("Steam         not found: {}\n", steam["error"].as_str().unwrap_or_default()),
     });
     text.push_str(&match vibepollo["connected"].as_bool() {
@@ -283,11 +361,15 @@ fn status(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
     Report { ok: steam["found"] == true, data: json!({"gamesFolder": games, "steam": steam, "vibepollo": vibepollo, "steamGridDb": {"keySaved": sgdb}, "deck": deck, "dataDir": data}), text }
 }
 
-struct Printer { json: bool }
+struct Printer {
+    json: bool,
+}
 
 impl steps::Sink for Printer {
     fn emit(&self, event: &steps::Event) {
-        if self.json { return; }
+        if self.json {
+            return;
+        }
         match event {
             steps::Event::Start { run } => out(&format!("Steam Deck {} · {}", run.target, run.kind)),
             steps::Event::Step { step, .. } if !matches!(step.status, steps::Status::Running | steps::Status::Pending) => out(&steps::text_line(step)),
@@ -303,8 +385,7 @@ fn plan_sync(backend: &Backend, root: &Path, data: Option<&Path>, json: bool, dr
     let printer = Printer { json };
     let target = format!("{}@{}", settings.deck_user, settings.deck_host);
     let mut tracker = steps::Tracker::new(if dry_run { "sync --dry-run" } else { "plan-sync" }, &target, if dry_run { &steps::StepId::SYNC } else { &steps::StepId::PLAN }, &printer, None);
-    let result = deck::connect(&mut tracker, backend.deck.as_ref(), &settings.deck_user, &settings.deck_host)
-        .and_then(|files| crate::deck_apply(files.as_ref(), &plan, 0, true, &mut tracker));
+    let result = deck::connect(&mut tracker, backend.deck.as_ref(), &settings.deck_user, &settings.deck_host).and_then(|files| crate::deck_apply(files.as_ref(), &plan, 0, true, &mut tracker));
     let run = tracker.finish(&result);
     let report = match result {
         Ok(report) => report,
@@ -313,11 +394,19 @@ fn plan_sync(backend: &Backend, root: &Path, data: Option<&Path>, json: bool, dr
             return Ok(Report { text: format!("{}. {}", problem.title, problem.hint), data: json!({"deck": target, "error": error.to_string(), "problem": problem, "steps": run.steps}), ok: false });
         }
     };
-    let wanted: Vec<Value> = plan.wanted.iter().map(|item| json!({"title": item.title, "launch": if item.steam { "steam" } else { "executable" }, "artwork": item.art.len(), "shortcutId": deck::appid(&item.title)})).collect();
+    let wanted: Vec<Value> = plan
+        .wanted
+        .iter()
+        .map(|item| json!({"title": item.title, "launch": if item.steam { "steam" } else { "executable" }, "artwork": item.art.len(), "shortcutId": deck::appid(&item.title)}))
+        .collect();
     let collections: Vec<Value> = plan.config.extra.iter().map(|(id, name, titles)| json!({"id": id, "name": name, "games": titles.len()})).collect();
     let mut text = format!("Steam Deck {target} · Steam account {} · Moonlight host {}\n", report.user, report.host);
-    for item in &plan.wanted { text.push_str(&format!("  {} {}\n", if item.steam { "Steam    " } else { "Non-Steam" }, item.title)); }
-    for (_, name, titles) in &plan.config.extra { text.push_str(&format!("  Collection {name}: {} game(s)\n", titles.len())); }
+    for item in &plan.wanted {
+        text.push_str(&format!("  {} {}\n", if item.steam { "Steam    " } else { "Non-Steam" }, item.title));
+    }
+    for (_, name, titles) in &plan.config.extra {
+        text.push_str(&format!("  Collection {name}: {} game(s)\n", titles.len()));
+    }
     text.push_str(&format!("Sync now would add {}, update {} and remove {} shortcut(s), with {} artwork file(s). Nothing was changed.", report.added, report.updated, report.removed, report.artwork));
     Ok(Report {
         data: json!({"deck": target, "dryRun": dry_run, "user": report.user, "moonlightHost": report.host, "added": report.added, "updated": report.updated, "removed": report.removed, "artwork": report.artwork, "shortcuts": wanted, "collections": collections, "steps": run.steps}),
@@ -326,29 +415,51 @@ fn plan_sync(backend: &Backend, root: &Path, data: Option<&Path>, json: bool, dr
     })
 }
 
-struct Check { name: &'static str, ok: bool, detail: String }
+struct Check {
+    name: &'static str,
+    ok: bool,
+    detail: String,
+}
 
 fn webview2() -> Option<String> {
-    use winreg::{enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE}, RegKey};
+    use winreg::{
+        RegKey,
+        enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
+    };
     let key = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
     [(HKEY_LOCAL_MACHINE, format!(r"SOFTWARE\WOW6432Node\{key}")), (HKEY_LOCAL_MACHINE, format!(r"SOFTWARE\{key}")), (HKEY_CURRENT_USER, format!(r"Software\{key}"))]
-        .into_iter().find_map(|(hive, path)| RegKey::predef(hive).open_subkey(path).ok()?.get_value::<String, _>("pv").ok().filter(|version| !version.is_empty() && version != "0.0.0.0"))
+        .into_iter()
+        .find_map(|(hive, path)| RegKey::predef(hive).open_subkey(path).ok()?.get_value::<String, _>("pv").ok().filter(|version| !version.is_empty() && version != "0.0.0.0"))
 }
 
 pub fn doctor(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
     let settings = settings::current();
     let mut checks = Vec::new();
-    let mut check = |name, result: Result<String>| checks.push(match result { Ok(detail) => Check { name, ok: true, detail }, Err(detail) => Check { name, ok: false, detail: detail.to_string() } });
+    let mut check = |name, result: Result<String>| {
+        checks.push(match result {
+            Ok(detail) => Check { name, ok: true, detail },
+            Err(detail) => Check { name, ok: false, detail: detail.to_string() },
+        });
+    };
     check("App data folder", data.filter(|dir| dir.is_dir()).map(|dir| dir.display().to_string()).ok_or_else(|| "Not created yet. Open Fit once.".into()));
     check("WebView2 runtime", webview2().map(|version| format!("Version {version}")).ok_or_else(|| "Microsoft Edge WebView2 Runtime is not installed.".into()));
-    check("Games folder", if root.is_dir() { Ok(format!("{} ({} game folders)", root.display(), crate::catalog::game_folders(root).len())) } else { Err(format!("{} does not exist.", root.display()).into()) });
+    check(
+        "Games folder",
+        if root.is_dir() { Ok(format!("{} ({} game folders)", root.display(), crate::catalog::game_folders(root).len())) } else { Err(format!("{} does not exist.", root.display()).into()) },
+    );
     let located = backend.steam.locate();
     check("Steam", located.as_ref().map(|steam| format!("{} · {}", steam.root.display(), if steam.running().unwrap_or(false) { "running" } else { "not running" })).map_err(Clone::clone));
     check("Steam shortcuts", located.as_ref().map_err(Clone::clone).and_then(|steam| steam.installed().map(|rows| format!("{} shortcut(s) in {}", rows.len(), steam.shortcuts.display()))));
-    check("Steam grid folder", located.as_ref().map_err(Clone::clone).and_then(crate::steam_grid).map(|grid| format!("{}{}", grid.display(), if grid.is_dir() { "" } else { " (created on first import)" })));
+    check(
+        "Steam grid folder",
+        located.as_ref().map_err(Clone::clone).and_then(crate::steam_grid).map(|grid| format!("{}{}", grid.display(), if grid.is_dir() { "" } else { " (created on first import)" })),
+    );
     let signed_in = backend.vibepollo.signed_in();
     check("Vibepollo sign-in", if signed_in { Ok("Saved in Windows Credential Manager".into()) } else { Err("Not signed in. Sign in under Settings → Integrations → Vibepollo.".into()) });
-    check("Vibepollo web API", backend.vibepollo.connect().and_then(|mut api| vibepollo::apps(api.as_mut())).map(|apps| format!("{} · {} apps", vibepollo::Api::BASE, apps["apps"].as_array().map_or(0, Vec::len))));
+    check(
+        "Vibepollo web API",
+        backend.vibepollo.connect().and_then(|mut api| vibepollo::apps(api.as_mut())).map(|apps| format!("{} · {} apps", vibepollo::Api::BASE, apps["apps"].as_array().map_or(0, Vec::len))),
+    );
     check("SteamGridDB key", Ok(if backend.vault.load(credentials::SGDB).is_some() { "Saved".into() } else { "Not set (optional)".into() }));
     if settings.deck_enabled {
         let ssh = std::env::var_os("SystemRoot").map(|root| PathBuf::from(root).join(r"System32\OpenSSH\ssh.exe")).filter(|path| path.is_file());
@@ -363,11 +474,24 @@ pub fn doctor(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
 
 pub fn permission_names(perm: u64) -> Vec<&'static str> {
     [
-        (clients::LIST, "list apps"), (clients::VIEW, "view apps"), (clients::LAUNCH, "launch apps"),
-        (clients::CLIPBOARD_SET, "set clipboard"), (clients::CLIPBOARD_READ, "read clipboard"), (clients::SERVER_COMMAND, "server commands"),
-        (clients::FILE_UPLOAD, "upload files"), (clients::FILE_DOWNLOAD, "download files"),
-        (clients::INPUT_CONTROLLER, "controller"), (clients::INPUT_TOUCH, "touch"), (clients::INPUT_PEN, "pen"), (clients::INPUT_MOUSE, "mouse"), (clients::INPUT_KEYBOARD, "keyboard"),
-    ].into_iter().filter(|(bit, _)| perm & bit != 0).map(|(_, name)| name).collect()
+        (clients::LIST, "list apps"),
+        (clients::VIEW, "view apps"),
+        (clients::LAUNCH, "launch apps"),
+        (clients::CLIPBOARD_SET, "set clipboard"),
+        (clients::CLIPBOARD_READ, "read clipboard"),
+        (clients::SERVER_COMMAND, "server commands"),
+        (clients::FILE_UPLOAD, "upload files"),
+        (clients::FILE_DOWNLOAD, "download files"),
+        (clients::INPUT_CONTROLLER, "controller"),
+        (clients::INPUT_TOUCH, "touch"),
+        (clients::INPUT_PEN, "pen"),
+        (clients::INPUT_MOUSE, "mouse"),
+        (clients::INPUT_KEYBOARD, "keyboard"),
+    ]
+    .into_iter()
+    .filter(|(bit, _)| perm & bit != 0)
+    .map(|(_, name)| name)
+    .collect()
 }
 
 pub fn preset_name(perm: u64) -> Option<&'static str> {

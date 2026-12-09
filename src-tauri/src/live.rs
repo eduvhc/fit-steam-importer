@@ -2,7 +2,7 @@ use crate::*;
 use serde::Serialize;
 use serde_json::Value;
 use std::{
-    collections::{hash_map::DefaultHasher, HashMap},
+    collections::{HashMap, hash_map::DefaultHasher},
     hash::{Hash, Hasher},
     net::{TcpStream, ToSocketAddrs},
     path::{Path, PathBuf},
@@ -18,11 +18,16 @@ pub const DECK: &str = "fit://deck";
 
 /// `fit://presence`: Steam (0), Vibepollo (1) or the network (2) came or went.
 #[derive(Clone, Serialize, specta::Type)]
-pub struct PresenceChange { pub field: u8, pub value: bool }
+pub struct PresenceChange {
+    pub field: u8,
+    pub value: bool,
+}
 
 /// `fit://deck`: the Deck answered or stopped answering.
 #[derive(Clone, Serialize, specta::Type)]
-pub struct DeckReachable { pub online: bool }
+pub struct DeckReachable {
+    pub online: bool,
+}
 pub const DECK_EVERY: Duration = Duration::from_secs(10);
 /// While the window is hidden or minimised, presence is checked this often instead.
 pub const HIDDEN_EVERY: Duration = Duration::from_secs(30);
@@ -116,14 +121,20 @@ impl Differ {
         for game in &view.games {
             let key = game.key();
             let body = serde_json::to_string(game).unwrap_or_default();
-            if self.games.get(&key) != Some(&body) { delta.upsert.push(game.clone()); }
+            if self.games.get(&key) != Some(&body) {
+                delta.upsert.push(game.clone());
+            }
             seen.insert(key, body);
         }
         delta.remove = self.order.iter().filter(|key| !seen.contains_key(*key)).cloned().collect();
         let order: Vec<String> = view.games.iter().map(Game::key).collect();
-        if order != self.order { delta.order = Some(order.clone()); }
+        if order != self.order {
+            delta.order = Some(order.clone());
+        }
         let status = status_of(view);
-        if self.status.as_ref() != Some(&status) { delta.status = Some(status.clone()); }
+        if self.status.as_ref() != Some(&status) {
+            delta.status = Some(status.clone());
+        }
         let log: Vec<String> = view.log.iter().map(entry_id).collect();
         if log != self.log {
             let kept = self.log.last().and_then(|last| log.iter().rposition(|entry| entry == last));
@@ -147,7 +158,9 @@ impl Differ {
 
 pub fn view(running: &Running) -> Snapshot {
     let mut view = running.view.clone();
-    if let Some(held) = &running.held { view.games = held.clone(); }
+    if let Some(held) = &running.held {
+        view.games = held.clone();
+    }
     let excluded = settings::current().deck_excluded_games;
     for game in &mut view.games {
         game.deck = on_deck(&running.deck, &game.key());
@@ -163,7 +176,9 @@ pub struct Watch {
 }
 
 impl Watch {
-    pub fn new(quiet: Duration) -> Self { Self { last: None, pending: None, quiet } }
+    pub fn new(quiet: Duration) -> Self {
+        Self { last: None, pending: None, quiet }
+    }
 
     pub fn observe(&mut self, print: u64, now: Instant) -> bool {
         let Some(last) = self.last else {
@@ -176,7 +191,9 @@ impl Watch {
         }
         match self.pending {
             Some((seen, since)) if seen == print => {
-                if now.duration_since(since) < self.quiet { return false; }
+                if now.duration_since(since) < self.quiet {
+                    return false;
+                }
                 self.last = Some(print);
                 self.pending = None;
                 true
@@ -202,7 +219,9 @@ pub fn folder_print(root: &Path, files: &[PathBuf]) -> u64 {
             stamp(&folder).hash(&mut hasher);
         }
     }
-    for file in files { stamp(file).hash(&mut hasher); }
+    for file in files {
+        stamp(file).hash(&mut hasher);
+    }
     hasher.finish()
 }
 
@@ -219,7 +238,9 @@ pub fn apps_print(apps: &Value) -> u64 {
 
 pub fn reachable(host: &str, port: u16, timeout: Duration) -> bool {
     let host = host.trim();
-    if host.is_empty() { return false; }
+    if host.is_empty() {
+        return false;
+    }
     let target = if host.contains(':') && !host.starts_with('[') { format!("[{host}]:{port}") } else { format!("{host}:{port}") };
     let Ok(addresses) = target.to_socket_addrs() else { return false };
     addresses.into_iter().any(|address| TcpStream::connect_timeout(&address, timeout).is_ok())
@@ -235,13 +256,19 @@ pub struct Probe {
 }
 
 impl Default for Probe {
-    fn default() -> Self { Self { online: None, candidate: None, next: None, delay: DECK_EVERY, every: DECK_EVERY } }
+    fn default() -> Self {
+        Self { online: None, candidate: None, next: None, delay: DECK_EVERY, every: DECK_EVERY }
+    }
 }
 
 impl Probe {
-    pub fn due(&self, now: Instant) -> bool { self.next.is_none_or(|next| now >= next) }
+    pub fn due(&self, now: Instant) -> bool {
+        self.next.is_none_or(|next| now >= next)
+    }
 
-    pub fn delay(&self) -> Duration { self.delay }
+    pub fn delay(&self) -> Duration {
+        self.delay
+    }
 
     /// True only when the state really changed: the first answer, or the same new answer twice in a row.
     pub fn record(&mut self, online: bool, now: Instant) -> bool {
@@ -265,14 +292,20 @@ impl Probe {
 
 /// Steam, Vibepollo and the internet: cheap local checks, published only when they change.
 #[derive(Default)]
-pub struct Presence { pub steam: Probe, pub vibepollo: Probe, pub network: Probe }
+pub struct Presence {
+    pub steam: Probe,
+    pub vibepollo: Probe,
+    pub network: Probe,
+}
 
 fn sense(app: &tauri::AppHandle, shared: &Shared, presence: &mut Presence, every: Duration) {
     use crate::system::Processes;
     let now = Instant::now();
     for (probe, field) in [(&mut presence.steam, 0), (&mut presence.vibepollo, 1), (&mut presence.network, 2)] {
         probe.every = every;
-        if !probe.due(now) { continue; }
+        if !probe.due(now) {
+            continue;
+        }
         let value = match field {
             0 => crate::system::WindowsProcesses.is_running("steam.exe").unwrap_or(false),
             1 => reachable("127.0.0.1", 47990, Duration::from_millis(400)),
@@ -280,9 +313,15 @@ fn sense(app: &tauri::AppHandle, shared: &Shared, presence: &mut Presence, every
         };
         if probe.record(value, Instant::now()) {
             if let Ok(mut running) = shared.lock() {
-                match field { 0 => running.view.steam_running = Some(value), 1 => running.view.vibepollo_up = Some(value), _ => running.view.network_online = Some(value) }
+                match field {
+                    0 => running.view.steam_running = Some(value),
+                    1 => running.view.vibepollo_up = Some(value),
+                    _ => running.view.network_online = Some(value),
+                }
             }
-            if let Err(error) = app.emit(PRESENCE, PresenceChange { field, value }) { tracing::warn!(%error, "Could not send a presence change to the window"); }
+            if let Err(error) = app.emit(PRESENCE, PresenceChange { field, value }) {
+                tracing::warn!(%error, "Could not send a presence change to the window");
+            }
         }
     }
 }
@@ -292,8 +331,12 @@ fn window_visible(app: &tauri::AppHandle) -> bool {
 }
 fn watched_files(running: &Running) -> Vec<PathBuf> {
     let mut files = vec![PathBuf::from(vibepollo::APPS)];
-    if let Some(vdf) = &running.steam_vdf { files.push(vdf.clone()); }
-    if let Some(grid) = &running.grid { files.push(grid.clone()); }
+    if let Some(vdf) = &running.steam_vdf {
+        files.push(vdf.clone());
+    }
+    if let Some(grid) = &running.grid {
+        files.push(grid.clone());
+    }
     files
 }
 
@@ -303,12 +346,18 @@ fn pump(app: &tauri::AppHandle, shared: &Shared, live: &Live) {
         let Ok(running) = shared.lock() else { return };
         differ.diff(&view(&running))
     };
-    if !delta.is_empty() && let Err(error) = app.emit(CHANNEL, &delta) { tracing::warn!(%error, "Could not send a view update to the window"); }
+    if !delta.is_empty()
+        && let Err(error) = app.emit(CHANNEL, &delta)
+    {
+        tracing::warn!(%error, "Could not send a view update to the window");
+    }
 }
 
 fn rescan(app: &tauri::AppHandle, shared: &Shared, reason: &str) {
     let settings = settings::current();
-    if !settings.rescan_on_change { return; }
+    if !settings.rescan_on_change {
+        return;
+    }
     let Some(root) = shared.lock().ok().and_then(|running| running.root.clone()) else { return };
     let Ok(dir) = app.path().app_local_data_dir() else { return };
     log(shared, format!("Change noticed ({reason}), refreshing the library"));
@@ -335,14 +384,21 @@ pub fn start(app: tauri::AppHandle) {
                 if now.duration_since(last_folders) >= Duration::from_secs(1) {
                     last_folders = now;
                     if let Some(root) = root.filter(|_| !busy)
-                        && folders.observe(folder_print(&root, &files), now) { rescan(&app, &shared, "games folder or Steam files"); }
+                        && folders.observe(folder_print(&root, &files), now)
+                    {
+                        rescan(&app, &shared, "games folder or Steam files");
+                    }
                 }
                 if now.duration_since(last_apps) >= Duration::from_secs(30) && !busy {
                     last_apps = now;
                     if let Ok(list) = vibepollo::current_apps() {
                         let count = list["apps"].as_array().map_or(0, Vec::len);
-                        if let Ok(mut running) = shared.lock() { running.view.vibepollo_apps = Some(count); }
-                        if apps.observe(apps_print(&list), now) { rescan(&app, &shared, "Vibepollo apps"); }
+                        if let Ok(mut running) = shared.lock() {
+                            running.view.vibepollo_apps = Some(count);
+                        }
+                        if apps.observe(apps_print(&list), now) {
+                            rescan(&app, &shared, "Vibepollo apps");
+                        }
                     }
                 }
                 thread::sleep(Duration::from_millis(120));
@@ -362,16 +418,24 @@ pub fn start(app: tauri::AppHandle) {
             if !settings.deck_enabled || settings.deck_host.trim().is_empty() {
                 if probe.online.is_some() {
                     probe = Probe::default();
-                    if let Ok(mut running) = shared.lock() { running.view.deck_online = None; }
+                    if let Ok(mut running) = shared.lock() {
+                        running.view.deck_online = None;
+                    }
                 }
             } else if probe.due(now) {
                 let online = reachable(&settings.deck_host, 22, Duration::from_millis(1500));
                 let changed = probe.record(online, Instant::now());
                 if changed {
-                    if let Ok(mut running) = shared.lock() { running.view.deck_online = Some(online); }
-                    if let Err(error) = app.emit(DECK, DeckReachable { online }) { tracing::warn!(%error, "Could not send the Deck state to the window"); }
+                    if let Ok(mut running) = shared.lock() {
+                        running.view.deck_online = Some(online);
+                    }
+                    if let Err(error) = app.emit(DECK, DeckReachable { online }) {
+                        tracing::warn!(%error, "Could not send the Deck state to the window");
+                    }
                 }
-                if !online { note(&shared, None); }
+                if !online {
+                    note(&shared, None);
+                }
                 if auto.observe(online, changed) {
                     auto.deferred = try_auto_sync(&app, &shared);
                 }
@@ -408,17 +472,26 @@ pub fn auto_sync_allowed(settings: &settings::Settings) -> bool {
 }
 
 fn note(shared: &Shared, text: Option<&str>) {
-    if let Ok(mut running) = shared.lock() { running.view.deck_note = text.map(str::to_owned); }
+    if let Ok(mut running) = shared.lock() {
+        running.view.deck_note = text.map(str::to_owned);
+    }
 }
 
 fn try_auto_sync(app: &tauri::AppHandle, shared: &Shared) -> bool {
-    if !auto_sync_allowed(&settings::current()) { return false; }
+    if !auto_sync_allowed(&settings::current()) {
+        return false;
+    }
     let (busy, pending) = match shared.lock() {
         Ok(running) => (running.view.busy, pending_deck_changes(&view(&running).games)),
         Err(_) => return false,
     };
-    if busy { return true; }
-    if pending == 0 { note(shared, None); return false; }
+    if busy {
+        return true;
+    }
+    if pending == 0 {
+        note(shared, None);
+        return false;
+    }
     let running = Backend::real().and_then(|backend| deck_files(&backend)).and_then(|files| deck::game_running(files.as_ref()));
     match running {
         Ok(true) => {
@@ -429,7 +502,9 @@ fn try_auto_sync(app: &tauri::AppHandle, shared: &Shared) -> bool {
         Ok(false) => {
             note(shared, None);
             log(shared, format!("Deck online with {pending} change(s) waiting; updating it automatically"));
-            if let Err(error) = start_deck_sync(shared.clone(), app.clone(), false, true) { log(shared, format!("Automatic Deck update did not start: {error}")); }
+            if let Err(error) = start_deck_sync(shared.clone(), app.clone(), false, true) {
+                log(shared, format!("Automatic Deck update did not start: {error}"));
+            }
             false
         }
         Err(error) => {

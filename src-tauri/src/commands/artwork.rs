@@ -9,7 +9,8 @@ pub(crate) async fn sgdb_save_key(key: String) -> Result<()> {
         let client = sgdb::Sgdb::new(sgdb::BASE, &key)?;
         client.test()?;
         credentials::save_to(credentials::SGDB, "api-key", key.trim())
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -18,7 +19,9 @@ pub(crate) async fn sgdb_test() -> Result<String> {
 }
 
 #[tauri::command]
-pub(crate) fn sgdb_remove_key() -> Result<()> { credentials::delete_from(credentials::SGDB) }
+pub(crate) fn sgdb_remove_key() -> Result<()> {
+    credentials::delete_from(credentials::SGDB)
+}
 
 #[tauri::command]
 pub(crate) async fn sgdb_search(term: String) -> Result<Vec<(u64, String)>> {
@@ -30,7 +33,9 @@ pub(crate) fn find_game(state: &Shared, key: &str) -> Result<Game> {
 }
 
 pub(crate) fn remember_grid(located: Option<PathBuf>, cached: &mut Option<PathBuf>) -> Option<PathBuf> {
-    if let Some(grid) = located { *cached = Some(grid); }
+    if let Some(grid) = located {
+        *cached = Some(grid);
+    }
     cached.clone()
 }
 
@@ -45,7 +50,14 @@ pub fn steam_grid(steam: &steam::Steam) -> Result<PathBuf> {
 
 #[derive(Serialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ArtworkOptions { candidates: Vec<artwork::Candidate>, current: Option<String>, matched: Option<String>, sgdb_game: Option<u64>, position: Option<String>, target: Option<u32> }
+pub(crate) struct ArtworkOptions {
+    candidates: Vec<artwork::Candidate>,
+    current: Option<String>,
+    matched: Option<String>,
+    sgdb_game: Option<u64>,
+    position: Option<String>,
+    target: Option<u32>,
+}
 
 #[tauri::command]
 pub(crate) async fn artwork_options(key: String, kind: artwork::Kind, source: String, filters: Option<sgdb::Filters>, sgdb_game: Option<u64>, state: State<'_, Shared>) -> Result<ArtworkOptions> {
@@ -61,13 +73,17 @@ pub(crate) async fn artwork_options(key: String, kind: artwork::Kind, source: St
         let store = artwork::store_id(&game).or_else(|| catalog.search(&game.name).ok());
         if source == "steamgriddb" {
             let client = sgdb::Sgdb::stored()?;
-            let (id, name) = match sgdb_game { Some(id) => (id, game.name.clone()), None => client.game(store, &game.name)? };
+            let (id, name) = match sgdb_game {
+                Some(id) => (id, game.name.clone()),
+                None => client.game(store, &game.name)?,
+            };
             let filters = filters.unwrap_or_else(sgdb::Filters::from_settings);
             return Ok(ArtworkOptions { candidates: client.assets(id, kind, &filters)?, current, matched: Some(name), sgdb_game: Some(id), position, target });
         }
         let candidates = store.map_or_default(|id| artwork::steam_candidates(steam.as_ref(), &catalog, id, kind));
         Ok(ArtworkOptions { candidates, current, matched: store.map(|id| format!("Steam app {id}")), sgdb_game: None, position, target })
-    }).await
+    })
+    .await
 }
 
 pub(crate) fn change_artwork(shared: &Shared, key: &str, kind: artwork::Kind, bytes: Option<Vec<u8>>, from: &str) -> Result<String> {
@@ -75,7 +91,9 @@ pub(crate) fn change_artwork(shared: &Shared, key: &str, kind: artwork::Kind, by
     let id = artwork::grid_id(&game).ok_or("Add this game to Steam first. Steam artwork belongs to a Steam game or shortcut.")?;
     let steam = steam::Steam::locate()?;
     let grid = steam_grid(&steam)?;
-    if let Ok(mut running) = shared.lock() { running.grid = Some(grid.clone()); }
+    if let Ok(mut running) = shared.lock() {
+        running.grid = Some(grid.clone());
+    }
     let mut notes = Vec::new();
     let (title, detail, png) = if let Some(bytes) = &bytes {
         let file = artwork::write(&grid, id, kind, bytes)?;
@@ -84,29 +102,39 @@ pub(crate) fn change_artwork(shared: &Shared, key: &str, kind: artwork::Kind, by
         let catalog = catalog::Catalog::new().ok();
         let store = artwork::store_id(&game).or_else(|| catalog.as_ref().and_then(|catalog| catalog.search(&game.name).ok()));
         let imported = if game.app_id.is_none() {
-            catalog.as_ref().zip(store).and_then(|(catalog, store)| catalog.artwork(store, &game.name).ok())
+            catalog
+                .as_ref()
+                .zip(store)
+                .and_then(|(catalog, store)| catalog.artwork(store, &game.name).ok())
                 .and_then(|images| images.into_iter().find(|image| image.suffix.split_once('.').is_some_and(|(suffix, _)| suffix == kind.suffix())))
                 .map(|image| image.bytes)
-        } else { None };
+        } else {
+            None
+        };
         let removed = artwork::reset(&grid, id, kind)?;
         let detail = match &imported {
             Some(bytes) => format!("Restored the Steam store artwork Fit imported: {}.", artwork::write(&grid, id, kind, bytes)?.display()),
             None => format!("Removed {removed} custom file(s) from {}.", grid.display()),
         };
-        let default = (kind == artwork::Kind::Capsule).then(|| {
-            covers::steam_cover(Some(&steam), catalog.as_ref()?, store?, &game.name).ok().map(|chosen| chosen.png)
-        }).flatten();
+        let default = (kind == artwork::Kind::Capsule).then(|| covers::steam_cover(Some(&steam), catalog.as_ref()?, store?, &game.name).ok().map(|chosen| chosen.png)).flatten();
         (format!("{} reset to default", kind.label()), detail, default.or(imported))
     };
     if kind == artwork::Kind::Capsule
-        && let Some(bytes) = &png {
-            if let Ok(mut running) = shared.lock()
-                && let Some(row) = running.view.games.iter_mut().find(|row| row.key() == key) { row.cover = catalog::thumbnail(bytes).or(row.cover.take()); }
-            if settings::current().artwork_to_vibepollo && game.vibepollo.is_some() {
-                let root = shared.lock().ok().and_then(|running| running.root.clone()).unwrap_or_else(|| PathBuf::from(settings::current().games_folder));
-                notes.push(match vibepollo::set_cover(&game, bytes, &root) { Ok(note) => note, Err(error) => format!("Vibepollo cover not changed: {error}") });
-            }
+        && let Some(bytes) = &png
+    {
+        if let Ok(mut running) = shared.lock()
+            && let Some(row) = running.view.games.iter_mut().find(|row| row.key() == key)
+        {
+            row.cover = catalog::thumbnail(bytes).or(row.cover.take());
         }
+        if settings::current().artwork_to_vibepollo && game.vibepollo.is_some() {
+            let root = shared.lock().ok().and_then(|running| running.root.clone()).unwrap_or_else(|| PathBuf::from(settings::current().games_folder));
+            notes.push(match vibepollo::set_cover(&game, bytes, &root) {
+                Ok(note) => note,
+                Err(error) => format!("Vibepollo cover not changed: {error}"),
+            });
+        }
+    }
     if steam.running().unwrap_or(false) {
         let restarted = settings::current().restart_idle_steam && steam.stop_idle().and_then(|()| steam.restart()).is_ok();
         notes.push(if restarted { "Steam restarted to show the change." } else { "Steam shows the change after it restarts." }.into());
@@ -122,7 +150,8 @@ pub(crate) async fn artwork_apply(key: String, kind: artwork::Kind, url: String,
         let steam = steam::Steam::locate().ok();
         let bytes = artwork::fetch(&catalog::Catalog::new()?, steam.as_ref(), &url)?;
         change_artwork(&shared, &key, kind, Some(bytes), &from)
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]
@@ -131,7 +160,8 @@ pub(crate) async fn artwork_apply_file(key: String, kind: artwork::Kind, path: P
     blocking(move || {
         let bytes = fs::read(&path).text()?;
         change_artwork(&shared, &key, kind, Some(bytes), &path.display().to_string())
-    }).await
+    })
+    .await
 }
 
 #[tauri::command]

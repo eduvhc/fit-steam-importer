@@ -1,7 +1,10 @@
 use crate::*;
 use serde::Serialize;
-use std::{path::PathBuf, sync::{mpsc, Arc, Mutex}, thread};
-
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, mpsc},
+    thread,
+};
 
 #[derive(Clone)]
 pub struct Backend {
@@ -28,9 +31,13 @@ impl Backend {
         })
     }
 
-    pub fn catalog(&self) -> catalog::Catalog { catalog::Catalog::with(self.web.clone()).with_vault(self.vault.clone()) }
+    pub fn catalog(&self) -> catalog::Catalog {
+        catalog::Catalog::with(self.web.clone()).with_vault(self.vault.clone())
+    }
 
-    pub fn apps(&self) -> Result<serde_json::Value> { vibepollo::current_apps_with(self.vibepollo.as_ref(), &self.apps_json) }
+    pub fn apps(&self) -> Result<serde_json::Value> {
+        vibepollo::current_apps_with(self.vibepollo.as_ref(), &self.apps_json)
+    }
 }
 
 #[derive(Clone, Serialize, specta::Type)]
@@ -83,12 +90,32 @@ impl Game {
     }
 
     pub fn review(name: String, note: String) -> Self {
-        Self { steam_options: None, folder: PathBuf::new(), name, target: PathBuf::new(), status: "Needs review".into(), note, cover: None, shortcut_id: None, cwd: PathBuf::new(), store_id: None, args: Vec::new(), app_id: None, vibepollo: None, cover_issue: None, deck: false, deck_excluded: false }
+        Self {
+            steam_options: None,
+            folder: PathBuf::new(),
+            name,
+            target: PathBuf::new(),
+            status: "Needs review".into(),
+            note,
+            cover: None,
+            shortcut_id: None,
+            cwd: PathBuf::new(),
+            store_id: None,
+            args: Vec::new(),
+            app_id: None,
+            vibepollo: None,
+            cover_issue: None,
+            deck: false,
+            deck_excluded: false,
+        }
     }
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, specta::Type)]
-pub struct Prompt { pub kind: String, pub game: String }
+pub struct Prompt {
+    pub kind: String,
+    pub game: String,
+}
 
 #[derive(Clone, Default, PartialEq, Eq, Serialize, specta::Type)]
 pub struct Progress {
@@ -138,16 +165,26 @@ pub struct Running {
 
 /// What a close request does. Never "ignore": either close now or ask (once) to finish or cancel.
 #[derive(Debug, PartialEq, Eq)]
-pub enum CloseChoice { Now, Ask, AlreadyAsking }
+pub enum CloseChoice {
+    Now,
+    Ask,
+    AlreadyAsking,
+}
 
 /// Decides a close request and logs why when it is held, so scripts and reports can say why.
 pub fn close_requested(shared: &Shared) -> CloseChoice {
     let (choice, reason) = {
         let mut running = shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !running.view.busy || running.read_only_job { return CloseChoice::Now; }
+        if !running.view.busy || running.read_only_job {
+            return CloseChoice::Now;
+        }
         let job = running.view.progress.as_ref().map_or_else(|| "a change".to_owned(), |progress| progress.label.clone());
-        if running.asking_close { (CloseChoice::AlreadyAsking, format!("Close held: still asking whether to stop \"{job}\" (finish or cancel)")) }
-        else { running.asking_close = true; (CloseChoice::Ask, format!("Close held: \"{job}\" is changing Steam, Vibepollo or the Deck; asked to finish or cancel")) }
+        if running.asking_close {
+            (CloseChoice::AlreadyAsking, format!("Close held: still asking whether to stop \"{job}\" (finish or cancel)"))
+        } else {
+            running.asking_close = true;
+            (CloseChoice::Ask, format!("Close held: \"{job}\" is changing Steam, Vibepollo or the Deck; asked to finish or cancel"))
+        }
     };
     crate::activity::log(shared, reason);
     choice
@@ -155,7 +192,9 @@ pub fn close_requested(shared: &Shared) -> CloseChoice {
 
 /// The finish-or-cancel question was answered.
 pub fn close_answered(shared: &Shared, close: bool) {
-    if let Ok(mut running) = shared.lock() { running.asking_close = false; }
+    if let Ok(mut running) = shared.lock() {
+        running.asking_close = false;
+    }
     crate::activity::log(shared, if close { "Close: closing anyway on request" } else { "Close: kept open to finish the change" });
 }
 
@@ -192,9 +231,13 @@ impl Drop for BusyGuard {
         running.view.progress = None;
         running.view.prompt = None;
         running.answer = None;
-        if panicked || running.view.outcome.is_none() { running.view.outcome = Some(1); }
+        if panicked || running.view.outcome.is_none() {
+            running.view.outcome = Some(1);
+        }
         drop(running);
-        if panicked { event(&self.0, "error", None, "Operation stopped unexpectedly", "Fit hit an internal error. Details are in the debug log."); }
+        if panicked {
+            event(&self.0, "error", None, "Operation stopped unexpectedly", "Fit hit an internal error. Details are in the debug log.");
+        }
     }
 }
 
@@ -203,7 +246,9 @@ impl Drop for BusyGuard {
 pub(crate) fn spawn_job<T: Send + 'static>(shared: &Shared, prepare: impl FnOnce(&mut Running) -> Result<T>, work: impl FnOnce(&Shared, T) -> i32 + Send + 'static) -> Result<()> {
     let input = {
         let mut running = shared.lock().text()?;
-        if running.view.busy { return Err(crate::AppError::busy()); }
+        if running.view.busy {
+            return Err(crate::AppError::busy());
+        }
         let input = prepare(&mut running)?;
         running.view.busy = true;
         running.view.outcome = None;
@@ -213,7 +258,9 @@ pub(crate) fn spawn_job<T: Send + 'static>(shared: &Shared, prepare: impl FnOnce
     thread::spawn(move || {
         let _busy = BusyGuard(shared.clone());
         let outcome = work(&shared, input);
-        if let Ok(mut running) = shared.lock() { running.view.outcome = Some(outcome); }
+        if let Ok(mut running) = shared.lock() {
+            running.view.outcome = Some(outcome);
+        }
     });
     Ok(())
 }
@@ -223,4 +270,3 @@ pub(crate) fn set_progress(state: &Shared, label: &str, game: Option<&Game>, don
         running.view.progress = Some(Progress { label: label.into(), game: game.map(Game::key), done, total });
     }
 }
-

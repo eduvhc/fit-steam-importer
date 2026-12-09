@@ -23,11 +23,21 @@ fn cli(args: &[&str], data: &std::path::Path) -> Run {
         .expect("start the exe");
     let mut stdout = child.stdout.take().expect("stdout");
     let mut stderr = child.stderr.take().expect("stderr");
-    let out = std::thread::spawn(move || { let mut text = String::new(); let _ = stdout.read_to_string(&mut text); text });
-    let err = std::thread::spawn(move || { let mut text = String::new(); let _ = stderr.read_to_string(&mut text); text });
+    let out = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stdout.read_to_string(&mut text);
+        text
+    });
+    let err = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = stderr.read_to_string(&mut text);
+        text
+    });
     let deadline = Instant::now() + Duration::from_secs(180);
     let status = loop {
-        if let Some(status) = child.try_wait().expect("wait") { break status; }
+        if let Some(status) = child.try_wait().expect("wait") {
+            break status;
+        }
         if Instant::now() > deadline {
             let _ = child.kill();
             panic!("--cli {args:?} did not finish within 180 seconds");
@@ -45,7 +55,9 @@ fn usage_errors_exit_with_code_2_and_help_exits_cleanly() {
     assert!(bad.stderr.contains("Unknown command install.") && bad.stderr.contains("Usage:"));
     let help = cli(&["--help"], data.path());
     assert_eq!(help.code, 0);
-    for command in ["scan", "status", "plan-sync", "doctor", "clients"] { assert!(help.stdout.contains(command), "{}", help.stdout); }
+    for command in ["scan", "status", "plan-sync", "doctor", "clients"] {
+        assert!(help.stdout.contains(command), "{}", help.stdout);
+    }
 }
 
 #[test]
@@ -55,7 +67,9 @@ fn status_prints_json_without_opening_a_window() {
     let run = cli(&["status", "--json"], data.path());
     assert!(run.code == 0 || run.code == 1, "{}", run.stderr);
     let report: Value = serde_json::from_str(&run.stdout).unwrap_or_else(|error| panic!("{error}: {}", run.stdout));
-    for key in ["gamesFolder", "steam", "vibepollo", "steamGridDb", "deck"] { assert!(report.get(key).is_some(), "{key} missing"); }
+    for key in ["gamesFolder", "steam", "vibepollo", "steamGridDb", "deck"] {
+        assert!(report.get(key).is_some(), "{key} missing");
+    }
     assert!(!run.stdout.contains("password"));
     assert!(started.elapsed() < Duration::from_secs(120));
     assert!(std::fs::read_dir(data.path()).expect("data").next().is_none(), "the CLI must not write to the app data folder");
@@ -70,7 +84,10 @@ fn scan_lists_a_temporary_games_folder_read_only() {
     std::fs::write(folder.join("SmokeTestGame.exe"), b"MZ").expect("exe");
     std::fs::write(folder.join("fit-import.json"), br#"{"name": "Smoke Test Game", "storeId": 400}"#).expect("override");
     let run = cli(&["scan", "--json", "--games", &games.path().to_string_lossy()], data.path());
-    if std::env::var_os("CI").is_some() && run.stdout.contains("Steam is not installed") { eprintln!("skipped: no Steam on this CI runner"); return; }
+    if std::env::var_os("CI").is_some() && run.stdout.contains("Steam is not installed") {
+        eprintln!("skipped: no Steam on this CI runner");
+        return;
+    }
     assert_eq!(run.code, 0, "{}\n{}", run.stdout, run.stderr);
     let report: Value = serde_json::from_str(&run.stdout).unwrap_or_else(|error| panic!("{error}: {}", run.stdout));
     let game = report["games"].as_array().expect("games").iter().find(|game| game["name"] == "Smoke Test Game").expect("the temp game");

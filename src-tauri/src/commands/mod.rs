@@ -1,16 +1,16 @@
 pub mod artwork;
 pub mod bindings;
-pub mod game;
-pub mod updates;
 pub mod clients;
 pub mod collections;
 pub mod deck;
 pub mod deck_setup;
+pub mod game;
 pub mod library;
 pub mod settings;
-pub mod vibepollo;
-pub mod uninstall;
 pub mod support;
+pub mod uninstall;
+pub mod updates;
+pub mod vibepollo;
 
 /// One invoke handler for the window. Each area lists its own commands; a command's name starts
 /// with its area (`deck_sync`, `library_snapshot`), which picks the list to dispatch to.
@@ -33,15 +33,29 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
     }
 }
 
-pub(crate) fn area(command: &str) -> Option<&str> { command.split_once('_').map(|(area, _)| area) }
+pub(crate) fn area(command: &str) -> Option<&str> {
+    command.split_once('_').map(|(area, _)| area)
+}
 
 #[cfg(test)]
 mod tests {
     /// Every command must be in its file's handler list, and its name must route to that file.
     #[test]
     fn every_command_is_listed_and_routed_to_its_area() {
-        let routes = [("artwork", &["artwork", "sgdb"][..]), ("clients", &["clients"]), ("collections", &["collections"]), ("deck", &["deck"]), ("deck_setup", &["deck"]), ("game", &["game"]),
-            ("library", &["library", "activity"]), ("settings", &["settings", "steam"]), ("support", &["support", "troubleshoot", "report"]), ("uninstall", &["uninstall"]), ("updates", &["update"]), ("vibepollo", &["vibepollo"])];
+        let routes = [
+            ("artwork", &["artwork", "sgdb"][..]),
+            ("clients", &["clients"]),
+            ("collections", &["collections"]),
+            ("deck", &["deck"]),
+            ("deck_setup", &["deck"]),
+            ("game", &["game"]),
+            ("library", &["library", "activity"]),
+            ("settings", &["settings", "steam"]),
+            ("support", &["support", "troubleshoot", "report"]),
+            ("uninstall", &["uninstall"]),
+            ("updates", &["update"]),
+            ("vibepollo", &["vibepollo"]),
+        ];
         let source = |file: &str| std::fs::read_to_string(format!("{}/src/commands/{file}.rs", env!("CARGO_MANIFEST_DIR"))).unwrap();
         let bindings = source("bindings");
         let mut count = 0;
@@ -62,9 +76,13 @@ mod tests {
             // Async commands never block the runtime: they hand sync work to `blocking` (or
             // `with_game_edit`, which uses it), or only await async APIs (the updater).
             if body.trim_start().split('(').next().is_some_and(|head| head.contains("async fn")) {
-                let body = &body[..body.find("
+                let body = &body[..body
+                    .find(
+                        "
 }
-").unwrap_or(body.len())];
+",
+                    )
+                    .unwrap_or(body.len())];
                 assert!(file == "updates" || body.contains("blocking(") || body.contains("with_game_edit("), "an async command in {file}.rs does blocking work outside crate::blocking");
             }
         }

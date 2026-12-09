@@ -1,5 +1,5 @@
-use crate::Text;
 use crate::Result;
+use crate::Text;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, sync::RwLock};
 
@@ -140,7 +140,9 @@ impl Settings {
     pub fn sanitized(mut self) -> Self {
         let fallback = Self::default();
         self.games_folder = self.games_folder.trim().to_owned();
-        if self.games_folder.is_empty() { self.games_folder = fallback.games_folder; }
+        if self.games_folder.is_empty() {
+            self.games_folder = fallback.games_folder;
+        }
         self.window_timeout = self.window_timeout.clamp(30, 600);
         self.settle_seconds = self.settle_seconds.clamp(2, 30);
         self.close_grace = self.close_grace.clamp(3, 60);
@@ -150,17 +152,29 @@ impl Settings {
         self.history_length = self.history_length.clamp(20, 2000);
         let host_like = |value: &str| value.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c));
         self.deck_host = self.deck_host.trim().to_owned();
-        if !host_like(&self.deck_host) { self.deck_host = fallback.deck_host.clone(); }
+        if !host_like(&self.deck_host) {
+            self.deck_host = fallback.deck_host.clone();
+        }
         self.deck_user = self.deck_user.trim().to_owned();
-        if self.deck_user.is_empty() || !host_like(&self.deck_user) { self.deck_user = fallback.deck_user.clone(); }
+        if self.deck_user.is_empty() || !host_like(&self.deck_user) {
+            self.deck_user = fallback.deck_user.clone();
+        }
         self.deck_moonlight_host = self.deck_moonlight_host.trim().chars().filter(|c| !c.is_control() && *c != '"').collect();
         for (value, default) in [(&mut self.deck_steam_collection, &fallback.deck_steam_collection), (&mut self.deck_local_collection, &fallback.deck_local_collection)] {
             *value = value.trim().chars().filter(|c| !c.is_control()).take(60).collect();
-            if value.is_empty() { *value = default.clone(); }
+            if value.is_empty() {
+                *value = default.clone();
+            }
         }
-        if !["", "1280x800", "1280x720", "1920x1080", "2560x1440", "3840x2160"].contains(&self.deck_resolution.as_str()) { self.deck_resolution.clear(); }
-        if !["", "30", "40", "60", "90", "120"].contains(&self.deck_fps.as_str()) { self.deck_fps.clear(); }
-        if !self.deck_bitrate.bytes().all(|c| c.is_ascii_digit()) || self.deck_bitrate.parse::<u32>().is_ok_and(|rate| !(500..=150_000).contains(&rate)) { self.deck_bitrate.clear(); }
+        if !["", "1280x800", "1280x720", "1920x1080", "2560x1440", "3840x2160"].contains(&self.deck_resolution.as_str()) {
+            self.deck_resolution.clear();
+        }
+        if !["", "30", "40", "60", "90", "120"].contains(&self.deck_fps.as_str()) {
+            self.deck_fps.clear();
+        }
+        if !self.deck_bitrate.bytes().all(|c| c.is_ascii_digit()) || self.deck_bitrate.parse::<u32>().is_ok_and(|rate| !(500..=150_000).contains(&rate)) {
+            self.deck_bitrate.clear();
+        }
         for list in [&mut self.deck_excluded, &mut self.deck_excluded_games, &mut self.deck_included] {
             let mut seen = std::collections::BTreeSet::new();
             list.retain(|item| !item.trim().is_empty() && item.len() <= 400 && seen.insert(item.trim().to_lowercase()));
@@ -196,7 +210,9 @@ pub fn migrate(mut value: serde_json::Value) -> serde_json::Value {
 pub fn load(dir: &Path) -> Settings {
     let raw = crate::collections::load::<serde_json::Value>(&dir.join("settings.json"));
     let settings = if raw.is_null() { Settings::default() } else { serde_json::from_value(migrate(raw)).unwrap_or_default() }.sanitized();
-    if let Ok(mut value) = CURRENT.write() { *value = Some(settings.clone()); }
+    if let Ok(mut value) = CURRENT.write() {
+        *value = Some(settings.clone());
+    }
     settings
 }
 
@@ -204,7 +220,9 @@ pub fn save(dir: &Path, settings: Settings) -> Result<Settings> {
     let settings = settings.sanitized();
     let file = dir.join("settings.json");
     crate::system::write_bytes(&file, serde_json::to_vec_pretty(&settings).text()?).text()?;
-    if let Ok(mut value) = CURRENT.write() { *value = Some(settings.clone()); }
+    if let Ok(mut value) = CURRENT.write() {
+        *value = Some(settings.clone());
+    }
     Ok(settings)
 }
 
@@ -234,7 +252,10 @@ mod tests {
         std::fs::write(dir.path().join("settings.json"), v0).unwrap();
         let loaded = load(dir.path());
         assert_eq!(loaded.version, VERSION);
-        assert_eq!((loaded.games_folder.as_str(), loaded.sort, loaded.collection_order, loaded.deck_auth, loaded.cover_size), (r"E:\Games", Sort::Status, CollectionOrder::SteamFirst, DeckAuth::Password, 180));
+        assert_eq!(
+            (loaded.games_folder.as_str(), loaded.sort, loaded.collection_order, loaded.deck_auth, loaded.cover_size),
+            (r"E:\Games", Sort::Status, CollectionOrder::SteamFirst, DeckAuth::Password, 180)
+        );
         save(dir.path(), loaded.clone()).unwrap();
         let written: serde_json::Value = serde_json::from_slice(&std::fs::read(dir.path().join("settings.json")).unwrap()).unwrap();
         assert_eq!(written["version"], VERSION);

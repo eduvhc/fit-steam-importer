@@ -40,25 +40,39 @@ pub fn redact(text: &str, private: &[String]) -> String {
     words.sort_by_key(|word| std::cmp::Reverse(word.len()));
     for word in words {
         if let Ok(pattern) = Regex::new(&format!(r"(?i)(^|[^A-Za-z0-9]){}($|[^A-Za-z0-9])", regex::escape(word.trim()))) {
-            while pattern.is_match(&out) { out = pattern.replace_all(&out, "${1}<private>${2}").into_owned(); }
+            while pattern.is_match(&out) {
+                out = pattern.replace_all(&out, "${1}<private>${2}").into_owned();
+            }
         }
     }
-    for (pattern, with) in rules() { out = pattern.replace_all(&out, *with).into_owned(); }
+    for (pattern, with) in rules() {
+        out = pattern.replace_all(&out, *with).into_owned();
+    }
     static TOKEN: OnceLock<Regex> = OnceLock::new();
     let token = TOKEN.get_or_init(|| Regex::new(r"\b[A-Za-z0-9+_-]{32,}={0,2}").expect("token rule"));
-    token.replace_all(&out, |found: &regex::Captures| {
-        let text = &found[0];
-        let mixed = text.chars().any(|c| c.is_ascii_digit()) && text.chars().any(|c| c.is_ascii_alphabetic());
-        if mixed { "<secret>".to_owned() } else { text.to_owned() }
-    }).into_owned()
+    token
+        .replace_all(&out, |found: &regex::Captures| {
+            let text = &found[0];
+            let mixed = text.chars().any(|c| c.is_ascii_digit()) && text.chars().any(|c| c.is_ascii_alphabetic());
+            if mixed { "<secret>".to_owned() } else { text.to_owned() }
+        })
+        .into_owned()
 }
 
 /// The words only this PC knows: they are replaced wherever they show up, not just in paths.
 pub fn private_words(settings: &crate::settings::Settings, steam_account: Option<String>, vibepollo_user: Option<String>) -> Vec<String> {
     let mut words = Vec::new();
-    for name in ["USERNAME", "COMPUTERNAME", "USERDOMAIN"] { if let Ok(value) = std::env::var(name) { words.push(value); } }
-    if !["deck", ""].contains(&settings.deck_user.as_str()) { words.push(settings.deck_user.clone()); }
-    if !["steamdeck", "steamdeck.local", ""].contains(&settings.deck_host.to_ascii_lowercase().as_str()) { words.push(settings.deck_host.clone()); }
+    for name in ["USERNAME", "COMPUTERNAME", "USERDOMAIN"] {
+        if let Ok(value) = std::env::var(name) {
+            words.push(value);
+        }
+    }
+    if !["deck", ""].contains(&settings.deck_user.as_str()) {
+        words.push(settings.deck_user.clone());
+    }
+    if !["steamdeck", "steamdeck.local", ""].contains(&settings.deck_host.to_ascii_lowercase().as_str()) {
+        words.push(settings.deck_host.clone());
+    }
     words.extend(steam_account);
     words.extend(vibepollo_user);
     words.retain(|word| !word.trim().is_empty());
@@ -67,9 +81,13 @@ pub fn private_words(settings: &crate::settings::Settings, steam_account: Option
 
 /// The last part of a log, starting at a whole line.
 pub fn tail(text: &str, limit: usize) -> &str {
-    if text.len() <= limit { return text; }
+    if text.len() <= limit {
+        return text;
+    }
     let mut start = text.len() - limit;
-    while !text.is_char_boundary(start) { start += 1; }
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
     let rest = &text[start..];
     rest.find('\n').map_or(rest, |line| &rest[line + 1..])
 }
@@ -79,7 +97,9 @@ pub fn read_tail(file: &Path) -> Option<String> {
     Some(tail(&String::from_utf8_lossy(&bytes), LOG_TAIL).to_owned())
 }
 
-fn encode(text: &str) -> String { url::form_urlencoded::byte_serialize(text.as_bytes()).collect() }
+fn encode(text: &str) -> String {
+    url::form_urlencoded::byte_serialize(text.as_bytes()).collect()
+}
 
 /// A link that opens a prefilled issue. The summary is cut, never the link, when it gets too long,
 /// and the cut points to the saved zip instead.
@@ -87,13 +107,17 @@ pub fn issue_url(title: &str, description: &str, summary: &str) -> String {
     let base = format!("{REPO}/issues/new?template=bug.yml&title={}&what={}", encode(title), encode(description));
     let field = |text: &str| format!("{base}&details={}", encode(text));
     let full = field(summary);
-    if full.len() <= URL_LIMIT { return full; }
+    if full.len() <= URL_LIMIT {
+        return full;
+    }
     let note = "\n\n… cut short to fit in the link. Please attach the report zip you saved with Save report.";
     let mut keep: Vec<&str> = summary.lines().collect();
     while !keep.is_empty() {
         keep.pop();
         let link = field(&format!("{}{note}", keep.join("\n")));
-        if link.len() <= URL_LIMIT { return link; }
+        if link.len() <= URL_LIMIT {
+            return link;
+        }
     }
     field(note.trim_start())
 }
@@ -108,7 +132,9 @@ pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
         let header = |signature: u32, central: bool| {
             let mut head = Vec::new();
             head.extend(signature.to_le_bytes());
-            if central { head.extend(20u16.to_le_bytes()); }
+            if central {
+                head.extend(20u16.to_le_bytes());
+            }
             head.extend(20u16.to_le_bytes());
             head.extend(0x0800u16.to_le_bytes());
             head.extend(0u16.to_le_bytes());
@@ -144,7 +170,9 @@ pub fn zip(files: &[(String, Vec<u8>)]) -> Vec<u8> {
 
 /// Only Fit's own GitHub pages open from the app.
 pub fn open_link(url: &str) -> Result<()> {
-    if !url.starts_with(&format!("{REPO}/")) { return Err("Fit only opens its own GitHub pages.".into()); }
+    if !url.starts_with(&format!("{REPO}/")) {
+        return Err("Fit only opens its own GitHub pages.".into());
+    }
     std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|error| format!("Could not open the browser: {error}").into())
 }
 
@@ -167,10 +195,38 @@ mod tests {
     fn redaction_strips_ips_steam_ids_user_paths_emails_and_credentials() {
         let words = vec!["Alice".to_owned(), "ALICE-PC".to_owned(), "ALICE-DECK".to_owned(), "87654321".to_owned()];
         let out = redact(SAMPLE, &words);
-        for secret in ["192.168.1.42", "76561198012345678", "Alice", "alice", "87654321", "alice.smith@example.com", "hunter2", "ghp_abcdefghijklmnopqrstuvwxyz", "abc.def.ghi", "AAAAC3NzaC1lZDI1NTE5", "ALICE-PC", "ALICE-DECK", "fe80::1c2b"] {
+        for secret in [
+            "192.168.1.42",
+            "76561198012345678",
+            "Alice",
+            "alice",
+            "87654321",
+            "alice.smith@example.com",
+            "hunter2",
+            "ghp_abcdefghijklmnopqrstuvwxyz",
+            "abc.def.ghi",
+            "AAAAC3NzaC1lZDI1NTE5",
+            "ALICE-PC",
+            "ALICE-DECK",
+            "fe80::1c2b",
+        ] {
             assert!(!out.contains(secret), "{secret} survived:\n{out}");
         }
-        for kept in ["Version 1.0.0", "Windows 10.0.26300", "3 games, 14 updates", "12:34:56", "releases/latest/download/latest.json", "password saved in Windows", "port 22", "shortcuts.vdf", "debug.log", "<ip>", "<steam-id>", "<email>", "<secret>"] {
+        for kept in [
+            "Version 1.0.0",
+            "Windows 10.0.26300",
+            "3 games, 14 updates",
+            "12:34:56",
+            "releases/latest/download/latest.json",
+            "password saved in Windows",
+            "port 22",
+            "shortcuts.vdf",
+            "debug.log",
+            "<ip>",
+            "<steam-id>",
+            "<email>",
+            "<secret>",
+        ] {
             assert!(out.contains(kept), "{kept} was lost:\n{out}");
         }
     }
@@ -191,7 +247,10 @@ mod tests {
 
     #[test]
     fn a_long_summary_is_cut_to_fit_the_link_and_points_to_the_zip() {
-        let summary = (0..2000).fold(String::new(), |mut text, line| { text += &format!("line {line} of the log\n"); text });
+        let summary = (0..2000).fold(String::new(), |mut text, line| {
+            text += &format!("line {line} of the log\n");
+            text
+        });
         let url = issue_url("Deck sync fails", "It stops at Connecting.", &summary);
         assert!(url.len() <= URL_LIMIT, "{}", url.len());
         assert!(url.starts_with("https://github.com/eduvhc/fit-steam-importer/issues/new?template=bug.yml"));

@@ -1,19 +1,40 @@
 use crate::Text;
-use crate::{catalog::Catalog, steam::Steam, Game, Result};
+use crate::{Game, Result, catalog::Catalog, steam::Steam};
 use serde::{Deserialize, Serialize};
-use std::{fs, path::{Path, PathBuf}};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, specta::Type)]
 #[serde(rename_all = "lowercase")]
-pub enum Kind { Capsule, Wide, Hero, Logo, Icon }
+pub enum Kind {
+    Capsule,
+    Wide,
+    Hero,
+    Logo,
+    Icon,
+}
 
 impl Kind {
     pub fn suffix(self) -> &'static str {
-        match self { Kind::Capsule => "p", Kind::Wide => "", Kind::Hero => "_hero", Kind::Logo => "_logo", Kind::Icon => "_icon" }
+        match self {
+            Kind::Capsule => "p",
+            Kind::Wide => "",
+            Kind::Hero => "_hero",
+            Kind::Logo => "_logo",
+            Kind::Icon => "_icon",
+        }
     }
 
     pub fn label(self) -> &'static str {
-        match self { Kind::Capsule => "Capsule", Kind::Wide => "Wide capsule", Kind::Hero => "Hero", Kind::Logo => "Logo", Kind::Icon => "Icon" }
+        match self {
+            Kind::Capsule => "Capsule",
+            Kind::Wide => "Wide capsule",
+            Kind::Hero => "Hero",
+            Kind::Logo => "Logo",
+            Kind::Icon => "Icon",
+        }
     }
 
     fn store_fields(self) -> &'static [&'static str] {
@@ -52,31 +73,48 @@ pub struct Candidate {
 }
 
 const HOSTS: &[&str] = &[
-    "shared.fastly.steamstatic.com", "cdn.fastly.steamstatic.com", "shared.akamai.steamstatic.com", "cdn.akamai.steamstatic.com",
-    "cdn.cloudflare.steamstatic.com", "steamcdn-a.akamaihd.net", "cdn2.steamgriddb.com", "cdn.steamgriddb.com",
+    "shared.fastly.steamstatic.com",
+    "cdn.fastly.steamstatic.com",
+    "shared.akamai.steamstatic.com",
+    "cdn.akamai.steamstatic.com",
+    "cdn.cloudflare.steamstatic.com",
+    "steamcdn-a.akamaihd.net",
+    "cdn2.steamgriddb.com",
+    "cdn.steamgriddb.com",
 ];
 
 pub fn allowed_url(url: &str) -> bool {
     url.strip_prefix("https://").and_then(|rest| rest.split('/').next()).is_some_and(|host| HOSTS.contains(&host))
 }
 
-pub fn grid_id(game: &Game) -> Option<u32> { game.app_id.or(game.shortcut_id) }
+pub fn grid_id(game: &Game) -> Option<u32> {
+    game.app_id.or(game.shortcut_id)
+}
 
-pub fn store_id(game: &Game) -> Option<u32> { game.app_id.or(game.store_id) }
+pub fn store_id(game: &Game) -> Option<u32> {
+    game.app_id.or(game.store_id)
+}
 
-pub fn file_name(id: u32, kind: Kind, ext: &str) -> String { format!("{id}{}.{ext}", kind.suffix()) }
+pub fn file_name(id: u32, kind: Kind, ext: &str) -> String {
+    format!("{id}{}.{ext}", kind.suffix())
+}
 
 pub fn extension(bytes: &[u8]) -> Result<&'static str> {
-    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { Ok("png") }
-    else if bytes.starts_with(b"\xff\xd8\xff") { Ok("jpg") }
-    else { Err("Steam artwork must be a PNG or JPEG image.".into()) }
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Ok("png")
+    } else if bytes.starts_with(b"\xff\xd8\xff") {
+        Ok("jpg")
+    } else {
+        Err("Steam artwork must be a PNG or JPEG image.".into())
+    }
 }
 
 pub fn validate(kind: Kind, bytes: &[u8]) -> Result<&'static str> {
     let ext = extension(bytes)?;
-    if bytes.len() > 16 * 1024 * 1024 { return Err("The image is larger than 16 MB.".into()); }
-    let (width, height) = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()
-        .and_then(|reader| reader.into_dimensions().ok()).ok_or("The image could not be read.")?;
+    if bytes.len() > 16 * 1024 * 1024 {
+        return Err("The image is larger than 16 MB.".into());
+    }
+    let (width, height) = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok().and_then(|reader| reader.into_dimensions().ok()).ok_or("The image could not be read.")?;
     let ratio = width as f32 / height.max(1) as f32;
     let fits = match kind {
         Kind::Capsule => (0.5..0.8).contains(&ratio) && height >= 300,
@@ -85,7 +123,9 @@ pub fn validate(kind: Kind, bytes: &[u8]) -> Result<&'static str> {
         Kind::Logo => width >= 64 && height >= 16,
         Kind::Icon => (0.8..1.25).contains(&ratio) && width >= 16,
     };
-    if !fits { return Err(format!("A {width}×{height} image does not fit the {} slot.", kind.label()).into()); }
+    if !fits {
+        return Err(format!("A {width}×{height} image does not fit the {} slot.", kind.label()).into());
+    }
     Ok(ext)
 }
 
@@ -93,7 +133,9 @@ fn existing(grid: &Path, id: u32, kind: Kind) -> Vec<PathBuf> {
     ["png", "jpg", "jpeg", "webp"].iter().map(|ext| grid.join(file_name(id, kind, ext))).filter(|file| file.is_file()).collect()
 }
 
-pub fn current(grid: &Path, id: u32, kind: Kind) -> Option<PathBuf> { existing(grid, id, kind).into_iter().next() }
+pub fn current(grid: &Path, id: u32, kind: Kind) -> Option<PathBuf> {
+    existing(grid, id, kind).into_iter().next()
+}
 
 pub fn write(grid: &Path, id: u32, kind: Kind, bytes: &[u8]) -> Result<PathBuf> {
     let ext = validate(kind, bytes)?;
@@ -101,22 +143,31 @@ pub fn write(grid: &Path, id: u32, kind: Kind, bytes: &[u8]) -> Result<PathBuf> 
     let file = grid.join(file_name(id, kind, ext));
     let mut temporary = tempfile::NamedTempFile::new_in(grid).text()?;
     std::io::Write::write_all(&mut temporary, bytes).text()?;
-    for old in existing(grid, id, kind) { fs::remove_file(old).text()?; }
+    for old in existing(grid, id, kind) {
+        fs::remove_file(old).text()?;
+    }
     temporary.persist(&file).text()?;
     Ok(file)
 }
 
 pub fn reset(grid: &Path, id: u32, kind: Kind) -> Result<usize> {
     let mut removed = 0;
-    for file in existing(grid, id, kind) { fs::remove_file(file).text()?; removed += 1; }
-    if kind == Kind::Logo && fs::remove_file(grid.join(format!("{id}.json"))).is_ok() { removed += 1; }
+    for file in existing(grid, id, kind) {
+        fs::remove_file(file).text()?;
+        removed += 1;
+    }
+    if kind == Kind::Logo && fs::remove_file(grid.join(format!("{id}.json"))).is_ok() {
+        removed += 1;
+    }
     Ok(removed)
 }
 
 pub const POSITIONS: &[&str] = &["BottomLeft", "UpperLeft", "CenterCenter", "UpperCenter", "BottomCenter"];
 
 pub fn logo_position(grid: &Path, id: u32, position: &str, width: f32, height: f32) -> Result<PathBuf> {
-    if !POSITIONS.contains(&position) { return Err("Unknown logo position.".into()); }
+    if !POSITIONS.contains(&position) {
+        return Err("Unknown logo position.".into());
+    }
     let file = grid.join(format!("{id}.json"));
     let body = serde_json::json!({"nVersion": 1, "logoPosition": {"pinnedPosition": position, "nWidthPct": width.clamp(10.0, 100.0), "nHeightPct": height.clamp(10.0, 100.0)}});
     fs::create_dir_all(grid).text()?;
@@ -159,10 +210,14 @@ pub fn fetch(catalog: &Catalog, steam: Option<&Steam>, url: &str) -> Result<Vec<
     if let Some(path) = url.strip_prefix("file:") {
         let path = Path::new(path);
         let cache = steam.map(|steam| crate::steam::clean_path(&steam.root.join("appcache").join("librarycache")));
-        if !cache.is_some_and(|cache| crate::steam::clean_path(path).starts_with(cache.as_str())) { return Err("Only Steam's own library cache can be read this way.".into()); }
+        if !cache.is_some_and(|cache| crate::steam::clean_path(path).starts_with(cache.as_str())) {
+            return Err("Only Steam's own library cache can be read this way.".into());
+        }
         return fs::read(path).text();
     }
-    if !allowed_url(url) { return Err("That image host is not allowed.".into()); }
+    if !allowed_url(url) {
+        return Err("That image host is not allowed.".into());
+    }
     catalog.download(url)
 }
 
@@ -174,7 +229,9 @@ mod tests {
     fn image(width: u32, height: u32, format: ImageFormat) -> Vec<u8> {
         let mut bytes = Vec::new();
         DynamicImage::ImageRgba8(RgbaImage::from_fn(width, height, |x, y| image::Rgba([(x % 255) as u8, (y % 255) as u8, 90, 255])))
-            .to_rgb8().write_to(&mut std::io::Cursor::new(&mut bytes), format).unwrap();
+            .to_rgb8()
+            .write_to(&mut std::io::Cursor::new(&mut bytes), format)
+            .unwrap();
         bytes
     }
 

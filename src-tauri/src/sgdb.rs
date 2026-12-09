@@ -1,4 +1,7 @@
-use crate::{artwork::{Candidate, Kind}, Result};
+use crate::{
+    Result,
+    artwork::{Candidate, Kind},
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
@@ -35,7 +38,12 @@ impl Filters {
 }
 
 pub fn endpoint(kind: Kind) -> &'static str {
-    match kind { Kind::Capsule | Kind::Wide => "grids", Kind::Hero => "heroes", Kind::Logo => "logos", Kind::Icon => "icons" }
+    match kind {
+        Kind::Capsule | Kind::Wide => "grids",
+        Kind::Hero => "heroes",
+        Kind::Logo => "logos",
+        Kind::Icon => "icons",
+    }
 }
 
 fn kind_styles(kind: Kind) -> &'static [&'static str] {
@@ -59,13 +67,25 @@ fn kind_dimensions(kind: Kind) -> &'static [&'static str] {
 pub fn query(kind: Kind, filters: &Filters) -> Vec<(&'static str, String)> {
     let mut query = Vec::new();
     let styles: Vec<&str> = filters.styles.iter().map(String::as_str).filter(|style| kind_styles(kind).contains(style)).collect();
-    if !styles.is_empty() { query.push(("styles", styles.join(","))); }
+    if !styles.is_empty() {
+        query.push(("styles", styles.join(",")));
+    }
     let allowed = kind_dimensions(kind);
     let dimensions: Vec<&str> = filters.dimensions.iter().map(String::as_str).filter(|size| allowed.contains(size)).collect();
     let dimensions = if dimensions.is_empty() { allowed.to_vec() } else { dimensions };
-    if !dimensions.is_empty() { query.push(("dimensions", dimensions.join(","))); }
+    if !dimensions.is_empty() {
+        query.push(("dimensions", dimensions.join(",")));
+    }
     query.push(("mimes", if kind == Kind::Logo || kind == Kind::Icon { "image/png" } else { "image/png,image/jpeg" }.into()));
-    query.push(("types", match filters.animation.as_str() { "animated" => "animated", "any" => "static,animated", _ => "static" }.into()));
+    query.push((
+        "types",
+        match filters.animation.as_str() {
+            "animated" => "animated",
+            "any" => "static,animated",
+            _ => "static",
+        }
+        .into(),
+    ));
     for (name, on) in [("nsfw", filters.nsfw), ("humor", filters.humor), ("epilepsy", filters.epilepsy)] {
         query.push((name, if on { "any" } else { "false" }.into()));
     }
@@ -86,7 +106,9 @@ impl Sgdb {
 
     pub fn with(web: Arc<dyn crate::system::Web>, base: &str, key: &str) -> Result<Self> {
         let key = key.trim();
-        if key.is_empty() || !key.bytes().all(|c| c.is_ascii_alphanumeric()) { return Err("The SteamGridDB API key should be the 32 letters and digits shown on your SteamGridDB preferences page.".into()); }
+        if key.is_empty() || !key.bytes().all(|c| c.is_ascii_alphanumeric()) {
+            return Err("The SteamGridDB API key should be the 32 letters and digits shown on your SteamGridDB preferences page.".into());
+        }
         Ok(Self { web, base: base.trim_end_matches('/').into(), key: key.into() })
     }
 
@@ -96,12 +118,16 @@ impl Sgdb {
     }
 
     fn get(&self, path: &str, query: &[(&str, String)]) -> Result<Value> {
-        let response = self.web.get(&format!("{}{path}", self.base), query, &[("Authorization", format!("Bearer {}", self.key))])
-            .map_err(|error| format!("SteamGridDB could not be reached: {error}"))?;
+        let response =
+            self.web.get(&format!("{}{path}", self.base), query, &[("Authorization", format!("Bearer {}", self.key))]).map_err(|error| format!("SteamGridDB could not be reached: {error}"))?;
         let status = response.status;
-        if status == 401 { return Err("SteamGridDB rejected the API key.".into()); }
+        if status == 401 {
+            return Err("SteamGridDB rejected the API key.".into());
+        }
         let body: Value = serde_json::from_slice(&response.body).unwrap_or(Value::Null);
-        if status == 404 { return Err("SteamGridDB has no entry for this game.".into()); }
+        if status == 404 {
+            return Err("SteamGridDB has no entry for this game.".into());
+        }
         if !(200..300).contains(&status) || body["success"] != true {
             let errors = body["errors"].as_array().map_or_default(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(" "));
             return Err(format!("SteamGridDB answered {status}. {errors}").trim().to_owned().into());
@@ -109,50 +135,69 @@ impl Sgdb {
         Ok(body["data"].clone())
     }
 
-    pub fn test(&self) -> Result<()> { self.get("/search/autocomplete/portal", &[]).map(|_| ()) }
+    pub fn test(&self) -> Result<()> {
+        self.get("/search/autocomplete/portal", &[]).map(|_| ())
+    }
 
     pub fn search(&self, term: &str) -> Result<Vec<(u64, String)>> {
         let term = term.trim();
-        if term.is_empty() { return Ok(Vec::new()); }
+        if term.is_empty() {
+            return Ok(Vec::new());
+        }
         let encoded: String = term.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) { (byte as char).to_string() } else { format!("%{byte:02X}") }).collect();
-        Ok(self.get(&format!("/search/autocomplete/{encoded}"), &[])?.as_array().into_iter().flatten()
-            .filter_map(|game| Some((game["id"].as_u64()?, game["name"].as_str()?.to_owned()))).collect())
+        Ok(self.get(&format!("/search/autocomplete/{encoded}"), &[])?.as_array().into_iter().flatten().filter_map(|game| Some((game["id"].as_u64()?, game["name"].as_str()?.to_owned()))).collect())
     }
 
     pub fn game(&self, steam_id: Option<u32>, name: &str) -> Result<(u64, String)> {
         if let Some(id) = steam_id
             && let Ok(game) = self.get(&format!("/games/steam/{id}"), &[])
-                && let Some(found) = game["id"].as_u64() { return Ok((found, game["name"].as_str().unwrap_or(name).to_owned())); }
+            && let Some(found) = game["id"].as_u64()
+        {
+            return Ok((found, game["name"].as_str().unwrap_or(name).to_owned()));
+        }
         self.search(name)?.into_iter().next().ok_or_else(|| format!("SteamGridDB found nothing for {name}.").into())
     }
 
     pub fn assets(&self, game: u64, kind: Kind, filters: &Filters) -> Result<Vec<Candidate>> {
         let data = self.get(&format!("/{}/game/{game}", endpoint(kind)), &query(kind, filters))?;
-        Ok(data.as_array().into_iter().flatten().filter_map(|item| {
-            let url = item["url"].as_str()?.to_owned();
-            if !crate::artwork::allowed_url(&url) { return None; }
-            let mime = item["mime"].as_str().unwrap_or_default();
-            let width = item["width"].as_u64().unwrap_or(0) as u32;
-            let height = item["height"].as_u64().unwrap_or(0) as u32;
-            Some(Candidate {
-                source: "steamgriddb".into(),
-                thumb: item["thumb"].as_str().filter(|thumb| crate::artwork::allowed_url(thumb)).unwrap_or(&url).to_owned(),
-                label: format!("{width}×{height}"),
-                style: item["style"].as_str().unwrap_or_default().to_owned(),
-                animated: filters.animation == "animated" || matches!(mime, "image/webp" | "image/gif") || item["thumb"].as_str().is_some_and(|thumb| std::path::Path::new(thumb).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("webm"))),
-                author: item["author"]["name"].as_str().unwrap_or_default().to_owned(),
-                url,
-                width,
-                height,
+        Ok(data
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| {
+                let url = item["url"].as_str()?.to_owned();
+                if !crate::artwork::allowed_url(&url) {
+                    return None;
+                }
+                let mime = item["mime"].as_str().unwrap_or_default();
+                let width = item["width"].as_u64().unwrap_or(0) as u32;
+                let height = item["height"].as_u64().unwrap_or(0) as u32;
+                Some(Candidate {
+                    source: "steamgriddb".into(),
+                    thumb: item["thumb"].as_str().filter(|thumb| crate::artwork::allowed_url(thumb)).unwrap_or(&url).to_owned(),
+                    label: format!("{width}×{height}"),
+                    style: item["style"].as_str().unwrap_or_default().to_owned(),
+                    animated: filters.animation == "animated"
+                        || matches!(mime, "image/webp" | "image/gif")
+                        || item["thumb"].as_str().is_some_and(|thumb| std::path::Path::new(thumb).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("webm"))),
+                    author: item["author"]["name"].as_str().unwrap_or_default().to_owned(),
+                    url,
+                    width,
+                    height,
+                })
             })
-        }).collect())
+            .collect())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{io::{BufRead, BufReader, Write}, net::TcpListener, sync::{Arc, Mutex}};
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        sync::{Arc, Mutex},
+    };
 
     fn serve(requests: usize) -> (String, Arc<Mutex<Vec<String>>>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -167,18 +212,27 @@ mod tests {
                 loop {
                     let mut line = String::new();
                     reader.read_line(&mut line).unwrap();
-                    if line == "\r\n" || line.is_empty() { break; }
+                    if line == "\r\n" || line.is_empty() {
+                        break;
+                    }
                     head.push_str(&line);
                 }
                 let first = head.lines().next().unwrap().to_owned();
                 log.lock().unwrap().push(first.clone());
                 let authed = head.to_ascii_lowercase().contains("authorization: bearer abc123");
-                let (code, reply) = if !authed { ("401 Unauthorized", r#"{"success":false,"errors":["Unauthorized"]}"#.to_owned()) }
-                    else if first.starts_with("GET /games/steam/400 ") { ("200 OK", r#"{"success":true,"data":{"id":7,"name":"Portal"}}"#.to_owned()) }
-                    else if first.starts_with("GET /games/steam/") { ("404 Not Found", r#"{"success":false,"errors":["Game not found"]}"#.to_owned()) }
-                    else if first.starts_with("GET /search/autocomplete/") { ("200 OK", r#"{"success":true,"data":[{"id":9,"name":"Fit Game"},{"id":10,"name":"Fit Game 2"}]}"#.to_owned()) }
-                    else if first.starts_with("GET /grids/game/7?") { ("200 OK", r#"{"success":true,"data":[{"id":1,"url":"https://cdn2.steamgriddb.com/grid/a.png","thumb":"https://cdn2.steamgriddb.com/thumb/a.png","width":600,"height":900,"style":"alternate","mime":"image/png","author":{"name":"artist"}},{"id":2,"url":"https://evil.example/x.png","thumb":"https://evil.example/x.png","width":600,"height":900}]}"#.to_owned()) }
-                    else { ("200 OK", r#"{"success":true,"data":[]}"#.to_owned()) };
+                let (code, reply) = if !authed {
+                    ("401 Unauthorized", r#"{"success":false,"errors":["Unauthorized"]}"#.to_owned())
+                } else if first.starts_with("GET /games/steam/400 ") {
+                    ("200 OK", r#"{"success":true,"data":{"id":7,"name":"Portal"}}"#.to_owned())
+                } else if first.starts_with("GET /games/steam/") {
+                    ("404 Not Found", r#"{"success":false,"errors":["Game not found"]}"#.to_owned())
+                } else if first.starts_with("GET /search/autocomplete/") {
+                    ("200 OK", r#"{"success":true,"data":[{"id":9,"name":"Fit Game"},{"id":10,"name":"Fit Game 2"}]}"#.to_owned())
+                } else if first.starts_with("GET /grids/game/7?") {
+                    ("200 OK", r#"{"success":true,"data":[{"id":1,"url":"https://cdn2.steamgriddb.com/grid/a.png","thumb":"https://cdn2.steamgriddb.com/thumb/a.png","width":600,"height":900,"style":"alternate","mime":"image/png","author":{"name":"artist"}},{"id":2,"url":"https://evil.example/x.png","thumb":"https://evil.example/x.png","width":600,"height":900}]}"#.to_owned())
+                } else {
+                    ("200 OK", r#"{"success":true,"data":[]}"#.to_owned())
+                };
                 write!(stream, "HTTP/1.1 {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len()).unwrap();
             }
         });

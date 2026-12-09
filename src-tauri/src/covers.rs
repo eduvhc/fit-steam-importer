@@ -1,19 +1,28 @@
-use crate::Text;
 use crate::Result;
-use image::{imageops::FilterType, DynamicImage, GenericImageView, ImageEncoder, Rgba, RgbaImage};
+use crate::Text;
+use image::{DynamicImage, GenericImageView, ImageEncoder, Rgba, RgbaImage, imageops::FilterType};
 use std::io::Cursor;
 
 pub const WIDTH: u32 = 600;
 pub const HEIGHT: u32 = 900;
-pub fn max_png() -> usize { crate::settings::current().max_cover_kb as usize * 1024 }
+pub fn max_png() -> usize {
+    crate::settings::current().max_cover_kb as usize * 1024
+}
 const MIN_BYTES: usize = 6 * 1024;
 
 #[derive(Debug, PartialEq, Clone, Copy)]
-pub enum Shape { Portrait, Landscape }
+pub enum Shape {
+    Portrait,
+    Landscape,
+}
 
 pub fn inspect(bytes: &[u8]) -> Result<(DynamicImage, Shape)> {
-    if bytes.len() < MIN_BYTES { return Err(format!("image is only {} bytes, which is a placeholder", bytes.len()).into()); }
-    if bytes.len() > 16 * 1024 * 1024 { return Err("image is larger than 16 MB".into()); }
+    if bytes.len() < MIN_BYTES {
+        return Err(format!("image is only {} bytes, which is a placeholder", bytes.len()).into());
+    }
+    if bytes.len() > 16 * 1024 * 1024 {
+        return Err("image is larger than 16 MB".into());
+    }
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().text()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(8192);
@@ -21,12 +30,20 @@ pub fn inspect(bytes: &[u8]) -> Result<(DynamicImage, Shape)> {
     reader.limits(limits);
     let image = reader.decode().map_err(|error| format!("image could not be read: {error}"))?;
     let (width, height) = image.dimensions();
-    if width < 120 || height < 120 { return Err(format!("image is only {width}x{height}").into()); }
+    if width < 120 || height < 120 {
+        return Err(format!("image is only {width}x{height}").into());
+    }
     let ratio = f64::from(height) / f64::from(width);
-    let shape = if (1.3..=1.7).contains(&ratio) { Shape::Portrait }
-        else if (0.4..=0.65).contains(&ratio) { Shape::Landscape }
-        else { return Err(format!("image is {width}x{height}, not a cover shape").into()); };
-    if uniform(&image) { return Err("image is a single flat colour".into()); }
+    let shape = if (1.3..=1.7).contains(&ratio) {
+        Shape::Portrait
+    } else if (0.4..=0.65).contains(&ratio) {
+        Shape::Landscape
+    } else {
+        return Err(format!("image is {width}x{height}, not a cover shape").into());
+    };
+    if uniform(&image) {
+        return Err("image is a single flat colour".into());
+    }
     Ok((image, shape))
 }
 
@@ -36,7 +53,9 @@ fn uniform(image: &DynamicImage) -> bool {
     let mean = values.iter().sum::<f64>() / values.len() as f64;
     let deviation = (values.iter().map(|value| (value - mean).powi(2)).sum::<f64>() / values.len() as f64).sqrt();
     let mut buckets = std::collections::BTreeSet::new();
-    for pixel in image.resize_exact(48, 72, FilterType::Nearest).to_rgb8().pixels() { buckets.insert((pixel[0] >> 4, pixel[1] >> 4, pixel[2] >> 4)); }
+    for pixel in image.resize_exact(48, 72, FilterType::Nearest).to_rgb8().pixels() {
+        buckets.insert((pixel[0] >> 4, pixel[1] >> 4, pixel[2] >> 4));
+    }
     deviation < 8.0 || buckets.len() < 6
 }
 
@@ -45,7 +64,11 @@ pub fn portrait(image: &DynamicImage, shape: Shape) -> DynamicImage {
         Shape::Portrait => image.resize_to_fill(WIDTH, HEIGHT, FilterType::Lanczos3),
         Shape::Landscape => {
             let mut back = image.resize_to_fill(WIDTH / 8, HEIGHT / 8, FilterType::Triangle).blur(2.0).resize_exact(WIDTH, HEIGHT, FilterType::Triangle).to_rgba8();
-            for pixel in back.pixels_mut() { for channel in 0..3 { pixel[channel] = (u16::from(pixel[channel]) * 2 / 5) as u8; } }
+            for pixel in back.pixels_mut() {
+                for channel in 0..3 {
+                    pixel[channel] = (u16::from(pixel[channel]) * 2 / 5) as u8;
+                }
+            }
             let front = image.resize(WIDTH, HEIGHT, FilterType::Lanczos3);
             let top = (HEIGHT - front.height()) / 2;
             image::imageops::overlay(&mut back, &front.to_rgba8(), 0, i64::from(top));
@@ -61,14 +84,18 @@ pub fn png(image: &DynamicImage) -> Result<Vec<u8>> {
         image::codecs::png::PngEncoder::new_with_quality(&mut bytes, image::codecs::png::CompressionType::Best, image::codecs::png::FilterType::Adaptive)
             .write_image(&current, current.width(), current.height(), image::ExtendedColorType::Rgb8)
             .text()?;
-        if bytes.len() <= max_png() || current.width() <= 300 { return Ok(bytes); }
+        if bytes.len() <= max_png() || current.width() <= 300 {
+            return Ok(bytes);
+        }
         current = image::imageops::resize(&current, current.width() * 4 / 5, current.height() * 4 / 5, FilterType::Lanczos3);
     }
 }
 
 pub fn check_png(bytes: &[u8]) -> Result<()> {
     let (_, shape) = inspect(bytes)?;
-    if shape != Shape::Portrait { return Err("cover is not portrait".into()); }
+    if shape != Shape::Portrait {
+        return Err("cover is not portrait".into());
+    }
     Ok(())
 }
 
@@ -92,20 +119,48 @@ pub fn choose(sources: Vec<Source<'_>>, title: &str) -> Result<Chosen> {
 }
 
 const GLYPHS: &[(char, [u8; 7])] = &[
-    ('A', [14, 17, 17, 31, 17, 17, 17]), ('B', [30, 17, 17, 30, 17, 17, 30]), ('C', [14, 17, 16, 16, 16, 17, 14]),
-    ('D', [30, 17, 17, 17, 17, 17, 30]), ('E', [31, 16, 16, 30, 16, 16, 31]), ('F', [31, 16, 16, 30, 16, 16, 16]),
-    ('G', [14, 17, 16, 23, 17, 17, 15]), ('H', [17, 17, 17, 31, 17, 17, 17]), ('I', [14, 4, 4, 4, 4, 4, 14]),
-    ('J', [7, 2, 2, 2, 2, 18, 12]), ('K', [17, 18, 20, 24, 20, 18, 17]), ('L', [16, 16, 16, 16, 16, 16, 31]),
-    ('M', [17, 27, 21, 21, 17, 17, 17]), ('N', [17, 17, 25, 21, 19, 17, 17]), ('O', [14, 17, 17, 17, 17, 17, 14]),
-    ('P', [30, 17, 17, 30, 16, 16, 16]), ('Q', [14, 17, 17, 17, 21, 18, 13]), ('R', [30, 17, 17, 30, 20, 18, 17]),
-    ('S', [15, 16, 16, 14, 1, 1, 30]), ('T', [31, 4, 4, 4, 4, 4, 4]), ('U', [17, 17, 17, 17, 17, 17, 14]),
-    ('V', [17, 17, 17, 17, 17, 10, 4]), ('W', [17, 17, 17, 21, 21, 21, 10]), ('X', [17, 17, 10, 4, 10, 17, 17]),
-    ('Y', [17, 17, 10, 4, 4, 4, 4]), ('Z', [31, 1, 2, 4, 8, 16, 31]), ('0', [14, 17, 19, 21, 25, 17, 14]),
-    ('1', [4, 12, 4, 4, 4, 4, 14]), ('2', [14, 17, 1, 2, 4, 8, 31]), ('3', [30, 1, 1, 14, 1, 1, 30]),
-    ('4', [2, 6, 10, 18, 31, 2, 2]), ('5', [31, 16, 30, 1, 1, 17, 14]), ('6', [6, 8, 16, 30, 17, 17, 14]),
-    ('7', [31, 1, 2, 4, 8, 8, 8]), ('8', [14, 17, 17, 14, 17, 17, 14]), ('9', [14, 17, 17, 15, 1, 2, 12]),
-    (':', [0, 4, 4, 0, 4, 4, 0]), ('-', [0, 0, 0, 14, 0, 0, 0]), ('.', [0, 0, 0, 0, 0, 12, 12]),
-    ('\'', [4, 4, 8, 0, 0, 0, 0]), ('&', [12, 18, 20, 8, 21, 18, 13]), ('!', [4, 4, 4, 4, 4, 0, 4]),
+    ('A', [14, 17, 17, 31, 17, 17, 17]),
+    ('B', [30, 17, 17, 30, 17, 17, 30]),
+    ('C', [14, 17, 16, 16, 16, 17, 14]),
+    ('D', [30, 17, 17, 17, 17, 17, 30]),
+    ('E', [31, 16, 16, 30, 16, 16, 31]),
+    ('F', [31, 16, 16, 30, 16, 16, 16]),
+    ('G', [14, 17, 16, 23, 17, 17, 15]),
+    ('H', [17, 17, 17, 31, 17, 17, 17]),
+    ('I', [14, 4, 4, 4, 4, 4, 14]),
+    ('J', [7, 2, 2, 2, 2, 18, 12]),
+    ('K', [17, 18, 20, 24, 20, 18, 17]),
+    ('L', [16, 16, 16, 16, 16, 16, 31]),
+    ('M', [17, 27, 21, 21, 17, 17, 17]),
+    ('N', [17, 17, 25, 21, 19, 17, 17]),
+    ('O', [14, 17, 17, 17, 17, 17, 14]),
+    ('P', [30, 17, 17, 30, 16, 16, 16]),
+    ('Q', [14, 17, 17, 17, 21, 18, 13]),
+    ('R', [30, 17, 17, 30, 20, 18, 17]),
+    ('S', [15, 16, 16, 14, 1, 1, 30]),
+    ('T', [31, 4, 4, 4, 4, 4, 4]),
+    ('U', [17, 17, 17, 17, 17, 17, 14]),
+    ('V', [17, 17, 17, 17, 17, 10, 4]),
+    ('W', [17, 17, 17, 21, 21, 21, 10]),
+    ('X', [17, 17, 10, 4, 10, 17, 17]),
+    ('Y', [17, 17, 10, 4, 4, 4, 4]),
+    ('Z', [31, 1, 2, 4, 8, 16, 31]),
+    ('0', [14, 17, 19, 21, 25, 17, 14]),
+    ('1', [4, 12, 4, 4, 4, 4, 14]),
+    ('2', [14, 17, 1, 2, 4, 8, 31]),
+    ('3', [30, 1, 1, 14, 1, 1, 30]),
+    ('4', [2, 6, 10, 18, 31, 2, 2]),
+    ('5', [31, 16, 30, 1, 1, 17, 14]),
+    ('6', [6, 8, 16, 30, 17, 17, 14]),
+    ('7', [31, 1, 2, 4, 8, 8, 8]),
+    ('8', [14, 17, 17, 14, 17, 17, 14]),
+    ('9', [14, 17, 17, 15, 1, 2, 12]),
+    (':', [0, 4, 4, 0, 4, 4, 0]),
+    ('-', [0, 0, 0, 14, 0, 0, 0]),
+    ('.', [0, 0, 0, 0, 0, 12, 12]),
+    ('\'', [4, 4, 8, 0, 0, 0, 0]),
+    ('&', [12, 18, 20, 8, 21, 18, 13]),
+    ('!', [4, 4, 4, 4, 4, 0, 4]),
 ];
 
 pub fn title_card(title: &str) -> DynamicImage {
@@ -118,9 +173,12 @@ pub fn title_card(title: &str) -> DynamicImage {
         let mix = |top: f64, bottom: f64| (top + (bottom - top) * t + grain).clamp(0.0, 255.0) as u8;
         Rgba([mix(42.0, 14.0), mix(78.0, 20.0), mix(120.0, 27.0), 255])
     });
-    let words: Vec<String> = title.to_uppercase().split_whitespace()
+    let words: Vec<String> = title
+        .to_uppercase()
+        .split_whitespace()
         .map(|word| word.chars().filter(|c| *c == ' ' || GLYPHS.iter().any(|(glyph, _)| glyph == c)).collect::<String>())
-        .filter(|word| !word.is_empty()).collect();
+        .filter(|word| !word.is_empty())
+        .collect();
     let scale = 8u32;
     let advance = 6 * scale;
     let per_line = ((WIDTH - 2 * 40) / advance) as usize;
@@ -128,7 +186,10 @@ pub fn title_card(title: &str) -> DynamicImage {
     for word in words {
         let word: String = word.chars().take(per_line).collect();
         match lines.last_mut() {
-            Some(line) if line.chars().count() + 1 + word.chars().count() <= per_line => { line.push(' '); line.push_str(&word); }
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= per_line => {
+                line.push(' ');
+                line.push_str(&word);
+            }
             _ => lines.push(word),
         }
     }
@@ -143,15 +204,23 @@ pub fn title_card(title: &str) -> DynamicImage {
             let Some((_, rows)) = GLYPHS.iter().find(|(glyph, _)| *glyph == c) else { continue };
             for (gy, bits) in rows.iter().enumerate() {
                 for gx in 0..5u32 {
-                    if bits & (16 >> gx) == 0 { continue; }
-                    for dy in 0..scale { for dx in 0..scale {
-                        card.put_pixel(left + index as u32 * advance + gx * scale + dx, top + gy as u32 * scale + dy, Rgba([220, 222, 223, 255]));
-                    } }
+                    if bits & (16 >> gx) == 0 {
+                        continue;
+                    }
+                    for dy in 0..scale {
+                        for dx in 0..scale {
+                            card.put_pixel(left + index as u32 * advance + gx * scale + dx, top + gy as u32 * scale + dy, Rgba([220, 222, 223, 255]));
+                        }
+                    }
                 }
             }
         }
     }
-    for x in 40..WIDTH - 40 { for y in HEIGHT - 120..HEIGHT - 116 { card.put_pixel(x, y, Rgba([26, 159, 255, 255])); } }
+    for x in 40..WIDTH - 40 {
+        for y in HEIGHT - 120..HEIGHT - 116 {
+            card.put_pixel(x, y, Rgba([26, 159, 255, 255]));
+        }
+    }
     DynamicImage::ImageRgba8(card)
 }
 
@@ -162,13 +231,18 @@ pub fn steam_sources<'a>(steam: Option<&'a crate::steam::Steam>, catalog: &'a cr
     let mut local: Vec<Source<'a>> = Vec::new();
     if let Some(steam) = steam {
         for name in ["library_600x900_2x.jpg", "library_600x900.jpg", "library_capsule.jpg"] {
-            local.push((format!("Steam cache {name}"), Box::new(move || {
-                let file = steam.library_asset(id, &[name]).ok_or("not cached")?;
-                std::fs::read(file).text()
-            })));
+            local.push((
+                format!("Steam cache {name}"),
+                Box::new(move || {
+                    let file = steam.library_asset(id, &[name]).ok_or("not cached")?;
+                    std::fs::read(file).text()
+                }),
+            ));
         }
     }
-    if crate::settings::current().local_cache_first { sources.append(&mut local); }
+    if crate::settings::current().local_cache_first {
+        sources.append(&mut local);
+    }
     for name in ["library_600x900_2x.jpg", "library_600x900.jpg"] {
         sources.push((format!("Steam CDN {name}"), Box::new(move || catalog.download(&format!("{CDN}/{id}/{name}")))));
     }
@@ -178,14 +252,18 @@ pub fn steam_sources<'a>(steam: Option<&'a crate::steam::Steam>, catalog: &'a cr
         sources.push((format!("Steam CDN {name}"), Box::new(move || catalog.download(&format!("{CDN}/{id}/{name}")))));
     }
     if crate::settings::current().sgdb_in_fallback
-        && let Some(client) = catalog.sgdb() {
-            sources.push(("SteamGridDB".into(), Box::new(move || {
-            let (game, _) = client.game(Some(id), "")?;
-            let filters = crate::sgdb::Filters { animation: "static".into(), ..crate::sgdb::Filters::from_settings() };
-            let best = client.assets(game, crate::artwork::Kind::Capsule, &filters)?.into_iter().next().ok_or("SteamGridDB has no capsule.")?;
+        && let Some(client) = catalog.sgdb()
+    {
+        sources.push((
+            "SteamGridDB".into(),
+            Box::new(move || {
+                let (game, _) = client.game(Some(id), "")?;
+                let filters = crate::sgdb::Filters { animation: "static".into(), ..crate::sgdb::Filters::from_settings() };
+                let best = client.assets(game, crate::artwork::Kind::Capsule, &filters)?.into_iter().next().ok_or("SteamGridDB has no capsule.")?;
                 catalog.download(&best.url)
-            })));
-        }
+            }),
+        ));
+    }
     sources
 }
 
@@ -255,7 +333,10 @@ mod tests {
 
     #[test]
     fn large_covers_are_kept_under_the_size_cap() {
-        let noise = RgbaImage::from_fn(600, 900, |x, y| { let v = x.wrapping_mul(2_654_435_761).wrapping_add(y.wrapping_mul(40_503)); Rgba([v as u8, (v >> 8) as u8, (v >> 16) as u8, 255]) });
+        let noise = RgbaImage::from_fn(600, 900, |x, y| {
+            let v = x.wrapping_mul(2_654_435_761).wrapping_add(y.wrapping_mul(40_503));
+            Rgba([v as u8, (v >> 8) as u8, (v >> 16) as u8, 255])
+        });
         let bytes = png(&DynamicImage::ImageRgba8(noise)).unwrap();
         assert!(bytes.len() <= max_png());
     }

@@ -2,11 +2,21 @@
 //! Git's bash in a temporary home folder. ssh.exe, the askpass helper and the Deck sync commands are the real ones;
 //! no real Deck is involved. Skipped when ssh.exe or Git's bash is not installed.
 
-use fit::deck_ssh::{trust_new_key, use_key, Auth, Connection};
+use fit::deck_ssh::{Auth, Connection, trust_new_key, use_key};
 use russh::server::{Auth as Answer, Msg, Server as _, Session, VerifiedPublicKey};
 use russh::{Channel, ChannelId};
-use std::{collections::HashMap, path::{Path, PathBuf}, process::Stdio, sync::Arc, time::Duration};
-use tokio::{io::{AsyncReadExt, AsyncWriteExt}, process::ChildStdin, sync::Mutex};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::Arc,
+    time::Duration,
+};
+use tokio::{
+    io::{AsyncReadExt, AsyncWriteExt},
+    process::ChildStdin,
+    sync::Mutex,
+};
 
 const PASSWORD: &str = "correct horse battery staple";
 
@@ -17,9 +27,14 @@ fn bash() -> Option<PathBuf> {
 
 fn tools() -> Option<PathBuf> {
     let ssh = std::process::Command::new("ssh.exe").arg("-V").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
-    if !ssh { eprintln!("skipped: ssh.exe is not installed"); return None; }
+    if !ssh {
+        eprintln!("skipped: ssh.exe is not installed");
+        return None;
+    }
     let found = bash();
-    if found.is_none() { eprintln!("skipped: Git's bash is not installed"); }
+    if found.is_none() {
+        eprintln!("skipped: Git's bash is not installed");
+    }
     found
 }
 
@@ -29,11 +44,18 @@ fn keygen(path: &Path) {
 }
 
 #[derive(Clone)]
-struct Deck { home: PathBuf, bash: PathBuf, password: Option<String>, stdin: Arc<Mutex<HashMap<ChannelId, ChildStdin>>> }
+struct Deck {
+    home: PathBuf,
+    bash: PathBuf,
+    password: Option<String>,
+    stdin: Arc<Mutex<HashMap<ChannelId, ChildStdin>>>,
+}
 
 impl russh::server::Server for Deck {
     type Handler = Self;
-    fn new_client(&mut self, _: Option<std::net::SocketAddr>) -> Self { Deck { stdin: Arc::default(), ..self.clone() } }
+    fn new_client(&mut self, _: Option<std::net::SocketAddr>) -> Self {
+        Deck { stdin: Arc::default(), ..self.clone() }
+    }
 }
 
 impl russh::server::Handler for Deck {
@@ -57,9 +79,16 @@ impl russh::server::Handler for Deck {
 
     async fn exec_request(&mut self, channel: ChannelId, data: &[u8], session: &mut Session) -> Result<(), Self::Error> {
         let script = String::from_utf8_lossy(data).into_owned();
-        let mut child = tokio::process::Command::new(&self.bash).arg("-c").arg(&script)
-            .env("HOME", &self.home).current_dir(&self.home)
-            .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("bash");
+        let mut child = tokio::process::Command::new(&self.bash)
+            .arg("-c")
+            .arg(&script)
+            .env("HOME", &self.home)
+            .current_dir(&self.home)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("bash");
         self.stdin.lock().await.insert(channel, child.stdin.take().unwrap());
         session.channel_success(channel)?;
         let handle = session.handle();
@@ -69,8 +98,12 @@ impl russh::server::Handler for Deck {
             let mut stderr = child.stderr.take().unwrap();
             let _ = tokio::join!(stdout.read_to_end(&mut out), stderr.read_to_end(&mut err));
             let status = child.wait().await.map_or(1, |status| status.code().unwrap_or(1));
-            if !out.is_empty() { let _ = handle.data(channel, out).await; }
-            if !err.is_empty() { let _ = handle.extended_data(channel, 1, err).await; }
+            if !out.is_empty() {
+                let _ = handle.data(channel, out).await;
+            }
+            if !err.is_empty() {
+                let _ = handle.extended_data(channel, 1, err).await;
+            }
             let _ = handle.exit_status_request(channel, status as u32).await;
             let _ = handle.eof(channel).await;
             let _ = handle.close(channel).await;
@@ -79,17 +112,27 @@ impl russh::server::Handler for Deck {
     }
 
     async fn data(&mut self, channel: ChannelId, data: &[u8], _session: &mut Session) -> Result<(), Self::Error> {
-        if let Some(stdin) = self.stdin.lock().await.get_mut(&channel) { let _ = stdin.write_all(data).await; }
+        if let Some(stdin) = self.stdin.lock().await.get_mut(&channel) {
+            let _ = stdin.write_all(data).await;
+        }
         Ok(())
     }
 
     async fn channel_eof(&mut self, channel: ChannelId, _session: &mut Session) -> Result<(), Self::Error> {
-        if let Some(mut stdin) = self.stdin.lock().await.remove(&channel) { let _ = stdin.shutdown().await; }
+        if let Some(mut stdin) = self.stdin.lock().await.remove(&channel) {
+            let _ = stdin.shutdown().await;
+        }
         Ok(())
     }
 }
 
-struct Fixture { _runtime: tokio::runtime::Runtime, port: u16, home: PathBuf, data: PathBuf, _dir: tempfile::TempDir }
+struct Fixture {
+    _runtime: tokio::runtime::Runtime,
+    port: u16,
+    home: PathBuf,
+    data: PathBuf,
+    _dir: tempfile::TempDir,
+}
 
 fn start(password: Option<&str>) -> Option<Fixture> {
     let bash = tools()?;
@@ -133,9 +176,15 @@ impl Secret {
         Secret(name)
     }
 }
-impl Drop for Secret { fn drop(&mut self) { let _ = fit::credentials::delete_from(&self.0); } }
+impl Drop for Secret {
+    fn drop(&mut self) {
+        let _ = fit::credentials::delete_from(&self.0);
+    }
+}
 
-fn text(bytes: Vec<u8>) -> String { String::from_utf8_lossy(&bytes).trim().to_owned() }
+fn text(bytes: Vec<u8>) -> String {
+    String::from_utf8_lossy(&bytes).trim().to_owned()
+}
 
 #[test]
 fn password_sign_in_runs_commands_and_passes_stdin() {
@@ -215,7 +264,9 @@ fn a_changed_host_key_is_refused_until_trusted_again() {
 
 #[test]
 fn an_address_that_does_not_answer_times_out() {
-    if tools().is_none() { return; }
+    if tools().is_none() {
+        return;
+    }
     let silent = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = silent.local_addr().unwrap().port();
     let data = tempfile::tempdir().unwrap();
@@ -231,7 +282,9 @@ fn an_address_that_does_not_answer_times_out() {
 
 #[test]
 fn a_closed_port_and_an_unknown_name_are_told_apart() {
-    if tools().is_none() { return; }
+    if tools().is_none() {
+        return;
+    }
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let data = tempfile::tempdir().unwrap();
     let mut refused = Connection::new("deck", "127.0.0.1", Auth::Agent, Some(data.path())).unwrap();

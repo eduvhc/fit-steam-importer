@@ -1,4 +1,4 @@
-use crate::{event, log, steam::Steam, Game, Result, Shared};
+use crate::{Game, Result, Shared, event, log, steam::Steam};
 
 /// Steam shortcut edits shared by commands and jobs: closes idle Steam when allowed, then restarts it.
 pub(crate) fn edit_steam(restart: bool, state: &Shared, edit: impl FnOnce(&Steam) -> Result<()>) -> Result<()> {
@@ -8,17 +8,24 @@ pub(crate) fn edit_steam(restart: bool, state: &Shared, edit: impl FnOnce(&Steam
     }
     let running = steam.running()?;
     if running {
-        if !restart { return Err("Exit Steam or enable Restart idle Steam before changing this shortcut.".into()); }
+        if !restart {
+            return Err("Exit Steam or enable Restart idle Steam before changing this shortcut.".into());
+        }
         log(state, "Closing idle Steam to update the shortcut…");
         steam.stop_idle()?;
     }
     let result = edit(&steam);
-    if running { steam.restart()?; log(state, "Restarted Steam."); }
+    if running {
+        steam.restart()?;
+        log(state, "Restarted Steam.");
+    }
     result
 }
 
 pub fn remove_shortcuts(games: &[Game], restart: bool, state: &Shared) -> Result<()> {
-    if games.iter().any(|game| game.shortcut_id.is_none() || game.app_id.is_some()) { return Err("Only Fit shortcuts can be removed from Steam.".into()); }
+    if games.iter().any(|game| game.shortcut_id.is_none() || game.app_id.is_some()) {
+        return Err("Only Fit shortcuts can be removed from Steam.".into());
+    }
     let mut removed = Vec::new();
     let result = edit_steam(restart, state, |steam| {
         let mut files = crate::undo::capture_steam(&steam.shortcuts, games)?;
@@ -30,6 +37,8 @@ pub fn remove_shortcuts(games: &[Game], restart: bool, state: &Shared) -> Result
         crate::undo::keep_steam(state, files);
         Ok(())
     });
-    for game in &removed { event(state, "steam-removed", Some(game), "Removed from Steam", "The shortcut and its artwork were deleted."); }
+    for game in &removed {
+        event(state, "steam-removed", Some(game), "Removed from Steam", "The shortcut and its artwork were deleted.");
+    }
     result
 }

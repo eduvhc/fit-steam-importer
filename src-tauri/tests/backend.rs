@@ -1,13 +1,13 @@
 use fit::{
-    bulk, collections, covers, deck,
+    Backend, Game, Running, Shared, bulk, collections, covers, deck,
     fakes::{FakeDeck, FakeProcesses, FakeVault, FakeVibepollo, FakeWeb, FixedSteam},
     history::History,
     steam::Steam,
     system::Request,
-    vibepollo, Backend, Game, Running, Shared,
+    vibepollo,
 };
 use image::{DynamicImage, ImageFormat, Rgba, RgbaImage};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::{
     fs,
     io::Cursor,
@@ -73,7 +73,9 @@ impl World {
         let games = base.join("Games");
         let steam = base.join("Steam");
         let data = base.join("data");
-        for folder in ["Alpha Game", "Beta Game", "_covers", "Tool"] { fs::create_dir_all(games.join(folder)).expect("game folder"); }
+        for folder in ["Alpha Game", "Beta Game", "_covers", "Tool"] {
+            fs::create_dir_all(games.join(folder)).expect("game folder");
+        }
         fs::write(games.join("Alpha Game").join("Alpha.exe"), b"MZ alpha").expect("exe");
         fs::write(games.join("Beta Game").join("Beta.exe"), b"MZ beta").expect("exe");
         fs::write(games.join("Tool").join("Cargo.toml"), b"[package]").expect("project");
@@ -82,25 +84,34 @@ impl World {
         fs::create_dir_all(config.join("grid")).expect("grid");
         fs::write(config.join("shortcuts.vdf"), rebase(&fixture("shortcuts.vdf"), &games)).expect("vdf");
         fs::create_dir_all(steam.join("steamapps")).expect("steamapps");
-        fs::write(steam.join("steamapps").join("appmanifest_400.acf"), "\"AppState\"\n{\n\t\"appid\"\t\t\"400\"\n\t\"name\"\t\t\"Portal\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Portal\"\n}\n").expect("manifest");
+        fs::write(
+            steam.join("steamapps").join("appmanifest_400.acf"),
+            "\"AppState\"\n{\n\t\"appid\"\t\t\"400\"\n\t\"name\"\t\t\"Portal\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Portal\"\n}\n",
+        )
+        .expect("manifest");
         fs::create_dir_all(&data).expect("data");
         let portal_cover = data.join("portal.png");
         fs::write(&portal_cover, picture(600, 900)).expect("cover");
 
         let web = Arc::new(FakeWeb::default());
         web.json("storesearch/?term=Alpha Game&", &json!({"items": [{"type": "app", "id": 111, "name": "Alpha Game"}]}));
-        web.json("GetItems/v1/?input_json={\"context\":{\"country_code\":\"US\",\"language\":\"english\"},\"data_request\":{\"include_assets\":true},\"ids\":[{\"appid\":111}]}",
-            &json!({"response": {"store_items": [{"appid": 111, "type": 0, "assets": {}}]}}));
+        web.json(
+            "GetItems/v1/?input_json={\"context\":{\"country_code\":\"US\",\"language\":\"english\"},\"data_request\":{\"include_assets\":true},\"ids\":[{\"appid\":111}]}",
+            &json!({"response": {"store_items": [{"appid": 111, "type": 0, "assets": {}}]}}),
+        );
         web.route("store_item_assets/steam/apps/111/library_600x900.jpg", 200, picture(600, 900));
         web.route("store_item_assets/steam/apps/111/header.jpg", 200, picture(920, 430));
 
-        let vibepollo = FakeVibepollo::with(vec![
-            json!({"name": "Desktop", "uuid": "D", "image-path": "desktop.png"}),
-            json!({"name": "Portal", "uuid": "P", "steam-id": "400", "steam-managed": "auto", "cmd": "cmd /c start \"\" steam://rungameid/400", "image-path": portal_cover.to_string_lossy()}),
-        ], vec![
-            json!({"uuid": "TV", "name": "TV Sony Bravia", "connected": true, "last_seen": 1_765_000_000, "perm": 117_448_448, "display_mode": "", "allow_client_commands": true, "extra": {"keep": true}}),
-            json!({"uuid": "DECK", "name": "Steam Deck OLED", "connected": false, "last_seen": 1_764_000_000, "perm": 119_480_064, "display_mode": "1280x800x90", "allow_client_commands": false}),
-        ]);
+        let vibepollo = FakeVibepollo::with(
+            vec![
+                json!({"name": "Desktop", "uuid": "D", "image-path": "desktop.png"}),
+                json!({"name": "Portal", "uuid": "P", "steam-id": "400", "steam-managed": "auto", "cmd": "cmd /c start \"\" steam://rungameid/400", "image-path": portal_cover.to_string_lossy()}),
+            ],
+            vec![
+                json!({"uuid": "TV", "name": "TV Sony Bravia", "connected": true, "last_seen": 1_765_000_000, "perm": 117_448_448, "display_mode": "", "allow_client_commands": true, "extra": {"keep": true}}),
+                json!({"uuid": "DECK", "name": "Steam Deck OLED", "connected": false, "last_seen": 1_764_000_000, "perm": 119_480_064, "display_mode": "1280x800x90", "allow_client_commands": false}),
+            ],
+        );
         let deck = FakeDeck::signed_in("5555", "GAMING-PC");
         deck.files.lock().expect("deck").insert(".local/share/Steam/userdata/5555/config/shortcuts.vdf".into(), fixture("shortcuts.vdf"));
         let processes = Arc::new(processes);
@@ -117,20 +128,30 @@ impl World {
         Self { _temp: temp, games, steam, data, processes, web, vibepollo, deck, backend, state }
     }
 
-    fn shortcuts(&self) -> PathBuf { self.steam.join("userdata").join(ACCOUNT.to_string()).join("config").join("shortcuts.vdf") }
+    fn shortcuts(&self) -> PathBuf {
+        self.steam.join("userdata").join(ACCOUNT.to_string()).join("config").join("shortcuts.vdf")
+    }
 
-    fn history(&self) -> PathBuf { self.data.join("launch-tests.json") }
+    fn history(&self) -> PathBuf {
+        self.data.join("launch-tests.json")
+    }
 
     fn scan(&self) -> Vec<Game> {
         assert_eq!(fit::run_job(&self.backend, self.games.clone(), "scan", false, None, self.history(), &self.state), Ok(0));
         self.games_now()
     }
 
-    fn games_now(&self) -> Vec<Game> { self.state.lock().expect("state").view.games.clone() }
+    fn games_now(&self) -> Vec<Game> {
+        self.state.lock().expect("state").view.games.clone()
+    }
 
-    fn steam_now(&self) -> Steam { Steam::at(self.steam.clone(), ACCOUNT, self.processes.clone()) }
+    fn steam_now(&self) -> Steam {
+        Steam::at(self.steam.clone(), ACCOUNT, self.processes.clone())
+    }
 
-    fn events(&self) -> Vec<String> { self.state.lock().expect("state").view.log.iter().map(|entry| format!("{} {}", entry.kind, entry.message)).collect() }
+    fn events(&self) -> Vec<String> {
+        self.state.lock().expect("state").view.log.iter().map(|entry| format!("{} {}", entry.kind, entry.message)).collect()
+    }
 }
 
 fn find<'a>(games: &'a [Game], name: &str) -> &'a Game {
@@ -285,8 +306,18 @@ fn old_dynamic_collections_become_manual_and_keep_users_steam_collections() {
     let chip = |field: &str, value: &str, negate| collections::Chip { field: field.into(), value: value.into(), negate };
     let mut store = collections::sanitize(collections::Store {
         collections: vec![
-            collections::Collection { name: "  Shooters on Steam ".into(), dynamic: true, rule: collections::Rule { mode: "all".into(), chips: vec![chip("tag", "FPS", false), chip("kind", "steam", false)] }, ..Default::default() },
-            collections::Collection { name: "Not RPG".into(), dynamic: true, rule: collections::Rule { mode: "bogus".into(), chips: vec![chip("tag", "RPG", true), chip("nope", "x", false)] }, ..Default::default() },
+            collections::Collection {
+                name: "  Shooters on Steam ".into(),
+                dynamic: true,
+                rule: collections::Rule { mode: "all".into(), chips: vec![chip("tag", "FPS", false), chip("kind", "steam", false)] },
+                ..Default::default()
+            },
+            collections::Collection {
+                name: "Not RPG".into(),
+                dynamic: true,
+                rule: collections::Rule { mode: "bogus".into(), chips: vec![chip("tag", "RPG", true), chip("nope", "x", false)] },
+                ..Default::default()
+            },
             collections::Collection { name: "Picked".into(), games: vec!["app:2".into(), "app:2".into(), "gone".into()], ..Default::default() },
             collections::Collection { name: "   ".into(), ..Default::default() },
         ],
@@ -321,11 +352,17 @@ fn deck_sync_plan_previews_then_writes_only_fit_shortcuts() {
     let alpha = find(&games, "Alpha Game").clone();
     world.vibepollo.server.lock().expect("server").apps.push(json!({"name": "Alpha Game", "uuid": "A", "cmd": format!("\"{}\"", alpha.target.display())}));
     games = world.scan();
-    let store = collections::Store { collections: vec![collections::Collection {
-        id: "fit-c-steam".into(), name: "Steam on PC".into(), dynamic: true, sync_deck: true,
-        rule: collections::Rule { mode: "all".into(), chips: vec![collections::Chip { field: "kind".into(), value: "steam".into(), negate: false }] },
+    let store = collections::Store {
+        collections: vec![collections::Collection {
+            id: "fit-c-steam".into(),
+            name: "Steam on PC".into(),
+            dynamic: true,
+            sync_deck: true,
+            rule: collections::Rule { mode: "all".into(), chips: vec![collections::Chip { field: "kind".into(), value: "steam".into(), negate: false }] },
+            ..Default::default()
+        }],
         ..Default::default()
-    }], ..Default::default() };
+    };
     collections::save(&world.data.join("collections.json"), &store).expect("collections");
 
     let plan = fit::deck_plan(&world.backend, &games, &world.games, Some(world.data.as_path()), false, |_, _, _| {}).expect("plan");
@@ -381,17 +418,27 @@ impl Recorder {
     }
 
     fn steps(&self) -> Vec<(fit::steps::StepId, fit::steps::Status)> {
-        self.events.lock().expect("events").iter().filter_map(|event| match event {
-            fit::steps::Event::Step { step, .. } => Some((step.id, step.status)),
-            _ => None,
-        }).filter(|(_, status)| *status != fit::steps::Status::Running).collect()
+        self.events
+            .lock()
+            .expect("events")
+            .iter()
+            .filter_map(|event| match event {
+                fit::steps::Event::Step { step, .. } => Some((step.id, step.status)),
+                _ => None,
+            })
+            .filter(|(_, status)| *status != fit::steps::Status::Running)
+            .collect()
     }
 }
 
 impl fit::steps::Sink for Recorder {
     fn emit(&self, event: &fit::steps::Event) {
         if let (fit::steps::Event::Step { step, .. }, Some((id, status))) = (event, self.cancel_on)
-            && step.id == id && step.status == status { self.cancel.store(true, std::sync::atomic::Ordering::SeqCst); }
+            && step.id == id
+            && step.status == status
+        {
+            self.cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
         self.events.lock().expect("events").push(event.clone());
     }
 }
@@ -403,8 +450,7 @@ fn deck_run(world: &World, recorder: &Recorder) -> fit::steps::Run {
     games = world.scan();
     let plan = fit::deck_plan(&world.backend, &games, &world.games, Some(world.data.as_path()), false, |_, _, _| {}).expect("plan");
     let mut tracker = fit::steps::Tracker::new("sync", "deck@test", &fit::steps::StepId::SYNC, recorder, Some(&recorder.cancel));
-    let result = deck::connect(&mut tracker, world.backend.deck.as_ref(), "deck", "test")
-        .and_then(|files| fit::deck_apply(files.as_ref(), &plan, 1_765_000_000, false, &mut tracker));
+    let result = deck::connect(&mut tracker, world.backend.deck.as_ref(), "deck", "test").and_then(|files| fit::deck_apply(files.as_ref(), &plan, 1_765_000_000, false, &mut tracker));
     tracker.finish(&result)
 }
 
@@ -419,7 +465,13 @@ fn deck_sync_emits_every_step_in_order_on_success() {
     let events = recorder.events.lock().expect("events");
     assert!(matches!(events.first(), Some(Event::Start { run }) if run.steps.iter().all(|step| step.status == Status::Pending)));
     assert!(matches!(events.last(), Some(Event::Finish { run }) if run.outcome == "done"));
-    let artwork: Vec<_> = events.iter().filter_map(|event| match event { Event::Step { step, .. } if step.id == StepId::Artwork && step.status == Status::Running && step.done.is_some() => Some((step.done, step.total, step.bytes)), _ => None }).collect();
+    let artwork: Vec<_> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Step { step, .. } if step.id == StepId::Artwork && step.status == Status::Running && step.done.is_some() => Some((step.done, step.total, step.bytes)),
+            _ => None,
+        })
+        .collect();
     assert_ne!(artwork, [] as [(std::option::Option<usize>, std::option::Option<usize>, std::option::Option<u64>); 0]);
     assert!(artwork.windows(2).all(|pair| pair[0].0 < pair[1].0 && pair[0].2 < pair[1].2));
     assert_eq!(artwork.last().map(|last| last.0), artwork.last().map(|last| last.1));
@@ -472,10 +524,19 @@ fn deck_sync_cancels_between_steps_and_writes_nothing_after() {
     let recorder = Recorder::new(Some((StepId::Plan, Status::Done)));
     let run = deck_run(&world, &recorder);
     assert_eq!(run.outcome, "cancelled");
-    assert_eq!(recorder.steps(), vec![
-        (StepId::Connect, Status::Done), (StepId::Read, Status::Done), (StepId::Plan, Status::Done), (StepId::Artwork, Status::Cancelled),
-        (StepId::Shortcuts, Status::Skipped), (StepId::Collections, Status::Skipped), (StepId::Restart, Status::Skipped), (StepId::Verify, Status::Skipped),
-    ]);
+    assert_eq!(
+        recorder.steps(),
+        vec![
+            (StepId::Connect, Status::Done),
+            (StepId::Read, Status::Done),
+            (StepId::Plan, Status::Done),
+            (StepId::Artwork, Status::Cancelled),
+            (StepId::Shortcuts, Status::Skipped),
+            (StepId::Collections, Status::Skipped),
+            (StepId::Restart, Status::Skipped),
+            (StepId::Verify, Status::Skipped),
+        ]
+    );
     assert_eq!(world.deck.file(".local/share/Steam/userdata/5555/config/shortcuts.vdf"), Some(fixture("shortcuts.vdf")));
     assert!(!world.deck.paths().iter().any(|path| path.contains("/grid/")));
     assert!(!world.deck.commands().iter().any(|command| command.contains("pkill")));

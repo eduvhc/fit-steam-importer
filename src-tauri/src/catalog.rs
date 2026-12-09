@@ -1,9 +1,19 @@
 use crate::Text;
-use crate::{steam::{clean_path, Shortcut}, Game, Result};
-use base64::{engine::general_purpose::STANDARD, Engine};
+use crate::{
+    Game, Result,
+    steam::{Shortcut, clean_path},
+};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use serde::Deserialize;
-use serde_json::{json, Value};
-use std::{collections::BTreeSet, ffi::c_void, fs, io::Cursor, os::windows::ffi::OsStrExt, path::{Path, PathBuf}};
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeSet,
+    ffi::c_void,
+    fs,
+    io::Cursor,
+    os::windows::ffi::OsStrExt,
+    path::{Path, PathBuf},
+};
 use walkdir::WalkDir;
 use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 
@@ -18,7 +28,9 @@ pub struct Art {
 }
 
 pub fn thumbnail(bytes: &[u8]) -> Option<String> {
-    if bytes.len() > 5 * 1024 * 1024 { return None; }
+    if bytes.len() > 5 * 1024 * 1024 {
+        return None;
+    }
     let mut reader = image::ImageReader::new(Cursor::new(bytes)).with_guessed_format().ok()?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(4096);
@@ -52,10 +64,19 @@ pub fn store_tags(page: &str) -> Vec<String> {
     let mut depth = 0;
     let mut end = None;
     for (offset, character) in page[start..].char_indices() {
-        match character { '[' => depth += 1, ']' => { depth -= 1; if depth == 0 { end = Some(start + offset + 1); break; } } _ => {} }
+        match character {
+            '[' => depth += 1,
+            ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(start + offset + 1);
+                    break;
+                }
+            }
+            _ => {}
+        }
     }
-    end.and_then(|end| serde_json::from_str::<Vec<Value>>(&page[start..end]).ok()).unwrap_or_default()
-        .iter().filter_map(|tag| tag["name"].as_str().map(str::to_owned)).take(20).collect()
+    end.and_then(|end| serde_json::from_str::<Vec<Value>>(&page[start..end]).ok()).unwrap_or_default().iter().filter_map(|tag| tag["name"].as_str().map(str::to_owned)).take(20).collect()
 }
 
 pub fn normalized(text: &str) -> String {
@@ -70,7 +91,9 @@ fn version_title(path: &Path) -> Option<String> {
     let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let mut unused = 0;
     let size = unsafe { GetFileVersionInfoSizeW(path.as_ptr(), &raw mut unused) };
-    if size == 0 || size > 1_048_576 { return None; }
+    if size == 0 || size > 1_048_576 {
+        return None;
+    }
     let mut buffer = vec![0_u8; size as usize];
     if unsafe { GetFileVersionInfoW(path.as_ptr(), 0, size, buffer.as_mut_ptr().cast()) } == 0 {
         return None;
@@ -88,7 +111,9 @@ fn version_title(path: &Path) -> Option<String> {
     for property in ["ProductName", "FileDescription"] {
         for language in &keys {
             let query: Vec<u16> = format!("\\StringFileInfo\\{language}\\{property}").encode_utf16().chain([0]).collect();
-            if unsafe { VerQueryValueW(buffer.as_ptr().cast(), query.as_ptr(), &raw mut pointer, &raw mut length) } == 0 || pointer.is_null() || length < 2 { continue; }
+            if unsafe { VerQueryValueW(buffer.as_ptr().cast(), query.as_ptr(), &raw mut pointer, &raw mut length) } == 0 || pointer.is_null() || length < 2 {
+                continue;
+            }
             let text = unsafe { std::slice::from_raw_parts(pointer.cast::<u16>(), length as usize - 1) };
             let text = String::from_utf16_lossy(text).trim().to_owned();
             let lower = text.to_lowercase();
@@ -109,19 +134,22 @@ fn arch_folder(path: &Path) -> bool {
 }
 
 fn blocked_folder(entry: &walkdir::DirEntry) -> bool {
-    if entry.depth() == 0 || !entry.file_type().is_dir() { return false; }
+    if entry.depth() == 0 || !entry.file_type().is_dir() {
+        return false;
+    }
     let folder = entry.file_name().to_string_lossy().to_ascii_lowercase();
-    ["engine", "_redist", "_commonredist", "redistributables", "support", "tools", "plugins", "easyanticheat",
-        "battleye", "installers", "prerequisites", "thirdparty", "directx", "content", "extras"]
+    ["engine", "_redist", "_commonredist", "redistributables", "support", "tools", "plugins", "easyanticheat", "battleye", "installers", "prerequisites", "thirdparty", "directx", "content", "extras"]
         .contains(&folder.as_str())
 }
 
 pub(crate) fn executable(path: &Path) -> bool {
-    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) { return false; }
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
+        return false;
+    }
     let stem = path.file_stem().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
-    !["unins", "setup", "install", "update", "patch", "crash", "crs-", "dxsetup", "dxwebsetup", "vc_redist",
-        "easyanticheat", "ue4prereq", "unrealprereq", "report", "helper"]
-        .iter().any(|prefix| stem.starts_with(prefix))
+    !["unins", "setup", "install", "update", "patch", "crash", "crs-", "dxsetup", "dxwebsetup", "vc_redist", "easyanticheat", "ue4prereq", "unrealprereq", "report", "helper"]
+        .iter()
+        .any(|prefix| stem.starts_with(prefix))
         && !["benchmark", "installer", "uninstall", "crashreport", "server", "editor"].iter().any(|suffix| stem.ends_with(suffix))
 }
 
@@ -130,23 +158,37 @@ fn candidates(folder: &Path) -> Vec<Candidate> {
     let mut result = Vec::new();
     for entry in WalkDir::new(folder).max_depth(5).follow_links(false).into_iter().filter_entry(|entry| !blocked_folder(entry)).filter_map(std::result::Result::ok) {
         let p = entry.path();
-        if !entry.file_type().is_file() || !executable(p) { continue; }
+        if !entry.file_type().is_file() || !executable(p) {
+            continue;
+        }
         let filename = name(p).to_ascii_lowercase();
         let shipping = filename.ends_with("-shipping.exe");
         let parent = p.parent().map_or_default(|parent| name(parent).to_ascii_lowercase());
         let win64 = ARCH_64.contains(&parent.as_str());
         let arch = win64 || ARCH_OTHER.contains(&parent.as_str());
         let depth = entry.depth();
-        if depth > 1 && !shipping && !arch { continue; }
+        if depth > 1 && !shipping && !arch {
+            continue;
+        }
         let title = version_title(p);
         let stem = normalized(p.file_stem().unwrap_or_default().to_string_lossy().split("-Win64-Shipping").next().unwrap_or_default());
         let related = stem.len() >= 5 && (directory.contains(&stem) || stem.contains(&directory));
         let mut score = if depth == 1 { 5 } else { 2 };
-        if shipping { score += 4; }
-        if win64 { score += 4; }
-        if related { score += 4; }
-        if title.is_some() { score += 5; }
-        if filename.contains("launcher") && title.is_none() { score -= 3; }
+        if shipping {
+            score += 4;
+        }
+        if win64 {
+            score += 4;
+        }
+        if related {
+            score += 4;
+        }
+        if title.is_some() {
+            score += 5;
+        }
+        if filename.contains("launcher") && title.is_none() {
+            score -= 3;
+        }
         result.push(Candidate { target: p.to_owned(), title, score });
     }
     result.sort_by(|a, b| b.score.cmp(&a.score).then(a.target.cmp(&b.target)));
@@ -155,17 +197,22 @@ fn candidates(folder: &Path) -> Vec<Candidate> {
 
 fn children(folder: &Path) -> Vec<PathBuf> {
     let Ok(items) = fs::read_dir(folder) else { return Vec::new() };
-    let mut paths: Vec<_> = items.filter_map(std::result::Result::ok).filter_map(|item| {
-        let ty = item.file_type().ok()?;
-        (ty.is_dir() && !ty.is_symlink()).then(|| item.path())
-    }).collect();
+    let mut paths: Vec<_> = items
+        .filter_map(std::result::Result::ok)
+        .filter_map(|item| {
+            let ty = item.file_type().ok()?;
+            (ty.is_dir() && !ty.is_symlink()).then(|| item.path())
+        })
+        .collect();
     paths.sort();
     paths
 }
 
 pub fn is_game_folder(path: &Path) -> bool {
     let title = name(path);
-    if title.is_empty() || title.starts_with(['_', '.']) { return false; }
+    if title.is_empty() || title.starts_with(['_', '.']) {
+        return false;
+    }
     !["Cargo.toml", "package.json", ".git", "src-tauri", "fit-import-ignore"].iter().any(|marker| path.join(marker).exists())
 }
 
@@ -173,7 +220,9 @@ pub fn game_folders(root: &Path) -> Vec<PathBuf> {
     let mut folders: Vec<PathBuf> = children(root).into_iter().filter(|folder| is_game_folder(folder)).collect();
     for extra in crate::settings::current().extra_game_folders {
         let extra = PathBuf::from(extra);
-        if extra.is_dir() && !extra.starts_with(root) && !folders.contains(&extra) { folders.push(extra); }
+        if extra.is_dir() && !extra.starts_with(root) && !folders.contains(&extra) {
+            folders.push(extra);
+        }
     }
     folders
 }
@@ -183,26 +232,38 @@ pub fn grid_art(grid: &Path, file_stem: &str) -> Option<PathBuf> {
 }
 
 fn install_roots(top: &Path, installed: &[Shortcut]) -> Vec<PathBuf> {
-    if top.join("fit-import.json").is_file() { return vec![top.to_owned()]; }
+    if top.join("fit-import.json").is_file() {
+        return vec![top.to_owned()];
+    }
     let mut nested = Vec::new();
     let parent = clean_path(top) + "\\";
     for row in installed {
         let target = clean_path(&row.target);
         if let Some(part) = target.strip_prefix(&parent).and_then(|relative| relative.split_once('\\'))
             && let Some(child) = children(top).into_iter().find(|child| name(child).eq_ignore_ascii_case(part.0) && !arch_folder(child))
-                && !nested.contains(&child) { nested.push(child); }
+            && !nested.contains(&child)
+        {
+            nested.push(child);
+        }
     }
-    let has_root_launcher = fs::read_dir(top).is_ok_and(|entries| entries.filter_map(std::result::Result::ok)
-        .any(|entry| entry.file_type().is_ok_and(|ty| ty.is_file()) && executable(&entry.path())));
-    if has_root_launcher { return vec![top.to_owned()]; }
-    let contained: Vec<_> = children(top).into_iter().filter(|directory| {
-        let title = name(directory).to_ascii_lowercase();
-        if arch_folder(directory) || ["engine", "gameface", "support", "content", "tools", "plugins", "redistributables"].contains(&title.as_str()) || title.starts_with('_') { return false; }
-        fs::read_dir(directory).is_ok_and(|entries| entries.filter_map(std::result::Result::ok)
-            .any(|entry| entry.file_type().is_ok_and(|ty| ty.is_file()) && executable(&entry.path())))
-    }).collect();
+    let has_root_launcher = fs::read_dir(top).is_ok_and(|entries| entries.filter_map(std::result::Result::ok).any(|entry| entry.file_type().is_ok_and(|ty| ty.is_file()) && executable(&entry.path())));
+    if has_root_launcher {
+        return vec![top.to_owned()];
+    }
+    let contained: Vec<_> = children(top)
+        .into_iter()
+        .filter(|directory| {
+            let title = name(directory).to_ascii_lowercase();
+            if arch_folder(directory) || ["engine", "gameface", "support", "content", "tools", "plugins", "redistributables"].contains(&title.as_str()) || title.starts_with('_') {
+                return false;
+            }
+            fs::read_dir(directory).is_ok_and(|entries| entries.filter_map(std::result::Result::ok).any(|entry| entry.file_type().is_ok_and(|ty| ty.is_file()) && executable(&entry.path())))
+        })
+        .collect();
     for folder in contained {
-        if !nested.contains(&folder) { nested.push(folder); }
+        if !nested.contains(&folder) {
+            nested.push(folder);
+        }
     }
     if nested.len() > 1 { nested } else { vec![top.to_owned()] }
 }
@@ -213,13 +274,20 @@ fn safe_path(folder: &Path, relative: &Path) -> Result<PathBuf> {
     }
     let base = folder.canonicalize().text()?;
     let target = folder.join(relative).canonicalize().text()?;
-    if !target.starts_with(&base) { return Err("The override points outside the game folder.".into()); }
+    if !target.starts_with(&base) {
+        return Err("The override points outside the game folder.".into());
+    }
     Ok(PathBuf::from(target.to_string_lossy().trim_start_matches(r"\\?\")))
 }
 
 fn useful_words(title: &str) -> BTreeSet<String> {
-    title.replace(['\'', '’'], "").split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_lowercase)
-        .filter(|word| !["a", "an", "the", "of", "and", "for", "game", "pc", "windows"].contains(&word.as_str())).collect()
+    title
+        .replace(['\'', '’'], "")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .filter(|word| !["a", "an", "the", "of", "and", "for", "game", "pc", "windows"].contains(&word.as_str()))
+        .collect()
 }
 
 impl Catalog {
@@ -249,14 +317,17 @@ impl Catalog {
         let query = json!({
             "ids": [{"appid": id}], "context": {"language": "english", "country_code": "US"},
             "data_request": {"include_assets": true}
-        }).to_string();
+        })
+        .to_string();
         self.json("https://api.steampowered.com/IStoreBrowseService/GetItems/v1/", &[("input_json", query)])
     }
 
     fn match_title(&self, hints: &[String]) -> Result<(u32, String)> {
         let mut terms = Vec::new();
         for hint in hints {
-            if !terms.contains(hint) { terms.push(hint.clone()); }
+            if !terms.contains(hint) {
+                terms.push(hint.clone());
+            }
         }
         if let Some(fallback) = hints.last() {
             let words: Vec<_> = fallback.split_whitespace().collect();
@@ -270,16 +341,24 @@ impl Catalog {
             let term_words = useful_words(&term);
             for item in &items {
                 let (Some(id), Some(title)) = (item["id"].as_u64().and_then(|id| u32::try_from(id).ok()), item["name"].as_str()) else { continue };
-                if item["type"] != "app" { continue; }
+                if item["type"] != "app" {
+                    continue;
+                }
                 let words = useful_words(title.trim());
-                let rank = if hints.iter().any(|hint| normalized(hint) == normalized(title)) { 100 }
-                else if term_words.len() >= 3 && term_words.is_subset(&words) && words.len() <= term_words.len() + 2 { 70 - words.len() as i32 }
-                else { continue; };
+                let rank = if hints.iter().any(|hint| normalized(hint) == normalized(title)) {
+                    100
+                } else if term_words.len() >= 3 && term_words.is_subset(&words) && words.len() <= term_words.len() + 2 {
+                    70 - words.len() as i32
+                } else {
+                    continue;
+                };
                 if !matches.iter().any(|(previous, _, _)| *previous == id) {
                     matches.push((id, rank, title.trim().to_owned()));
                 }
             }
-            if matches.iter().filter(|(_, rank, _)| *rank == 100).count() == 1 { break; }
+            if matches.iter().filter(|(_, rank, _)| *rank == 100).count() == 1 {
+                break;
+            }
         }
         matches.sort_by_key(|item| std::cmp::Reverse(item.1));
         match matches.as_slice() {
@@ -310,13 +389,13 @@ impl Catalog {
                 let mut display_name = None;
                 let discovered = (|| -> Result<Game> {
                     let config = folder.join("fit-import.json");
-                    let settings: Override = if config.is_file() {
-                        serde_json::from_slice(&fs::read(config).text()?).text()?
-                    } else { Override::default() };
+                    let settings: Override = if config.is_file() { serde_json::from_slice(&fs::read(config).text()?).text()? } else { Override::default() };
                     display_name = settings.display_name;
                     let (target, version) = if let Some(relative) = settings.executable {
                         let target = safe_path(&folder, &relative)?;
-                        if !target.is_file() || !executable(&target) { return Err("The override does not point to a game executable.".into()); }
+                        if !target.is_file() || !executable(&target) {
+                            return Err("The override does not point to a game executable.".into());
+                        }
                         let version = version_title(&target);
                         (target, version)
                     } else {
@@ -334,7 +413,9 @@ impl Catalog {
                         Some(relative) => safe_path(&folder, &relative)?,
                         None => target.parent().ok_or("No game working directory.")?.to_owned(),
                     };
-                    if !cwd.is_dir() { return Err("The working directory is not a folder.".into()); }
+                    if !cwd.is_dir() {
+                        return Err("The working directory is not a folder.".into());
+                    }
                     let hints: Vec<_> = [settings.name.clone(), version, Some(folder_name.clone())].into_iter().flatten().collect();
                     let (store_id, title) = if let Some(id) = settings.store_id.filter(|id| *id != 0) {
                         (id, settings.name.unwrap_or_else(|| hints[0].clone()))
@@ -377,8 +458,7 @@ impl Catalog {
     pub fn portrait(&self, id: u32) -> Result<Vec<u8>> {
         let mut sources = crate::covers::steam_sources(None, self, id);
         sources.retain(|(name, _)| !name.ends_with("header.jpg"));
-        sources.into_iter().find_map(|(_, fetch)| fetch().ok().filter(|bytes| crate::covers::inspect(bytes).is_ok()))
-            .ok_or_else(|| "Steam did not provide a usable portrait.".into())
+        sources.into_iter().find_map(|(_, fetch)| fetch().ok().filter(|bytes| crate::covers::inspect(bytes).is_ok())).ok_or_else(|| "Steam did not provide a usable portrait.".into())
     }
 
     pub fn download(&self, url: &str) -> Result<Vec<u8>> {
@@ -389,12 +469,15 @@ impl Catalog {
         let data = self.store_items(id)?;
         let assets = &data["response"]["store_items"][0]["assets"];
         let base = format!("https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/{id}/");
-        let mut urls: Vec<String> = ["library_capsule_2x", "library_capsule"].iter()
+        let mut urls: Vec<String> = ["library_capsule_2x", "library_capsule"]
+            .iter()
             .filter_map(|field| assets[*field].as_str())
             .filter(|asset| !asset.contains("..") && asset.bytes().all(|c| c.is_ascii_alphanumeric() || b"/._-".contains(&c)))
-            .map(|asset| format!("{base}{asset}")).collect();
+            .map(|asset| format!("{base}{asset}"))
+            .collect();
         urls.extend(["library_600x900_2x.jpg", "library_600x900.jpg"].iter().map(|name| format!("{base}{name}")));
-        urls.into_iter().find(|url| self.download(url).is_ok_and(|bytes| crate::covers::inspect(&bytes).is_ok_and(|(_, shape)| shape == crate::covers::Shape::Portrait)))
+        urls.into_iter()
+            .find(|url| self.download(url).is_ok_and(|bytes| crate::covers::inspect(&bytes).is_ok_and(|(_, shape)| shape == crate::covers::Shape::Portrait)))
             .ok_or_else(|| "Steam has no usable public portrait for this game.".into())
     }
 
@@ -403,13 +486,23 @@ impl Catalog {
         let bucket: String = wanted.chars().take(2).filter(char::is_ascii_alphanumeric).collect();
         let base = "https://raw.githubusercontent.com/LizardByte/GameDB/gh-pages";
         let index = self.json(&format!("{base}/buckets/{}.json", if bucket.is_empty() { "@" } else { &bucket }), &[])?;
-        let id = index.as_object().into_iter().flatten()
+        let id = index
+            .as_object()
+            .into_iter()
+            .flatten()
             .find(|(_, game)| game["name"].as_str().is_some_and(|name| normalized_title(name) == wanted))
-            .map(|(id, _)| id.clone()).ok_or("IGDB has no exact match.")?;
-        if !id.bytes().all(|c| c.is_ascii_digit()) { return Err("Unexpected IGDB id.".into()); }
+            .map(|(id, _)| id.clone())
+            .ok_or("IGDB has no exact match.")?;
+        if !id.bytes().all(|c| c.is_ascii_digit()) {
+            return Err("Unexpected IGDB id.".into());
+        }
         let game = self.json(&format!("{base}/games/{id}.json"), &[])?;
-        let image = game["cover"]["url"].as_str().and_then(|url| url.rsplit('/').next()).and_then(|file| file.split('.').next())
-            .filter(|image| !image.is_empty() && image.bytes().all(|c| c.is_ascii_alphanumeric())).ok_or("IGDB has no cover.")?;
+        let image = game["cover"]["url"]
+            .as_str()
+            .and_then(|url| url.rsplit('/').next())
+            .and_then(|file| file.split('.').next())
+            .filter(|image| !image.is_empty() && image.bytes().all(|c| c.is_ascii_alphanumeric()))
+            .ok_or("IGDB has no cover.")?;
         let url = format!("https://images.igdb.com/igdb/image/upload/t_cover_big_2x/{image}.png");
         self.download(&url).and_then(|bytes| crate::covers::check_png(&bytes))?;
         Ok(url)
@@ -420,14 +513,18 @@ impl Catalog {
     }
 
     fn store_search(&self, term: &str) -> Result<Vec<Value>> {
-        let data = self.json("https://store.steampowered.com/api/storesearch/", &[("term", term.to_owned()), ("l", "english".into()), ("cc", "US".into())])
+        let data = self
+            .json("https://store.steampowered.com/api/storesearch/", &[("term", term.to_owned()), ("l", "english".into()), ("cc", "US".into())])
             .map_err(|error| format!("Steam Store lookup failed: {error}"))?;
         Ok(data["items"].as_array().cloned().unwrap_or_default())
     }
 
     pub fn search(&self, term: &str) -> Result<u32> {
-        self.store_search(term)?.iter().find(|item| item["type"] == "app")
-            .and_then(|item| item["id"].as_u64()).and_then(|id| u32::try_from(id).ok())
+        self.store_search(term)?
+            .iter()
+            .find(|item| item["type"] == "app")
+            .and_then(|item| item["id"].as_u64())
+            .and_then(|id| u32::try_from(id).ok())
             .ok_or_else(|| format!("No Steam match for {term}.").into())
     }
 
@@ -437,8 +534,11 @@ impl Catalog {
         let names = |field: &str| details[field].as_array().into_iter().flatten().filter_map(|item| item["description"].as_str().map(str::to_owned)).collect::<Vec<_>>();
         let mut meta = crate::collections::Meta { kind: details["type"].as_str().unwrap_or_default().to_owned(), genres: names("genres"), categories: names("categories"), tags: Vec::new() };
         let cookie = ("Cookie", "birthtime=0; lastagecheckage=1-0-1990; mature_content=1; wants_mature_content=1".to_owned());
-        let page = self.web.get(&format!("https://store.steampowered.com/app/{id}/"), &[("l", "english".into())], &[cookie])
-            .and_then(crate::system::Response::success).map_or_default(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let page = self
+            .web
+            .get(&format!("https://store.steampowered.com/app/{id}/"), &[("l", "english".into())], &[cookie])
+            .and_then(crate::system::Response::success)
+            .map_or_default(|bytes| String::from_utf8_lossy(&bytes).into_owned());
         meta.tags = store_tags(&page);
         Ok(meta)
     }
@@ -463,35 +563,43 @@ impl Catalog {
 
     fn fetch_artwork(&self, id: u32, portrait_only: bool) -> Result<Vec<Art>> {
         let data = self.store_items(id).map_err(|error| format!("Could not retrieve Steam artwork: {error}"))?;
-        let item = data["response"]["store_items"].as_array().and_then(|items| items.iter().find(|item| item["appid"] == id))
-            .ok_or("Steam did not return this game’s artwork.")?;
-        if item["type"] != 0 { return Err("The matching Steam item is not a base game.".into()); }
+        let item = data["response"]["store_items"].as_array().and_then(|items| items.iter().find(|item| item["appid"] == id)).ok_or("Steam did not return this game’s artwork.")?;
+        if item["type"] != 0 {
+            return Err("The matching Steam item is not a base game.".into());
+        }
         let assets = &item["assets"];
         let format = assets["asset_url_format"].as_str().unwrap_or("");
         let prefix = format!("steam/apps/{id}/");
         let mut images = Vec::new();
-        for (field, legacy, suffix) in [
-            ("library_capsule", "library_600x900.jpg", "p"),
-            ("main_capsule", "header.jpg", ""),
-            ("library_hero", "library_hero.jpg", "_hero"),
-            ("library_logo", "logo.png", "_logo"),
-        ] {
-            if portrait_only && suffix != "p" { break; }
+        for (field, legacy, suffix) in
+            [("library_capsule", "library_600x900.jpg", "p"), ("main_capsule", "header.jpg", ""), ("library_hero", "library_hero.jpg", "_hero"), ("library_logo", "logo.png", "_logo")]
+        {
+            if portrait_only && suffix != "p" {
+                break;
+            }
             let legacy_url = format!("https://shared.fastly.steamstatic.com/store_item_assets/{prefix}{legacy}");
             let mut urls = Vec::new();
-            if let Some(asset) = assets[field].as_str().filter(|asset| {
-                !asset.contains("..") && asset.bytes().all(|c| c.is_ascii_alphanumeric() || b"/._-".contains(&c))
-            })
-                && format.starts_with(&prefix) {
-                    urls.push(format!("https://shared.fastly.steamstatic.com/store_item_assets/{}", format.replace(concat!("$", "{FILENAME}"), asset)));
-                }
+            if let Some(asset) = assets[field].as_str().filter(|asset| !asset.contains("..") && asset.bytes().all(|c| c.is_ascii_alphanumeric() || b"/._-".contains(&c)))
+                && format.starts_with(&prefix)
+            {
+                urls.push(format!("https://shared.fastly.steamstatic.com/store_item_assets/{}", format.replace(concat!("$", "{FILENAME}"), asset)));
+            }
             urls.push(legacy_url);
             for url in urls {
                 let Ok(bytes) = self.download(&url) else { continue };
-                if bytes.len() < 1024 || bytes.len() > 16 * 1024 * 1024 { continue; }
-                let ext = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") { "png" }
-                    else if bytes.starts_with(b"\xff\xd8\xff") { "jpg" } else { continue };
-                if matches!(suffix, "p" | "") && crate::covers::inspect(&bytes).is_err() { continue; }
+                if bytes.len() < 1024 || bytes.len() > 16 * 1024 * 1024 {
+                    continue;
+                }
+                let ext = if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+                    "png"
+                } else if bytes.starts_with(b"\xff\xd8\xff") {
+                    "jpg"
+                } else {
+                    continue;
+                };
+                if matches!(suffix, "p" | "") && crate::covers::inspect(&bytes).is_err() {
+                    continue;
+                }
                 images.push(Art { suffix: format!("{suffix}.{ext}"), bytes: bytes.clone() });
                 break;
             }
@@ -525,7 +633,9 @@ mod tests {
     fn architecture_folders_belong_to_the_top_level_game() {
         let root = tempfile::tempdir().unwrap();
         let top = root.path().join("Hades");
-        for folder in ["x64", "x86", "_Redist"] { fs::create_dir_all(top.join(folder)).unwrap(); }
+        for folder in ["x64", "x86", "_Redist"] {
+            fs::create_dir_all(top.join(folder)).unwrap();
+        }
         fs::write(top.join("unins000.exe"), "x").unwrap();
         fs::write(top.join("x64").join("Hades.exe"), "x").unwrap();
         fs::write(top.join("x86").join("Hades.exe"), "x").unwrap();
@@ -534,7 +644,9 @@ mod tests {
         let found = candidates(&top);
         assert_eq!(found[0].target, top.join("x64").join("Hades.exe"));
         assert!(found[0].score - found[1].score >= 3);
-        for folder in ["Win64", "bin", "Binaries", "Retail", "x86"] { assert!(arch_folder(Path::new(folder))); }
+        for folder in ["Win64", "bin", "Binaries", "Retail", "x86"] {
+            assert!(arch_folder(Path::new(folder)));
+        }
         assert!(!arch_folder(Path::new("Hades")));
         let shortcut = Shortcut { target: top.join("x64").join("Hades.exe"), ..Shortcut::default() };
         assert_eq!(install_roots(&top, &[shortcut]), vec![top.clone()]);
@@ -579,7 +691,15 @@ pub struct Dropped {
 }
 
 pub fn dropped(root: &Path, path: &Path) -> Dropped {
-    let kind = if path.is_dir() { "dir" } else if path.is_file() && executable(path) { "exe" } else if path.exists() { "other" } else { "missing" };
+    let kind = if path.is_dir() {
+        "dir"
+    } else if path.is_file() && executable(path) {
+        "exe"
+    } else if path.exists() {
+        "other"
+    } else {
+        "missing"
+    };
     let folder = if kind == "exe" { path.parent().unwrap_or(path).to_owned() } else { path.to_owned() };
     let lower = |value: &Path| value.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
     let (root_text, folder_text) = (lower(root), lower(&folder));
@@ -587,6 +707,8 @@ pub fn dropped(root: &Path, path: &Path) -> Dropped {
     let top = if inside {
         let rest = &folder.to_string_lossy().replace('/', "\\")[root_text.len() + 1..];
         root.join(rest.split('\\').next().unwrap_or_default())
-    } else { folder };
+    } else {
+        folder
+    };
     Dropped { kind, folder: top.to_string_lossy().into_owned(), exe: (kind == "exe").then(|| path.to_string_lossy().into_owned()), inside }
 }

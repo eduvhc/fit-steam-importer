@@ -1,6 +1,13 @@
-use crate::{system::{Deck, Processes, Request, Response, SteamFinder, Vault, Vibepollo, Web}, Result};
-use serde_json::{json, Value};
-use std::{collections::{BTreeMap, BTreeSet, HashMap}, path::{Path, PathBuf}, sync::{Arc, Mutex, MutexGuard}};
+use crate::{
+    Result,
+    system::{Deck, Processes, Request, Response, SteamFinder, Vault, Vibepollo, Web},
+};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+};
 
 fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -20,19 +27,29 @@ impl FakeProcesses {
         fake
     }
 
-    pub fn started(&self) -> Vec<String> { locked(&self.started).clone() }
+    pub fn started(&self) -> Vec<String> {
+        locked(&self.started).clone()
+    }
 }
 
 impl Processes for FakeProcesses {
-    fn is_running(&self, image: &str) -> Result<bool> { Ok(locked(&self.running).contains(&image.to_ascii_lowercase())) }
+    fn is_running(&self, image: &str) -> Result<bool> {
+        Ok(locked(&self.running).contains(&image.to_ascii_lowercase()))
+    }
 
-    fn pids(&self) -> Result<Vec<String>> { Ok(locked(&self.pids).clone()) }
+    fn pids(&self) -> Result<Vec<String>> {
+        Ok(locked(&self.pids).clone())
+    }
 
     fn start(&self, program: &Path, args: &[&str]) -> Result<()> {
         let image = program.file_name().map_or_default(|name| name.to_string_lossy().to_ascii_lowercase());
         locked(&self.started).push(format!("{image} {}", args.join(" ")).trim().to_owned());
         let mut running = locked(&self.running);
-        if args.contains(&"-shutdown") { running.remove(&image); } else { running.insert(image); }
+        if args.contains(&"-shutdown") {
+            running.remove(&image);
+        } else {
+            running.insert(image);
+        }
         Ok(())
     }
 }
@@ -51,12 +68,17 @@ impl FakeVault {
 }
 
 impl Vault for FakeVault {
-    fn load(&self, target: &str) -> Option<(String, String)> { locked(&self.entries).get(target).cloned() }
+    fn load(&self, target: &str) -> Option<(String, String)> {
+        locked(&self.entries).get(target).cloned()
+    }
     fn save(&self, target: &str, username: &str, secret: &str) -> Result<()> {
         locked(&self.entries).insert(target.into(), (username.into(), secret.into()));
         Ok(())
     }
-    fn delete(&self, target: &str) -> Result<()> { locked(&self.entries).remove(target); Ok(()) }
+    fn delete(&self, target: &str) -> Result<()> {
+        locked(&self.entries).remove(target);
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -73,12 +95,20 @@ impl FakeWeb {
         self
     }
 
-    pub fn json(&self, pattern: &str, value: &Value) -> &Self { self.route(pattern, 200, value.to_string()) }
+    pub fn json(&self, pattern: &str, value: &Value) -> &Self {
+        self.route(pattern, 200, value.to_string())
+    }
 
-    pub fn requests(&self) -> Vec<String> { locked(&self.requests).clone() }
+    pub fn requests(&self) -> Vec<String> {
+        locked(&self.requests).clone()
+    }
 
-    pub fn go_offline(&self) { *locked(&self.outage) = Some(None); }
-    pub fn answer_all(&self, status: u16) { *locked(&self.outage) = Some(Some(status)); }
+    pub fn go_offline(&self) {
+        *locked(&self.outage) = Some(None);
+    }
+    pub fn answer_all(&self, status: u16) {
+        *locked(&self.outage) = Some(Some(status));
+    }
 }
 
 impl Web for FakeWeb {
@@ -126,27 +156,47 @@ impl FakeVibepollo {
         fake
     }
 
-    pub fn apps(&self) -> Vec<Value> { locked(&self.server).apps.clone() }
-    pub fn clients(&self) -> Vec<Value> { locked(&self.server).clients.clone() }
-    pub fn log(&self) -> Vec<String> { locked(&self.server).log.clone() }
-    pub fn fail_with(&self, error: &str) { *locked(&self.failure) = Some(error.into()); }
-    pub fn answer_garbage(&self) { *locked(&self.garbage) = true; }
-    pub fn writes(&self) -> Vec<String> { self.log().into_iter().filter(|line| !line.starts_with("GET ")).collect() }
+    pub fn apps(&self) -> Vec<Value> {
+        locked(&self.server).apps.clone()
+    }
+    pub fn clients(&self) -> Vec<Value> {
+        locked(&self.server).clients.clone()
+    }
+    pub fn log(&self) -> Vec<String> {
+        locked(&self.server).log.clone()
+    }
+    pub fn fail_with(&self, error: &str) {
+        *locked(&self.failure) = Some(error.into());
+    }
+    pub fn answer_garbage(&self) {
+        *locked(&self.garbage) = true;
+    }
+    pub fn writes(&self) -> Vec<String> {
+        self.log().into_iter().filter(|line| !line.starts_with("GET ")).collect()
+    }
 }
 
 impl Vibepollo for FakeVibepollo {
-    fn signed_in(&self) -> bool { !self.signed_out }
+    fn signed_in(&self) -> bool {
+        !self.signed_out
+    }
 
     fn connect(&self) -> Result<Box<dyn Request>> {
-        if self.signed_out { return Err(crate::vibepollo::SIGN_IN.into()); }
+        if self.signed_out {
+            return Err(crate::vibepollo::SIGN_IN.into());
+        }
         Ok(Box::new(self.clone()))
     }
 }
 
 impl Request for FakeVibepollo {
     fn request(&mut self, method: &str, path: &str, body: Option<&Value>) -> Result<Value> {
-        if let Some(error) = locked(&self.failure).clone() { return Err(error.into()); }
-        if *locked(&self.garbage) { return Ok(json!("<html><body>502 Bad Gateway</body></html>")); }
+        if let Some(error) = locked(&self.failure).clone() {
+            return Err(error.into());
+        }
+        if *locked(&self.garbage) {
+            return Ok(json!("<html><body>502 Bad Gateway</body></html>"));
+        }
         let mut server = locked(&self.server);
         server.log.push(format!("{method} {path}"));
         let body = body.cloned().unwrap_or(Value::Null);
@@ -155,14 +205,20 @@ impl Request for FakeVibepollo {
             ("POST", "/api/apps") => {
                 let mut entry = body;
                 let index = entry["index"].as_i64().unwrap_or(-1);
-                if let Some(object) = entry.as_object_mut() { object.remove("index"); }
+                if let Some(object) = entry.as_object_mut() {
+                    object.remove("index");
+                }
                 if index >= 0 && (index as usize) < server.apps.len() {
                     let slot = index as usize;
-                    if entry["uuid"].is_null() { entry["uuid"] = server.apps[slot]["uuid"].clone(); }
+                    if entry["uuid"].is_null() {
+                        entry["uuid"] = server.apps[slot]["uuid"].clone();
+                    }
                     server.apps[slot] = entry;
                 } else {
                     server.next += 1;
-                    if entry["uuid"].is_null() { entry["uuid"] = json!(format!("NEW-{}", server.next)); }
+                    if entry["uuid"].is_null() {
+                        entry["uuid"] = json!(format!("NEW-{}", server.next));
+                    }
                     server.apps.push(entry);
                 }
                 Ok(json!({"status": true}))
@@ -178,7 +234,9 @@ impl Request for FakeVibepollo {
                 let slot = server.clients.iter_mut().find(|client| client["uuid"] == uuid).ok_or("Unknown client.")?;
                 let keep = slot.clone();
                 *slot = body;
-                for field in ["connected", "last_seen"] { slot[field] = keep[field].clone(); }
+                for field in ["connected", "last_seen"] {
+                    slot[field] = keep[field].clone();
+                }
                 Ok(json!({"status": true}))
             }
             ("POST", "/api/clients/unpair") => {
@@ -207,7 +265,9 @@ impl SteamFinder for FixedSteam {
 pub struct MissingSteam;
 
 impl SteamFinder for MissingSteam {
-    fn locate(&self) -> Result<crate::steam::Steam> { Err("Steam was not found in the registry.".into()) }
+    fn locate(&self) -> Result<crate::steam::Steam> {
+        Err("Steam was not found in the registry.".into())
+    }
 }
 
 #[derive(Clone, Default)]
@@ -223,14 +283,28 @@ pub struct FakeDeck {
 }
 
 impl FakeDeck {
-    pub fn fail_with(&self, error: &str) { *locked(&self.failure) = Some(error.into()); }
-    pub fn run_game(&self, running: bool) { *locked(&self.game_running) = running; }
-    pub fn fail_writes_after(&self, writes: usize, error: &str) { *locked(&self.write_budget) = Some((writes, error.into())); }
-    pub fn heal(&self) { *locked(&self.failure) = None; *locked(&self.write_budget) = None; }
-    pub fn set_free_kb(&self, kb: u64) { *locked(&self.free_kb) = Some(kb); }
+    pub fn fail_with(&self, error: &str) {
+        *locked(&self.failure) = Some(error.into());
+    }
+    pub fn run_game(&self, running: bool) {
+        *locked(&self.game_running) = running;
+    }
+    pub fn fail_writes_after(&self, writes: usize, error: &str) {
+        *locked(&self.write_budget) = Some((writes, error.into()));
+    }
+    pub fn heal(&self) {
+        *locked(&self.failure) = None;
+        *locked(&self.write_budget) = None;
+    }
+    pub fn set_free_kb(&self, kb: u64) {
+        *locked(&self.free_kb) = Some(kb);
+    }
 
     fn check(&self) -> Result<()> {
-        match locked(&self.failure).clone() { Some(error) => Err(error.into()), None => Ok(()) }
+        match locked(&self.failure).clone() {
+            Some(error) => Err(error.into()),
+            None => Ok(()),
+        }
     }
 
     pub fn signed_in(user: &str, host: &str) -> Self {
@@ -241,9 +315,15 @@ impl FakeDeck {
         deck
     }
 
-    pub fn file(&self, path: &str) -> Option<Vec<u8>> { locked(&self.files).get(path).cloned() }
-    pub fn paths(&self) -> Vec<String> { locked(&self.files).keys().cloned().collect() }
-    pub fn commands(&self) -> Vec<String> { locked(&self.commands).clone() }
+    pub fn file(&self, path: &str) -> Option<Vec<u8>> {
+        locked(&self.files).get(path).cloned()
+    }
+    pub fn paths(&self) -> Vec<String> {
+        locked(&self.files).keys().cloned().collect()
+    }
+    pub fn commands(&self) -> Vec<String> {
+        locked(&self.commands).clone()
+    }
 }
 
 impl crate::deck::Files for FakeDeck {
@@ -255,7 +335,9 @@ impl crate::deck::Files for FakeDeck {
     fn write(&self, path: &str, bytes: &[u8]) -> Result<()> {
         self.check()?;
         if let Some((left, error)) = locked(&self.write_budget).as_mut() {
-            if *left == 0 { return Err(error.clone().into()); }
+            if *left == 0 {
+                return Err(error.clone().into());
+            }
             *left -= 1;
         }
         locked(&self.files).insert(path.into(), bytes.to_vec());
@@ -265,8 +347,12 @@ impl crate::deck::Files for FakeDeck {
     fn shell(&self, script: &str) -> Result<String> {
         self.check()?;
         locked(&self.commands).push(script.into());
-        if script.starts_with("df ") { return Ok(locked(&self.free_kb).unwrap_or(50_000_000).to_string()); }
-        if script == crate::deck::GAME_RUNNING { return Ok(if *locked(&self.game_running) { "running" } else { "idle" }.into()); }
+        if script.starts_with("df ") {
+            return Ok(locked(&self.free_kb).unwrap_or(50_000_000).to_string());
+        }
+        if script == crate::deck::GAME_RUNNING {
+            return Ok(if *locked(&self.game_running) { "running" } else { "idle" }.into());
+        }
         if script.starts_with("ls -t") {
             let files = locked(&self.files);
             let found = files.keys().find(|path| path.ends_with("/config/localconfig.vdf")).map(|path| format!("/home/deck/{path}\n"));
@@ -277,5 +363,7 @@ impl crate::deck::Files for FakeDeck {
 }
 
 impl Deck for FakeDeck {
-    fn connect(&self, _user: &str, _host: &str) -> Result<Box<dyn crate::deck::Files + Send>> { Ok(Box::new(self.clone())) }
+    fn connect(&self, _user: &str, _host: &str) -> Result<Box<dyn crate::deck::Files + Send>> {
+        Ok(Box::new(self.clone()))
+    }
 }
