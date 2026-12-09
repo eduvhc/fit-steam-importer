@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test ui-tests/",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "readme-shots": "node scripts/readme-shots.mjs"
   },
   "devDependencies": {
     "@tauri-apps/api": "2.13.0",

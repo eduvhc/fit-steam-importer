@@ -14,7 +14,7 @@ Fit adds the PC games in your games folder to Steam, sets them up for streaming,
 </p>
 
 <p align="center">
-  <img src="docs/media/hero.png" width="960" alt="Fit's library: game covers in a grid, with the sidebar, search and the Steam Deck status in the title bar">
+  <img src="docs/media/hero.png" width="960" alt="Fit's library: a sample library of covers in a grid, with the sidebar, search and the Steam Deck status in the title bar">
 </p>
 
 ## Download
@@ -52,7 +52,7 @@ When something is missing, one button repairs covers, sets up streaming and upda
 **Collections by drag and drop.**
 Drag covers onto a collection to group them, and send the collection to Steam or the Deck if you like.
 
-<img src="docs/media/features/collections.png" width="800" alt="A cover being dragged onto a collection">
+<img src="docs/media/features/collections.png" width="800" alt="A collection with its games">
 
 **Search games and settings in one box.**
 Type in the title bar to find a game or a setting, or press Ctrl+K to run any action from the keyboard.
@@ -101,7 +101,7 @@ Details are in [For developers](docs/developers.md#icon-credits).
 
 ## Trademarks
 
-Steam and Steam Deck are trademarks of Valve Corporation. Fit is not affiliated with or endorsed by Valve. Vibepollo, Sunshine, Apollo, Moonlight and SteamGridDB belong to their respective owners. Game covers in the screenshots belong to their publishers and are shown only to illustrate the app.
+Steam and Steam Deck are trademarks of Valve Corporation. Fit is not affiliated with or endorsed by Valve. Vibepollo, Sunshine, Apollo, Moonlight and SteamGridDB belong to their respective owners. The screenshots use a made-up sample library with covers drawn by Fit itself.
 
 ## License
 

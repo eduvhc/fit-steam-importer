@@ -493,3 +493,7 @@ System things (Steam, the Deck, Vibepollo, Moonlight, collections, covers, setti
 Steam and Steam Deck are trademarks of Valve Corporation; the marks are used only to label those integrations. Every bundled icon is MIT or CC0; no GPL artwork ships with Fit.
 
 Fit's own app icon is an original mark: a white F beside a blue arrow dropping into a shelf, on a navy rounded square. The master is **ui/icons/app.svg**. `node scripts/make-icons.mjs` renders it with Playwright's Chromium into **src-tauri/icons** (icon.ico with 16 to 256 px, 32x32.png, 128x128.png, 128x128@2x.png, icon.png) and **ui/assets/app.png** for the title bar. The exe, window and taskbar use icon.ico.
+
+## README screenshots
+
+`npm run readme-shots` (scripts/readme-shots.mjs) rewrites docs/media/hero.png (framed, 2x) and every docs/media/features/*.png at 1280x800. It serves ui/ with a mocked `__TAURI__` and a made-up sample library: invented games, collections and hosts (steamdeck.local), and covers drawn by Fit itself with its tinted-letter placeholders. It never reads the real app, its data folder or the real-check screenshots; ui-tests/readme-shots.test.js fails if it ever does.
