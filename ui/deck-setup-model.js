@@ -38,7 +38,7 @@ export function sshTip(settings, online) {
   if (!settings?.deckEnabled || !settings.deckHost?.trim() || settings.sshTipDismissed) return null;
   return online === false
     ? { urgent: true, text: "The Deck isn't answering. If SSH is off, switch it on from the Quick Access Menu with SSH Toggle for Decky." }
-    : { urgent: false, text: "Tip: Turn SSH on and off from your Deck's Quick Access Menu with SSH Toggle for Decky." };
+    : { urgent: false, text: "Turn SSH on and off from the Deck's Quick Access Menu with SSH Toggle for Decky." };
 }
 
 export const SETUP_STEPS = [

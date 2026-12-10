@@ -52,10 +52,14 @@ export async function runCardAction(id) {
 
 /** @param {boolean | null | undefined} online */
 export function renderSshTip(online) {
-  const box = byId("ssh-tip");
+  const card = byId("deck-card").querySelector(".status-card");
   const tip = sshTip(settings(), online);
-  box.hidden = !tip;
-  if (!tip) return box.replaceChildren();
+  card?.querySelector(".ssh-tip")?.remove();
+  if (!tip || !card) return;
+  const box = document.createElement("div");
+  box.id = "ssh-tip";
+  box.className = "card-footer ssh-tip";
+  box.setAttribute("role", "note");
   box.dataset.tone = tip.urgent ? "warn" : "info";
   const icon = document.createElement("span");
   icon.className = "callout-icon";
@@ -75,15 +79,15 @@ export function renderSshTip(online) {
   close.title = "Don't show again";
   close.textContent = "×";
   close.onclick = () => {
-    box.hidden = true;
+    box.remove();
     updateSettings({ sshTipDismissed: true }).catch((error) => toast(String(error), "warn"));
   };
   box.replaceChildren(icon, text, get, close);
+  card.append(box);
 }
 
 export async function renderCards() {
   const [info, online, last] = await Promise.all([invoke("settings_integrations").catch(() => ({})), deckOnline(), lastRunLine()]);
-  renderSshTip(online);
   const refresh = () => renderCards();
   byId("streaming-card").replaceChildren(
     statusCard({
@@ -117,6 +121,7 @@ export async function renderCards() {
       after: refresh,
     }),
   );
+  renderSshTip(online);
   byId("sgdb-key-form").hidden = !!info.sgdbKey;
   byId("sgdb-card").replaceChildren(
     statusCard({

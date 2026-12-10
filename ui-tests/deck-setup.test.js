@@ -35,7 +35,7 @@ test("the SSH Toggle tip shows only with a Deck, stays closed once closed, and s
   assert.equal(sshTip(null, false), null);
   assert.equal(sshTip({ ...deck, sshTipDismissed: true }, false), null);
   assert.equal(sshTip(deck, true)?.urgent, false);
-  assert.match(sshTip(deck, true)?.text ?? "", /^Tip: .*SSH Toggle for Decky/);
+  assert.match(sshTip(deck, true)?.text ?? "", /^Turn SSH on and off .*SSH Toggle for Decky\.$/);
   assert.equal(sshTip(deck, false)?.urgent, true);
   assert.equal(sshTip(deck, null)?.urgent, false);
 });

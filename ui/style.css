@@ -2654,4 +2654,39 @@ h1 { font-size: var(--t-2xl); font-weight: 650; line-height: 1.08; letter-spacin
   .tile:hover .art, .tile:hover .art:is(*), .tile:focus-visible .art { transform: none; box-shadow: 0 10px 24px #000b; }
   .art::after { display: none; }
 }
-.ssh-tip.callout { border-radius: var(--r); margin: var(--s-2) 0 var(--s-3); }
+
+/* Alignment pass: Settings pages are one content column. Blocks share both edges, row controls end on
+   one right edge, inputs have one width, and inputs, selects and buttons in rows share one height. */
+:root { --control-h: 34px; --control-w: 260px; }
+.settings-panel .setting :is(input:not([type=checkbox]):not([type=range]), select, button:not(.icon-button):not(.link-button)) {
+  height: var(--control-h);
+  box-sizing: border-box;
+  padding-block: 0;
+}
+.settings-panel .setting button:not(.icon-button):not(.link-button) { display: inline-flex; align-items: center; justify-content: center; }
+.settings-panel .setting select, .settings-panel .select-row input:not(.stepper input) { width: var(--control-w); min-width: 0; }
+.settings-panel .select-row .stepper input { height: var(--control-h); }
+.settings-panel > .danger-zone, .page-advanced .danger-zone, .danger-zone { margin-top: var(--s-4); padding: 0; background: none; box-shadow: none; border-radius: 0; }
+.page-advanced { margin-top: var(--s-3); }
+.settings-group + .settings-group { margin-top: var(--s-6); }
+
+/* A card's footer: a quiet row under a hairline, on the card's own padding, actions on its right edge. */
+.status-card:has(> .card-footer) { flex-wrap: wrap; row-gap: 0; }
+.card-footer {
+  --tone: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex: 1 0 100%;
+  margin: 14px -16px -14px;
+  padding: 6px 12px 6px 16px;
+  border-top: 1px solid var(--stroke);
+  color: var(--muted);
+  font-size: var(--t-sm);
+}
+.card-footer[data-tone="warn"] { --tone: var(--warn); color: var(--text); }
+.card-footer > span:not(.callout-icon) { flex: 1; min-width: 0; text-wrap: pretty; }
+.card-footer .callout-icon { -webkit-mask-image: url("icons/fluent-info.svg"); mask-image: url("icons/fluent-info.svg"); }
+.card-footer[data-tone="warn"] .callout-icon { -webkit-mask-image: url("icons/fluent-warning.svg"); mask-image: url("icons/fluent-warning.svg"); }
+/* On the game page the notice is a block of the page, so it takes the column width like the cards above it. */
+.game-attention.callout { width: 100%; border-radius: var(--r); padding: 6px 8px 6px 12px; }

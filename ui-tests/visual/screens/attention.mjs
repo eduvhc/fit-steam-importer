@@ -29,7 +29,7 @@ export default async function ({ browser }) {
   // The SSH Toggle tip on the Deck page: shown with a Deck, closed for good with its ×.
   await page.evaluate(() => import("./settings.js").then((module) => module.openSettings("deck")));
   await page.waitForTimeout(300);
-  const tip = () => page.evaluate(() => !document.getElementById("ssh-tip").hidden);
+  const tip = () => page.evaluate(() => !!document.getElementById("ssh-tip"));
   if (!(await tip())) problems.push("SSH Toggle tip should show on the Deck page when a Deck is set up");
   await page.screenshot({ path: out + "/ssh-tip-1280x800.png" });
   await page.click("#ssh-tip-dismiss");
