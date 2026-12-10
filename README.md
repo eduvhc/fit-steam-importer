@@ -17,16 +17,6 @@ Fit adds the PC games in your games folder to Steam, sets them up for streaming,
   <img src="docs/media/hero.png" width="960" alt="Fit's library: game covers in a grid, with the sidebar, search and the Steam Deck status in the title bar">
 </p>
 
-## Download
-
-Get the latest installer from [Releases](https://github.com/eduvhc/fit-steam-importer/releases/latest): download `Fit.Steam.Importer_<version>_x64-setup.exe` and run it (Windows 10 or 11, no admin rights needed). An MSI is attached too.
-
-The installer is not Authenticode-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**. Fit then keeps itself up to date: when a new version is out, it shows a small **Update available** notice, and updates are verified with a signing key before they install.
-
-## Why Fit
-
-Games from other stores, launchers or plain folders don't show up in Steam, in your streaming app or on the Deck unless you add them by hand, hunt for artwork and keep three places in step. Fit does that for you, and shows at a glance what is still missing.
-
 ## How Fit compares
 
 There are great open source tools around this problem, and you might already use one. Fit isn't competing with anyone, and it's not trying to replace any of them. It does one small job and then gets out of your way.
@@ -70,6 +60,16 @@ For streaming, Fit talks to the web API of [Vibepollo](https://github.com/Nonary
 For the Deck, Fit connects over SSH, reads what's already there, plans the changes and only then writes the shortcuts, artwork and collections into the Deck's Steam. Before it touches anything it asks the Deck whether a game is running, and if one is it waits and tries again later. Steam on the Deck is only restarted when nothing is playing.
 
 Before Fit removes anything it keeps a copy, so Undo puts things back exactly as they were. Passwords stay in Windows Credential Manager and never touch a file. When you close the window, Fit is gone. Nothing keeps running in the background.
+
+## Download
+
+Get the latest installer from [Releases](https://github.com/eduvhc/fit-steam-importer/releases/latest): download `Fit.Steam.Importer_<version>_x64-setup.exe` and run it (Windows 10 or 11, no admin rights needed). An MSI is attached too.
+
+The installer is not Authenticode-signed, so Windows SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**. Fit then keeps itself up to date: when a new version is out, it shows a small **Update available** notice, and updates are verified with a signing key before they install.
+
+## Why Fit
+
+Games from other stores, launchers or plain folders don't show up in Steam, in your streaming app or on the Deck unless you add them by hand, hunt for artwork and keep three places in step. Fit does that for you, and shows at a glance what is still missing.
 
 ## Features
 
