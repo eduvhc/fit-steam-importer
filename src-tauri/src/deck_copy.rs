@@ -477,6 +477,167 @@ pub fn compat(config: &str, appid: u32) -> Option<String> {
     Some(format!("{}{entry}{}", &config[..=open], &config[open + 1..]))
 }
 
+/// How a copied game starts on the Deck: the fields its tile needs.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Launch {
+    pub exe: String,
+    pub start: String,
+    pub args: String,
+}
+
+/// The launch fields of a copy in `~/Games/Fit/<game>`.
+pub fn launch(home: &str, game: &str, exe_rel: &str, start_rel: &str, args: &str) -> Launch {
+    let fields = shortcut(home, game, "", exe_rel, start_rel, args, "");
+    let get = |name: &str| text_field(&fields, name).unwrap_or_default().to_owned();
+    Launch { exe: get("Exe"), start: get("StartDir"), args: get("LaunchOptions") }
+}
+
+/// One game with a copy, as the tiles need it. `launch` is set only while the copy is complete.
+pub struct TileWant {
+    pub game: String,
+    pub title: String,
+    pub launch: Option<Launch>,
+    pub collection: String,
+}
+
+/// What `tiles` decided: the new shortcut list when it changed, and the app IDs that need Proton
+/// turned on or off.
+#[derive(Debug, Default, PartialEq)]
+pub struct Tiles {
+    pub entries: Option<Vec<crate::deck::Fields>>,
+    pub proton_on: Vec<u32>,
+    pub proton_off: Vec<u32>,
+}
+
+fn set_text(fields: &mut crate::deck::Fields, name: &str, value: &str) {
+    if let Some((_, node)) = fields.iter_mut().find(|(key, _)| key.eq_ignore_ascii_case(name)) {
+        *node = crate::deck::Node::Str(value.to_owned());
+    }
+}
+
+fn plays_a_copy(fields: &[(String, crate::deck::Node)], home: &str) -> bool {
+    text_field(fields, "Exe").is_some_and(|exe| exe.starts_with(&format!("\"{home}/{ROOT}/")))
+}
+
+/// Puts the Deck's tiles in step with the copies. Every game gets one way to play it:
+///
+/// - `shared` (one tile per game): a complete copy takes over the game's streaming tile, which then
+///   starts the copy with Proton. A game that does not stream gets a tile of its own for the copy.
+/// - not `shared` (a tile for each): a complete copy gets its own tile next to the streaming one.
+///
+/// A copy that is not complete never has a tile, and a streaming tile that played a copy goes back
+/// to streaming (`stream` gives its Exe, StartDir and LaunchOptions by title). Copy tiles of games
+/// Fit no longer keeps on the Deck are removed.
+pub fn tiles(entries: &[crate::deck::Fields], home: &str, wants: &[TileWant], shared: bool, stream: &dyn Fn(&str) -> Option<Launch>) -> Tiles {
+    use crate::deck::{MARKER as STREAM, appid as stream_appid};
+    let is_stream = |fields: &crate::deck::Fields| text_field(fields, "DevkitGameID") == Some(STREAM);
+    let streamed = |title: &str| entries.iter().any(|fields| is_stream(fields) && text_field(fields, "AppName") == Some(title));
+    let mut out = Tiles::default();
+    let mut next: Vec<crate::deck::Fields> = Vec::with_capacity(entries.len());
+    for fields in entries {
+        let mut fields = fields.clone();
+        if text_field(&fields, "DevkitGameID") == Some(MARKER) {
+            // Copy tiles are rebuilt below from what is wanted.
+            continue;
+        }
+        if is_stream(&fields) {
+            let title = text_field(&fields, "AppName").unwrap_or_default().to_owned();
+            let id = stream_appid(&title);
+            let local = if shared { wants.iter().find(|want| want.title == title).and_then(|want| want.launch.clone()) } else { None };
+            if let Some(launch) = local {
+                set_text(&mut fields, "Exe", &launch.exe);
+                set_text(&mut fields, "StartDir", &launch.start);
+                set_text(&mut fields, "LaunchOptions", &launch.args);
+                out.proton_on.push(id);
+            } else {
+                if plays_a_copy(&fields, home)
+                    && let Some(launch) = stream(&title)
+                {
+                    set_text(&mut fields, "Exe", &launch.exe);
+                    set_text(&mut fields, "StartDir", &launch.start);
+                    set_text(&mut fields, "LaunchOptions", &launch.args);
+                }
+                // A streaming tile runs Moonlight, which Proton would break.
+                out.proton_off.push(id);
+            }
+        }
+        next.push(fields);
+    }
+    for want in wants {
+        let Some(launch) = &want.launch else { continue };
+        if shared && streamed(&want.title) {
+            continue;
+        }
+        let mut fields = shortcut(home, &want.game, &want.title, "", "", &launch.args, &want.collection);
+        let id = appid(&launch.exe, &want.title);
+        if let Some((_, node)) = fields.iter_mut().find(|(key, _)| key == "appid") {
+            *node = crate::deck::Node::Int(id);
+        }
+        set_text(&mut fields, "Exe", &launch.exe);
+        set_text(&mut fields, "StartDir", &launch.start);
+        // Keep Steam's play time from the tile this one replaces.
+        if let Some(old) = entries.iter().find(|old| text_field(old, "DevkitGameID") == Some(MARKER) && text_field(old, "Exe") == Some(launch.exe.as_str()))
+            && let Some(time) = old.iter().find(|(key, _)| key.eq_ignore_ascii_case("LastPlayTime")).cloned()
+            && let Some(slot) = fields.iter_mut().find(|(key, _)| key.eq_ignore_ascii_case("LastPlayTime"))
+        {
+            *slot = time;
+        }
+        out.proton_on.push(id);
+        next.push(fields);
+    }
+    let unchanged = next.len() == entries.len() && next.iter().zip(entries).all(|(a, b)| a == b);
+    if !unchanged {
+        out.entries = Some(next);
+    }
+    out
+}
+
+/// Turns Proton off for a shortcut in the Deck's config.vdf. None when it was not set.
+pub fn uncompat(config: &str, appid: u32) -> Option<String> {
+    let lower = config.to_ascii_lowercase();
+    let start = lower.find("\"compattoolmapping\"")?;
+    let open = start + config[start..].find('{')?;
+    // The end of the CompatToolMapping block, so a match outside it is never touched.
+    let mut depth = 0usize;
+    let mut close = None;
+    for (index, ch) in config[open..].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(open + index);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let close = close?;
+    let key = format!("\"{appid}\"");
+    let at = open + config[open..close].find(&key)?;
+    let body = at + config[at..close].find('{')?;
+    let mut depth = 0usize;
+    let mut end = None;
+    for (index, ch) in config[body..close].char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    end = Some(body + index + 1);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let end = end?;
+    // Take the line break and indent before the key too, so the file reads as before.
+    let from = config[..at].trim_end_matches(['\t', ' ']).trim_end_matches(['\n', '\r']).len();
+    Some(format!("{}{}", &config[..from], &config[end..]))
+}
+
 /// How a game's copy stands, as the window shows it.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
@@ -893,6 +1054,72 @@ mod tests {
         assert!(next.contains("\"2147483999\"") && next.contains("proton_experimental") && next.contains("proton_9"));
         assert_eq!(compat(&next, 2_147_483_999), None);
         assert_eq!(compat("\"x\" { }", 1), None);
+    }
+
+    fn stream_tile(title: &str) -> crate::deck::Fields {
+        crate::deck::shortcut(&crate::deck::Wanted { title: title.into(), steam: false, art: Vec::new() }, "PC", &crate::deck::Stream::default(), "PC · Non-Steam")
+    }
+
+    #[allow(clippy::unnecessary_wraps, reason = "the shape tiles() takes")]
+    fn stream_launch(title: &str) -> Option<Launch> {
+        let fields = stream_tile(title);
+        let get = |name: &str| text_field(&fields, name).unwrap_or_default().to_owned();
+        Some(Launch { exe: get("Exe"), start: get("StartDir"), args: get("LaunchOptions") })
+    }
+
+    fn want(game: &str, ready: bool) -> TileWant {
+        TileWant { game: game.into(), title: game.into(), launch: ready.then(|| launch("/home/deck", game, &format!("{game}.exe"), "", "")), collection: "On the Deck".into() }
+    }
+
+    fn count_named(entries: &[crate::deck::Fields], title: &str) -> usize {
+        entries.iter().filter(|fields| text_field(fields, "AppName") == Some(title)).count()
+    }
+
+    #[test]
+    fn one_tile_a_complete_copy_takes_over_the_streaming_tile_and_gives_it_back() {
+        let home = "/home/deck";
+        let before = vec![stream_tile("Hades")];
+        let done = tiles(&before, home, &[want("Hades", true)], true, &stream_launch);
+        let entries = done.entries.expect("the streaming tile now plays the copy");
+        assert_eq!(count_named(&entries, "Hades"), 1, "still one tile");
+        assert_eq!(text_field(&entries[0], "Exe"), Some("\"/home/deck/Games/Fit/Hades/Hades.exe\""));
+        assert_eq!(text_field(&entries[0], "DevkitGameID"), Some(crate::deck::MARKER), "it stays the streaming tile, with its art and collections");
+        assert_eq!(done.proton_on, vec![crate::deck::appid("Hades")]);
+        assert_eq!(tiles(&entries, home, &[want("Hades", true)], true, &stream_launch).entries, None, "a second run changes nothing");
+        // Copy not complete any more (stopped, failed, removed): back to streaming.
+        let back = tiles(&entries, home, &[want("Hades", false)], true, &stream_launch);
+        assert_eq!(back.entries.unwrap(), before);
+        assert_eq!(back.proton_off, vec![crate::deck::appid("Hades")]);
+    }
+
+    #[test]
+    fn a_tile_for_each_puts_the_copy_next_to_the_stream_only_when_complete() {
+        let home = "/home/deck";
+        let before = vec![stream_tile("Hades")];
+        assert_eq!(tiles(&before, home, &[want("Hades", false)], false, &stream_launch).entries, None, "no tile for a half copy");
+        let entries = tiles(&before, home, &[want("Hades", true)], false, &stream_launch).entries.unwrap();
+        assert_eq!(count_named(&entries, "Hades"), 2);
+        assert_eq!(entries[0], before[0], "the streaming tile is untouched");
+        let gone = tiles(&entries, home, &[want("Hades", false)], false, &stream_launch).entries.unwrap();
+        assert_eq!(gone, before, "the copy tile goes away when the copy is not complete");
+    }
+
+    #[test]
+    fn a_game_that_does_not_stream_gets_its_own_tile_and_stale_copy_tiles_are_removed() {
+        let home = "/home/deck";
+        let entries = tiles(&[], home, &[want("Celeste", true)], true, &stream_launch).entries.unwrap();
+        assert_eq!(count_named(&entries, "Celeste"), 1);
+        assert_eq!(text_field(&entries[0], "DevkitGameID"), Some(MARKER));
+        // The game is no longer kept on the Deck: its tile goes.
+        assert_eq!(tiles(&entries, home, &[], true, &stream_launch).entries.unwrap(), Vec::<crate::deck::Fields>::new());
+    }
+
+    #[test]
+    fn proton_is_turned_off_again() {
+        let config = "\"InstallConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"CompatToolMapping\"\n\t\t{\n\t\t\t\"0\"\n\t\t\t{\n\t\t\t\t\"name\"\t\t\"proton_9\"\n\t\t\t}\n\t\t}\n\t}\n}\n";
+        let on = compat(config, 2_147_483_999).unwrap();
+        assert_eq!(uncompat(&on, 2_147_483_999).as_deref(), Some(config));
+        assert_eq!(uncompat(config, 2_147_483_999), None);
     }
 
     #[test]

@@ -25,6 +25,11 @@ choice! {
     DeckAuth { #[default] Agent = "agent", Password = "password", Key = "key" } default Agent
 }
 choice! {
+    /// How a game sent to the Deck shows there: one tile that plays the copy when it is complete and
+    /// streams otherwise, or a tile for the copy next to the streaming one.
+    DeckCopyTile { #[default] Shared = "one", Separate = "separate" } default Shared
+}
+choice! {
     /// The library order.
     Sort { #[default] Name = "name", NameDesc = "name-desc", Status = "status" } default Name
 }
@@ -87,6 +92,9 @@ pub struct Settings {
     pub deck_included: Vec<String>,
     pub deck_kind_collections: bool,
     pub deck_auto_sync: bool,
+    #[serde(deserialize_with = "lenient")]
+    #[specta(type = DeckCopyTile)]
+    pub deck_copy_tile: DeckCopyTile,
     /// The SSH Toggle tip on the Deck page was closed; it stays closed.
     pub ssh_tip_dismissed: bool,
     pub extra_game_folders: Vec<String>,
@@ -133,6 +141,7 @@ impl Default for Settings {
             deck_included: Vec::new(),
             deck_kind_collections: true,
             deck_auto_sync: true,
+            deck_copy_tile: DeckCopyTile::Shared,
             ssh_tip_dismissed: false,
             extra_game_folders: Vec::new(),
         }

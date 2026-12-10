@@ -369,6 +369,8 @@ pub struct Config {
     pub kind_collections: bool,
     pub extra: Vec<(String, String, Vec<String>)>,
     pub removed: Vec<String>,
+    /// Streaming tiles that play a complete copy instead (one tile per game), by title.
+    pub local: BTreeMap<String, crate::deck_copy::Launch>,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -484,7 +486,20 @@ pub fn verify(files: &dyn Files, wanted: &[Wanted], report: &Report, tracker: &m
 }
 
 fn shortcuts_for(wanted: &[Wanted], host: &str, config: &Config) -> Vec<Fields> {
-    wanted.iter().map(|item| shortcut(item, host, &config.stream, if item.steam { &config.steam_collection } else { &config.local_collection })).collect()
+    wanted
+        .iter()
+        .map(|item| {
+            let mut fields = shortcut(item, host, &config.stream, if item.steam { &config.steam_collection } else { &config.local_collection });
+            if let Some(launch) = config.local.get(&item.title) {
+                for (name, value) in [("Exe", &launch.exe), ("StartDir", &launch.start), ("LaunchOptions", &launch.args)] {
+                    if let Some((_, node)) = fields.iter_mut().find(|(key, _)| key == name) {
+                        *node = Node::Str(value.clone());
+                    }
+                }
+            }
+            fields
+        })
+        .collect()
 }
 
 pub fn preview(files: &dyn Files, wanted: &[Wanted], config: &Config) -> Result<Report> {

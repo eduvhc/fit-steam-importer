@@ -259,6 +259,12 @@ export type CopyState = {
 /**  How Fit signs in to the Deck. */
 export type DeckAuth = "agent" | "password" | "key";
 
+/**
+ *  How a game sent to the Deck shows there: one tile that plays the copy when it is complete and
+ *  streams otherwise, or a tile for the copy next to the streaming one.
+ */
+export type DeckCopyTile = "one" | "separate";
+
 /**  `fit://deck`: the Deck answered or stopped answering. */
 export type DeckReachable = {
 	online: boolean,
@@ -473,6 +479,7 @@ export type Settings = {
 	deckIncluded?: string[],
 	deckKindCollections?: boolean,
 	deckAutoSync?: boolean,
+	deckCopyTile?: DeckCopyTile,
 	/**  The SSH Toggle tip on the Deck page was closed; it stays closed. */
 	sshTipDismissed?: boolean,
 	extraGameFolders?: string[],

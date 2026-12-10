@@ -9,21 +9,159 @@ use crate::*;
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicBool, Ordering},
+    sync::atomic::{AtomicBool, AtomicU8, Ordering},
 };
 
 const FILE: &str = "deck-copies.json";
 pub const COLLECTION: &str = "On the Deck";
 static CHECKING: AtomicBool = AtomicBool::new(false);
 static SENDING: AtomicBool = AtomicBool::new(false);
+/// The tile setting the Deck's tiles were last put in step with (0: not yet since Fit started).
+static TILED: AtomicU8 = AtomicU8::new(0);
 
-/// Games to keep on the Deck: game key to the folder name on the Deck.
-pub fn wanted(dir: &Path) -> BTreeMap<String, String> {
-    std::fs::read(dir.join(FILE)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+/// A game Fit keeps on the Deck.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Kept {
+    /// The folder under ~/Games/Fit.
+    pub name: String,
+    /// The game's name, which its tile on the Deck carries.
+    pub title: String,
+    /// How the copy starts; set only while every file is on the Deck, so a tile never starts half a game.
+    pub launch: Option<deck_copy::Launch>,
 }
 
-fn save(dir: &Path, list: &BTreeMap<String, String>) -> Result<()> {
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Stored {
+    /// Fit 1.1.0 kept only the folder name.
+    Name(String),
+    Kept(Kept),
+}
+
+/// Games to keep on the Deck, by game key.
+pub fn wanted(dir: &Path) -> BTreeMap<String, Kept> {
+    let stored: BTreeMap<String, Stored> = std::fs::read(dir.join(FILE)).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default();
+    stored
+        .into_iter()
+        .map(|(key, value)| {
+            let kept = match value {
+                Stored::Name(name) => Kept { name, ..Kept::default() },
+                Stored::Kept(kept) => kept,
+            };
+            (key, kept)
+        })
+        .collect()
+}
+
+fn save(dir: &Path, list: &BTreeMap<String, Kept>) -> Result<()> {
     system::write_atomic(&dir.join(FILE), &serde_json::to_vec_pretty(list).text()?)
+}
+
+/// Complete copies by title, for the Deck sync when a copy shares the streaming tile.
+pub fn local_tiles(dir: &Path) -> BTreeMap<String, deck_copy::Launch> {
+    wanted(dir).into_values().filter_map(|kept| Some((kept.title, kept.launch?))).collect()
+}
+
+fn tile_mode() -> u8 {
+    match settings::current().deck_copy_tile {
+        settings::DeckCopyTile::Shared => 1,
+        settings::DeckCopyTile::Separate => 2,
+    }
+}
+
+/// Puts the Deck's tiles in step with the copies (see `deck_copy::tiles`): its shortcuts, Proton
+/// and the copy tiles' artwork. The caller holds `steps::Active`. Returns whether Steam needs a restart.
+fn retile(files: &dyn deck::Files, home: &str, user: &str, list: &BTreeMap<String, Kept>) -> Result<bool> {
+    let mode = tile_mode();
+    let base = format!(".local/share/Steam/userdata/{user}/config");
+    let path = format!("{base}/shortcuts.vdf");
+    let entries = deck::parse_shortcuts(&files.read(&path)?.unwrap_or_default())?;
+    let wants: Vec<deck_copy::TileWant> = list
+        .values()
+        .map(|kept| deck_copy::TileWant {
+            game: kept.name.clone(),
+            title: if kept.title.is_empty() { kept.name.clone() } else { kept.title.clone() },
+            launch: kept.launch.clone(),
+            collection: COLLECTION.into(),
+        })
+        .collect();
+    let config = commands::deck::deck_config();
+    let host = std::cell::OnceCell::new();
+    let stream = |title: &str| -> Option<deck_copy::Launch> {
+        let host = host.get_or_init(|| deck::host(files, &config).ok()).as_ref()?;
+        let fields = deck::shortcut(&deck::Wanted { title: title.into(), steam: false, art: Vec::new() }, host, &config.stream, &config.local_collection);
+        let get = |name: &str| {
+            fields.iter().find(|(key, _)| key == name).and_then(|(_, node)| match node {
+                deck::Node::Str(text) => Some(text.clone()),
+                _ => None,
+            })
+        };
+        Some(deck_copy::Launch { exe: get("Exe")?, start: get("StartDir")?, args: get("LaunchOptions")? })
+    };
+    let plan = deck_copy::tiles(&entries, home, &wants, mode == 1, &stream);
+    let mut changed = false;
+    let placed = plan.entries.as_ref().unwrap_or(&entries);
+    if let Some(next) = &plan.entries {
+        files.write(&path, &deck::write_shortcuts(next))?;
+        changed = true;
+    }
+    // Copy tiles of their own get the streaming tile's artwork, under their own app ID.
+    for fields in placed.iter().filter(|fields| fields.iter().any(|(key, node)| key == "DevkitGameID" && *node == deck::Node::Str(deck_copy::MARKER.into()))) {
+        let id = fields.iter().find_map(|(key, node)| match (key.as_str(), node) {
+            ("appid", deck::Node::Int(id)) => Some(*id),
+            _ => None,
+        });
+        let title = fields.iter().find_map(|(key, node)| match (key.as_str(), node) {
+            ("AppName", deck::Node::Str(text)) => Some(text.clone()),
+            _ => None,
+        });
+        if let (Some(id), Some(title)) = (id, title) {
+            let stream = deck::appid(&title);
+            files.shell(&format!(
+                "cd {}/grid 2>/dev/null && for f in {stream}p.* {stream}.* {stream}_hero.* {stream}_logo.* {stream}_icon.*; do [ -e \"$f\" ] && [ ! -e \"{id}${{f#{stream}}}\" ] && cp -f \"$f\" \"{id}${{f#{stream}}}\"; done; true",
+                deck::sh(&base)
+            ))?;
+        }
+    }
+    let config_path = ".local/share/Steam/config/config.vdf";
+    if let Some(text) = files.read(config_path)? {
+        let original = String::from_utf8_lossy(&text).into_owned();
+        let mut next = original.clone();
+        for id in &plan.proton_off {
+            if let Some(updated) = deck_copy::uncompat(&next, *id) {
+                next = updated;
+            }
+        }
+        for id in &plan.proton_on {
+            if let Some(updated) = deck_copy::compat(&next, *id) {
+                next = updated;
+            }
+        }
+        if next != original {
+            files.write(config_path, next.as_bytes())?;
+            changed = true;
+        }
+    }
+    TILED.store(mode, Ordering::SeqCst);
+    Ok(changed)
+}
+
+/// Puts the tiles in step when the copies or the tile setting changed since the last time.
+fn retile_if_needed(shared: &Shared, files: &dyn deck::Files, list: &BTreeMap<String, Kept>, copies_changed: bool) {
+    if !copies_changed && TILED.load(Ordering::SeqCst) == tile_mode() {
+        return;
+    }
+    let Ok(_active) = steps::Active::claim() else { return };
+    let result = SshRemote::new(files).home().and_then(|home| {
+        let user = deck::user_id(files)?;
+        retile(files, &home, &user, list)
+    });
+    match result {
+        Ok(true) => restart_steam(shared),
+        Ok(false) => {}
+        Err(error) => log(shared, format!("Could not update the Deck's tiles for copied games: {error}")),
+    }
 }
 
 fn set(shared: &Shared, key: &str, state: CopyState) {
@@ -70,10 +208,17 @@ fn game_of(shared: &Shared, key: &str) -> Option<Game> {
 
 /// Checks every copy against the Deck in one round trip. With `resume`, copies that are behind are sent.
 pub fn check(shared: &Shared, dir: &Path, resume: bool) {
-    let list = wanted(dir);
+    let mut list = wanted(dir);
     if list.is_empty() {
         if let Ok(mut running) = shared.lock() {
             running.copies.clear();
+        }
+        // Once per start (and when the tile setting changes), so tiles of removed copies go too.
+        if TILED.load(Ordering::SeqCst) != tile_mode()
+            && !SENDING.load(Ordering::SeqCst)
+            && let Ok(files) = Backend::real().and_then(|backend| deck_files(&backend))
+        {
+            retile_if_needed(shared, files.as_ref(), &list, false);
         }
         return;
     }
@@ -86,8 +231,13 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
         let remote = SshRemote::new(files.as_ref());
         let listing = deck_copy::parse_listing(&remote.listing()?);
         let free = remote.free()?;
+        let home = remote.home()?;
         let mut behind = Vec::new();
-        for (key, name) in &list {
+        let mut copies_changed = false;
+        let keys: Vec<String> = list.keys().cloned().collect();
+        for key in &keys {
+            let name = list[key].name.clone();
+            let name = &name;
             let before = get(shared, key);
             let Some(game) = game_of(shared, key) else {
                 set(shared, key, CopyState { free, ..state("missing", "This game is no longer on the PC. Remove the copy to free the space.", &before) });
@@ -98,11 +248,19 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
                 Ok(local) => {
                     let plan = deck_copy::plan(&local, &on_deck);
                     let base = CopyState { total: plan.total, pending: plan.to_send, done: 0, free, ..CopyState::default() };
+                    let complete = local.keys().all(|rel| on_deck.files.contains_key(rel)) && on_deck.parts.is_empty();
+                    // A complete copy plays, even an older version; a half copy never gets a tile.
+                    let launch = if complete { source(&game).ok().map(|source| deck_copy::launch(&home, name, &source.exe, &source.start, &source.args)) } else { None };
+                    let kept = list.get_mut(key).expect("listed above");
+                    if kept.launch != launch || kept.title != game.name {
+                        kept.launch = launch;
+                        kept.title.clone_from(&game.name);
+                        copies_changed = true;
+                    }
                     if plan.done() {
                         state("synced", "", &base)
                     } else {
                         behind.push(key.clone());
-                        let complete = local.keys().all(|rel| on_deck.files.contains_key(rel)) && on_deck.parts.is_empty();
                         state(
                             "outdated",
                             if on_deck.bytes() == 0 {
@@ -124,6 +282,10 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
             }
             set(shared, key, next);
         }
+        if copies_changed {
+            save(dir, &list)?;
+        }
+        retile_if_needed(shared, files.as_ref(), &list, copies_changed);
         Ok(behind)
     })();
     CHECKING.store(false, Ordering::SeqCst);
@@ -167,7 +329,13 @@ pub fn start_send(shared: Shared, dir: PathBuf, keys: Vec<String>) -> Result<()>
             return Err("This game is no longer in the library.".into());
         };
         let source = source(&game)?;
-        list.insert(key.clone(), deck_copy::folder_name(&source.folder)?);
+        let name = deck_copy::folder_name(&source.folder)?;
+        let kept = list.entry(key.clone()).or_default();
+        if kept.name != name {
+            *kept = Kept::default();
+        }
+        kept.name = name;
+        kept.title.clone_from(&source.title);
         sources.push(source);
     }
     save(&dir, &list)?;
@@ -182,8 +350,8 @@ pub fn start_send(shared: Shared, dir: PathBuf, keys: Vec<String>) -> Result<()>
         let _active = active;
         let mut restart = false;
         for source in &sources {
-            let name = list[&source.key].clone();
-            match send_one(&shared, source, &name) {
+            let name = list[&source.key].name.clone();
+            match send_one(&shared, &dir, source, &name) {
                 Ok(changed) => restart |= changed,
                 Err(error) if error == steps::CANCELLED => {
                     set(&shared, &source.key, state("outdated", "Stopped. What was copied is kept and the rest is sent next time.", &get(&shared, &source.key)));
@@ -211,14 +379,14 @@ pub fn start_send(shared: Shared, dir: PathBuf, keys: Vec<String>) -> Result<()>
 }
 
 /// Brings one game's copy in step and makes sure its shortcut is there. Returns whether Steam on the Deck needs a restart.
-fn send_one(shared: &Shared, source: &Source, name: &str) -> Result<bool> {
+fn send_one(shared: &Shared, dir: &Path, source: &Source, name: &str) -> Result<bool> {
     let backend = Backend::real()?;
     let files = deck_files(&backend)?;
     let remote = SshRemote::new(files.as_ref());
     let home = remote.home()?;
     let user = deck::user_id(files.as_ref())?;
-    let wanted = deck_copy::shortcut(&home, name, &source.title, &source.exe, &source.start, &source.args, COLLECTION);
-    let appid = match &wanted[0].1 {
+    let tile = deck_copy::shortcut(&home, name, &source.title, &source.exe, &source.start, &source.args, COLLECTION);
+    let appid = match &tile[0].1 {
         deck::Node::Int(id) => *id,
         _ => 0,
     };
@@ -256,7 +424,14 @@ fn send_one(shared: &Shared, source: &Source, name: &str) -> Result<bool> {
         }
         Ok(())
     })?;
-    let restart = place(files.as_ref(), &home, &user, name, &source.title, Some(wanted))?;
+    // Every file is there and checked: the copy can play.
+    let mut kept_games = wanted(dir);
+    if let Some(kept) = kept_games.get_mut(&source.key) {
+        kept.launch = Some(deck_copy::launch(&home, name, &source.exe, &source.start, &source.args));
+        kept.title.clone_from(&source.title);
+    }
+    save(dir, &kept_games)?;
+    let restart = retile(files.as_ref(), &home, &user, &kept_games)?;
     let total = deck_copy::local(&source.folder).map_or(base.total, |local| local.values().map(|entry| entry.size).sum());
     set(shared, &source.key, CopyState { state: "synced".into(), total, pending: 0, done: 0, free: remote.free().unwrap_or(free), note: String::new() });
     if sent > 0 || restart {
@@ -279,37 +454,6 @@ fn minutes(seconds: u64) -> String {
     }
 }
 
-/// Writes or removes the copy's shortcut, artwork and Proton setting. Returns whether anything changed.
-fn place(files: &dyn deck::Files, home: &str, user: &str, name: &str, title: &str, wanted: Option<deck::Fields>) -> Result<bool> {
-    let base = format!(".local/share/Steam/userdata/{user}/config");
-    let path = format!("{base}/shortcuts.vdf");
-    let entries = deck::parse_shortcuts(&files.read(&path)?.unwrap_or_default())?;
-    let appid = wanted.as_ref().and_then(|fields| match fields[0].1 {
-        deck::Node::Int(id) => Some(id),
-        _ => None,
-    });
-    let mut changed = false;
-    if let Some(next) = deck_copy::place_shortcut(&entries, home, name, wanted) {
-        files.write(&path, &deck::write_shortcuts(&next))?;
-        changed = true;
-    }
-    if let Some(id) = appid {
-        let stream = deck::appid(title);
-        files.shell(&format!(
-            "cd {}/grid 2>/dev/null && for f in {stream}p.* {stream}.* {stream}_hero.* {stream}_logo.* {stream}_icon.*; do [ -e \"$f\" ] && [ ! -e \"{id}${{f#{stream}}}\" ] && cp -f \"$f\" \"{id}${{f#{stream}}}\"; done; true",
-            deck::sh(&base)
-        ))?;
-        let config = ".local/share/Steam/config/config.vdf";
-        if let Some(text) = files.read(config)?
-            && let Some(next) = deck_copy::compat(&String::from_utf8_lossy(&text), id)
-        {
-            files.write(config, next.as_bytes())?;
-            changed = true;
-        }
-    }
-    Ok(changed)
-}
-
 fn restart_steam(shared: &Shared) {
     let result = Backend::real().and_then(|backend| deck_files(&backend)).and_then(|files| {
         if deck::game_running(files.as_ref())? {
@@ -329,7 +473,7 @@ pub fn verify_all(shared: &Shared, dir: &Path, key: &str) -> Result<usize> {
     if SENDING.load(Ordering::SeqCst) {
         return Err("Wait for the copy that is running to finish first.".into());
     }
-    let name = wanted(dir).get(key).cloned().ok_or("This game has no copy on the Deck.")?;
+    let name = wanted(dir).get(key).map(|kept| kept.name.clone()).ok_or("This game has no copy on the Deck.")?;
     let game = game_of(shared, key).ok_or("This game is no longer in the library.")?;
     let before = get(shared, key);
     set(shared, key, state("copying", "Checking every file on the Deck against the PC", &CopyState { done: 0, pending: 0, ..before.clone() }));
@@ -367,23 +511,31 @@ pub fn remove(shared: &Shared, dir: &Path, key: &str) -> Result<()> {
     }
     let _active = steps::Active::claim()?;
     let mut list = wanted(dir);
-    let name = list.get(key).cloned().ok_or("This game has no copy on the Deck.")?;
+    let kept = list.get(key).cloned().ok_or("This game has no copy on the Deck.")?;
+    let name = kept.name.clone();
     let backend = Backend::real()?;
     let files = deck_files(&backend)?;
     let remote = SshRemote::new(files.as_ref());
     let home = remote.home()?;
     let user = deck::user_id(files.as_ref())?;
-    let title = game_of(shared, key).map_or_else(|| name.clone(), |game| game.name);
-    let changed = place(files.as_ref(), &home, &user, &name, &title, None)?;
-    remote.remove_game(&name)?;
+    let title = game_of(shared, key).map_or_else(|| if kept.title.is_empty() { name.clone() } else { kept.title.clone() }, |game| game.name);
+    // The tile first, so it never points at a folder that is gone: it streams again, or goes.
     list.remove(key);
+    let changed = retile(files.as_ref(), &home, &user, &list)?;
     save(dir, &list)?;
+    remote.remove_game(&name)?;
     if let Ok(mut running) = shared.lock() {
         running.copies.remove(key);
     }
     if changed {
         restart_steam(shared);
     }
-    event(shared, "deck", game_of(shared, key).as_ref(), format!("{title} was removed from the Deck"), "The copy and its shortcut are gone; the space is free again. The streaming shortcut stays.");
+    event(
+        shared,
+        "deck",
+        game_of(shared, key).as_ref(),
+        format!("{title} was removed from the Deck"),
+        "The copy is gone and the space is free again. Its tile streams from the PC again, or is gone if the game does not stream.",
+    );
     Ok(())
 }

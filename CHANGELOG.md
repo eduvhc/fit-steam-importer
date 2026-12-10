@@ -4,6 +4,16 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ## [Unreleased]
 
+### Changed
+
+- **One tile per game on the Deck.** A game sent to the Deck no longer shows up twice. Once every file is there, its streaming tile plays the copy, and it goes back to streaming if the copy is stopped, breaks or is removed. **Settings → Steam Deck → Advanced → Copied games on the Deck** can keep a tile for each instead. A copy that isn't complete never has a tile.
+- The Deck sync sends only covers that are new or changed, instead of every cover every time.
+- **Remove from Deck** asks before it deletes a copy.
+
+### Fixed
+
+- Steam on the Deck was never restarted after a change, because Fit's check for a running game always found itself. Removed shortcuts could come back as tiles that didn't start.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added

@@ -18,6 +18,7 @@ pub(crate) fn deck_config() -> deck::Config {
         kind_collections: settings.deck_kind_collections,
         extra: Vec::new(),
         removed: Vec::new(),
+        local: std::collections::BTreeMap::new(),
     }
 }
 
@@ -251,6 +252,11 @@ pub fn deck_plan(backend: &Backend, games: &[Game], root: &Path, dir: Option<&Pa
             config.kind_collections = false;
         }
         return Ok(DeckPlan { wanted, keys, skipped: std::collections::BTreeSet::default(), config });
+    }
+    if settings.deck_copy_tile == settings::DeckCopyTile::Shared
+        && let Some(dir) = dir
+    {
+        config.local = copies::local_tiles(dir);
     }
     let apps = backend.apps()?;
     let catalog = backend.catalog();

@@ -47,7 +47,8 @@ With **Sync the Deck automatically** on (the default), Fit updates the Deck by i
 Streaming needs the PC on. To play a game on the Deck by itself, open its page and choose **Send to Deck** under **Where it's available**. This works for games from your games folder; Steam games already install on the Deck through Steam.
 
 - Fit checks the Deck's free space first and keeps 1 GB spare. If there is not enough room, it says how much more it needs and writes nothing.
-- The game goes to **Games/Fit** in the Deck's home folder and shows in the **On the Deck** collection, with Proton turned on and the same artwork as its streaming shortcut.
+- The game goes to **Games/Fit** in the Deck's home folder, with Proton turned on.
+- **One tile per game** (the default): once every file is on the Deck, the game's streaming tile plays the copy instead. Until then, or if the copy is stopped, breaks or is removed, the same tile streams from the PC. A game that does not stream gets a tile of its own in the **On the Deck** collection. Prefer both? **Settings → Steam Deck → Advanced → Copied games on the Deck → A tile for each** keeps the streaming tile and adds one for the copy, with the same artwork. Either way, a copy that isn't complete never has a tile.
 - The page shows the progress, speed and time left. **Stop** keeps what was sent.
 - Fit checks the copy every 30 seconds while the Deck is online. When the game changes on the PC it shows **Changed on the PC** with **Update now**, and with **Sync the Deck automatically** on it updates the copy by itself. Only the files that changed are sent.
 - If the WiFi drops, the Deck sleeps, you close Fit or the PC shuts down, nothing already sent is lost. Big files are written as a part file and only renamed when complete, so a game never starts with half a file, and the next send continues where it stopped.
@@ -55,7 +56,7 @@ Streaming needs the PC on. To play a game on the Deck by itself, open its page a
 - **Verify** (shown when the copy is up to date) reads the whole copy on the Deck and compares it with the PC. Damaged files are removed and sent again, and the page tells you how many there were. Use it if a game on the Deck crashes or behaves oddly.
 - Fit never updates a copy while that game is running on the Deck. The page says so and the copy is updated once the game closes.
 - While a copy is under way, a second **Send to Deck** and a Deck sync wait their turn; Fit does one Deck job at a time.
-- **Remove from Deck** deletes the copy and its shortcut and frees the space. The streaming shortcut stays.
+- **Remove from Deck** asks first, then deletes the copy and frees the space. The game's tile streams again, or goes if the game does not stream.
 
 ## Keep a game off the Deck
 
