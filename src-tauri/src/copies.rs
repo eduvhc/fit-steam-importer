@@ -63,7 +63,9 @@ pub fn source(game: &Game) -> Result<Source> {
 }
 
 fn game_of(shared: &Shared, key: &str) -> Option<Game> {
-    shared.lock().ok()?.view.games.iter().find(|game| game.key() == key).cloned()
+    let running = shared.lock().ok()?;
+    // While a scan runs, the games on screen are held aside and view.games fills up again.
+    running.held.iter().flatten().chain(&running.view.games).find(|game| game.key() == key).cloned()
 }
 
 /// Checks every copy against the Deck in one round trip. With `resume`, copies that are behind are sent.
@@ -143,7 +145,11 @@ pub fn start_send(shared: Shared, dir: PathBuf, keys: Vec<String>) -> Result<()>
     let mut list = wanted(&dir);
     let mut sources = Vec::new();
     for key in &keys {
-        let game = game_of(&shared, key).ok_or("This game is no longer in the library.")?;
+        let Some(game) = game_of(&shared, key) else {
+            let count = shared.lock().map_or_default(|running| (running.view.games.len(), running.held.as_ref().map(Vec::len)));
+            tracing::warn!(key, ?count, "Send to Deck: no game with this key");
+            return Err("This game is no longer in the library.".into());
+        };
         let source = source(&game)?;
         list.insert(key.clone(), deck_copy::folder_name(&source.folder)?);
         sources.push(source);
@@ -153,7 +159,7 @@ pub fn start_send(shared: Shared, dir: PathBuf, keys: Vec<String>) -> Result<()>
         return Err("A game is already being sent to the Deck.".into());
     }
     for source in &sources {
-        set(&shared, &source.key, state("copying", "Waiting for its turn", &get(&shared, &source.key)));
+        set(&shared, &source.key, CopyState { done: 0, pending: 0, ..state("copying", "Waiting for its turn", &get(&shared, &source.key)) });
     }
     steps::cancel_flag().store(false, Ordering::SeqCst);
     std::thread::spawn(move || {
@@ -217,7 +223,18 @@ fn send_one(shared: &Shared, source: &Source, name: &str) -> Result<bool> {
             last = std::time::Instant::now();
             let speed = done as f64 / started.elapsed().as_secs_f64().max(0.001);
             let left = if speed > 0.0 { ((total - done.min(total)) as f64 / speed) as u64 } else { 0 };
-            set(shared, &source.key, CopyState { state: "copying".into(), done, pending: total, note: format!("{}/s · about {} left", steps::bytes(speed as u64), minutes(left)), ..base.clone() });
+            set(
+                shared,
+                &source.key,
+                CopyState {
+                    state: "copying".into(),
+                    done,
+                    pending: total,
+                    total: base.total.max(total),
+                    note: format!("{}/s · about {} left", steps::bytes(speed as u64), minutes(left)),
+                    ..base.clone()
+                },
+            );
         }
         Ok(())
     })?;
