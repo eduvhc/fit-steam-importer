@@ -28,6 +28,8 @@ You probably already have a setup you like, and you put time into it. Fit respec
 
 It's also not tied to one place. Fit starts from a plain folder of games, so it doesn't care which store or launcher a game came from. Steam, your streaming host and the Deck are just three places it keeps in step. So it isn't really comparable to a full library app like [Playnite](https://github.com/JosefNemec/Playnite) or to a plugin that lives on the Deck. It sits next to them.
 
+So take the table below with a grain of salt. Some of these comparisons honestly don't make much sense, because these tools solve different problems. A plugin like [SteamGridDB for Decky](https://github.com/SteamGridDB/decky-steamgriddb) changes artwork right on the Deck, while Fit sends whole games there from your PC. You can happily use both. The table is just here to help you see where each one fits.
+
 | | Fit | [Playnite](https://github.com/JosefNemec/Playnite) | [Steam ROM Manager](https://github.com/SteamGridDB/steam-rom-manager) | [BoilR](https://github.com/PhilipK/BoilR) | [Heroic](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher) | [Decky](https://github.com/SteamDeckHomebrew/decky-loader) plugins |
 | --- | --- | --- | --- | --- | --- | --- |
 | What it is | A sync tool you open when you need it | A full launcher and library | Adds shortcuts and art to Steam | Brings other launchers into Steam | A launcher for Epic, GOG and Amazon | Small addons inside Steam on the Deck |
