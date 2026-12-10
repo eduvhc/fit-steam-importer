@@ -5,6 +5,7 @@ use crate::{
     steps::{StepId, Tracker},
 };
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 pub const MARKER: &str = "fit-steam-importer";
 pub const FLATPAK: &str = "com.moonlight_stream.Moonlight";
@@ -297,7 +298,9 @@ pub fn moonlight_host(conf: &str) -> Option<String> {
     found
 }
 
-pub const GAME_RUNNING: &str = "pgrep -f 'SteamLaunch AppId=' >/dev/null && echo running || echo idle";
+/// `[S]` keeps pgrep from matching the shell that runs this very line (its command line holds the
+/// pattern too); without it the Deck always looked busy and Steam was never restarted.
+pub const GAME_RUNNING: &str = "pgrep -f '[S]teamLaunch AppId=' >/dev/null && echo running || echo idle";
 
 pub fn game_running(files: &dyn Files) -> Result<bool> {
     Ok(files.shell(GAME_RUNNING)?.trim() == "running")
@@ -504,6 +507,20 @@ pub fn preview_tracked(files: &dyn Files, wanted: &[Wanted], config: &Config, tr
     Ok(Report { user, host, added: merged.added, updated: merged.updated, removed: merged.removed.len(), artwork })
 }
 
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    Sha256::digest(bytes).iter().fold(String::with_capacity(64), |mut out, byte| {
+        let _ = write!(out, "{byte:02x}");
+        out
+    })
+}
+
+/// Reads `sha256sum` lines (`hash  name`) for files in the grid folder, whose names are plain.
+fn grid_hashes(text: &str) -> BTreeMap<&str, String> {
+    text.lines().filter_map(|line| line.split_once("  ")).filter(|(hash, _)| hash.len() == 64).map(|(hash, name)| (name, hash.to_owned())).collect()
+}
+
 pub fn sync(files: &dyn Files, wanted: &[Wanted], config: &Config, now: u64) -> Result<Report> {
     sync_tracked(files, wanted, config, now, &mut Tracker::silent())
 }
@@ -534,25 +551,40 @@ pub fn sync_tracked(files: &dyn Files, wanted: &[Wanted], config: &Config, now: 
     tracker.done(format!("{} to add, {} to update, {} to remove", merged.added, merged.updated, merged.removed.len()));
     let total: usize = wanted.iter().map(|item| item.art.len()).sum();
     tracker.begin(StepId::Artwork, format!("0/{total}"))?;
-    let mut artwork = 0;
-    let mut sent = 0u64;
+    let mut planned = Vec::with_capacity(total);
     for item in wanted {
         let id = appid(&item.title);
         for (kind, bytes) in &item.art {
-            tracker.checkpoint()?;
-            let ext = crate::artwork::extension(bytes)?;
-            files.write(&format!("{base}/grid/{}", crate::artwork::file_name(id, *kind, ext)), bytes)?;
-            artwork += 1;
-            sent += bytes.len() as u64;
-            tracker.progress(artwork, total, sent, format!("{artwork}/{total} · {} · {}", crate::steps::bytes(sent), item.title));
+            planned.push((crate::artwork::file_name(id, *kind, crate::artwork::extension(bytes)?), bytes, &item.title));
         }
+    }
+    // One sha256sum on the Deck tells which covers are already there as they are; only the rest go over.
+    let names: Vec<&str> = planned.iter().map(|(name, _, _)| name.as_str()).collect();
+    let listing = if names.is_empty() { String::new() } else { files.shell(&format!("cd {}/grid 2>/dev/null && sha256sum -- {} 2>/dev/null; true", sh(&base), names.join(" ")))? };
+    let on_deck = grid_hashes(&listing);
+    let mut artwork = 0;
+    let mut kept = 0;
+    let mut sent = 0u64;
+    for (name, bytes, title) in planned {
+        tracker.checkpoint()?;
+        artwork += 1;
+        if on_deck.get(name.as_str()) == Some(&sha256_hex(bytes)) {
+            kept += 1;
+            continue;
+        }
+        files.write(&format!("{base}/grid/{name}"), bytes)?;
+        sent += bytes.len() as u64;
+        tracker.progress(artwork, total, sent, format!("{artwork}/{total} · {} · {title}", crate::steps::bytes(sent)));
+    }
+    if kept > 0 {
+        tracker.detail(format!("{kept} of {total} already on the Deck as they are, not sent again"));
     }
     if !merged.removed.is_empty() {
         let names: Vec<String> = merged.removed.iter().map(|id| format!("{}/grid/{id}", sh(&base))).collect();
         files.shell(&format!("for f in {}; do rm -f \"$f\"p.* \"$f\".* \"$f\"_hero.* \"$f\"_logo.* \"$f\"_icon.*; done", names.join(" ")))?;
         tracker.detail(format!("Removed the artwork of {} old shortcut(s)", merged.removed.len()));
     }
-    tracker.done(format!("{artwork}/{total} files · {}", crate::steps::bytes(sent)));
+    tracker.done(format!("{artwork}/{total} files · {} sent · {kept} unchanged", crate::steps::bytes(sent)));
     tracker.begin(StepId::Shortcuts, "")?;
     tracker.commit();
     let written = write_shortcuts(&merged.entries);
@@ -603,6 +635,7 @@ mod tests {
             Ok(self.files.borrow().get(path).cloned())
         }
         fn write(&self, path: &str, bytes: &[u8]) -> Result<()> {
+            self.commands.borrow_mut().push(format!("write {path}"));
             self.files.borrow_mut().insert(path.into(), bytes.to_vec());
             Ok(())
         }
@@ -610,6 +643,13 @@ mod tests {
             self.commands.borrow_mut().push(script.into());
             if script == GAME_RUNNING && self.game.get() {
                 return Ok("running".into());
+            }
+            if let Some(names) = script.split_once("sha256sum -- ").map(|(_, rest)| rest.split(" 2>").next().unwrap_or_default()) {
+                let files = self.files.borrow();
+                return Ok(names
+                    .split(' ')
+                    .filter_map(|name| files.iter().find(|(path, _)| path.ends_with(&format!("/grid/{name}"))).map(|(_, bytes)| format!("{}  {name}\n", sha256_hex(bytes))))
+                    .collect());
             }
             Ok(if script.starts_with("ls -t") { "/home/deck/.local/share/Steam/userdata/4242/config/localconfig.vdf\n".into() } else { String::new() })
         }
@@ -735,6 +775,25 @@ mod tests {
         let conf = "[general]\nhostname=nope\n[hosts]\n1\\hostname=GAMING-PC\n1\\localaddress=192.168.1.20\n2\\hostname=Other\nsize=2\n";
         assert_eq!(moonlight_host(conf).as_deref(), Some("GAMING-PC"));
         assert_eq!(moonlight_host("[hosts]\nsize=0\n"), None);
+    }
+
+    #[test]
+    fn covers_already_on_the_deck_are_not_sent_again() {
+        let fake = Fake::default();
+        let base = ".local/share/Steam/userdata/4242/config";
+        fake.write(MOONLIGHT_CONF, b"[hosts]\n1\\hostname=GAMING-PC\n").unwrap();
+        let games = [wanted("Hades", true), wanted("Stellar Blade", false)];
+        sync(&fake, &games, &config(), 7).unwrap();
+        let grid_writes = |fake: &Fake| fake.commands.borrow().iter().filter(|command| command.starts_with("write ") && command.contains("/grid/")).count();
+        assert_eq!(grid_writes(&fake), 2);
+        fake.commands.borrow_mut().clear();
+        let report = sync(&fake, &games, &config(), 8).unwrap();
+        assert_eq!((grid_writes(&fake), report.artwork), (0, 2), "nothing changed, so no cover is sent");
+        // A cover changed on the Deck (or on the PC) is sent again.
+        fake.files.borrow_mut().insert(format!("{base}/grid/{}p.png", appid("Hades")), b"old".to_vec());
+        fake.commands.borrow_mut().clear();
+        sync(&fake, &games, &config(), 9).unwrap();
+        assert_eq!(grid_writes(&fake), 1);
     }
 
     #[test]

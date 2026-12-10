@@ -6,8 +6,8 @@ import { toast } from "./activity.js";
 import { glyph, attention } from "./status.js";
 import { availability, primaryAction, stepActions, STEP_STATUS } from "./home-model.js";
 import { openArtwork } from "./artwork.js";
-import { copyView } from "./deck-copy-model.js";
-import { invoke, byId, gameKey as key } from "./common.js";
+import { copyView, size as sizeOf } from "./deck-copy-model.js";
+import { invoke, byId, gameKey as key, confirmAction } from "./common.js";
 
 let artworkKey;
 let artworkRequest = 0;
@@ -258,6 +258,13 @@ async function runCopy(id, game) {
       toast(damaged ? damaged + " damaged file(s) found and sent again." : "Every file on the Deck matches the PC.", damaged ? "bad" : "good");
     }
     else if (id === "remove") {
+      const size = game.deck_copy?.total ? " (" + sizeOf(game.deck_copy.total) + ")" : "";
+      const sure = await confirmAction(
+        "Remove " + game.name + " from the Deck?",
+        "The copy on the Deck" + size + " and its shortcut are deleted, and Fit stops keeping it there. The game stays on your PC, and its streaming shortcut stays on the Deck. Sending it again copies everything once more.",
+        "Remove from Deck",
+      );
+      if (!sure) return;
       toast("Removing " + game.name + " from the Deck…");
       await invoke("deck_copy_remove", { key: key(game) });
     }
