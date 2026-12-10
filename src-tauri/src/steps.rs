@@ -155,6 +155,8 @@ pub fn friendly(error: &str) -> Problem {
         ("Fit could not write a file", "Another program has it open, or it is read-only. Close Steam and try again; nothing was changed.")
     } else if has(&["agent refused", "permission denied (publickey", "did not provide a key", "no identities", "too many authentication failures"]) {
         ("SSH key unavailable — unlock Bitwarden", "Fit signs in with a key from your SSH agent. Unlock Bitwarden (or start the OpenSSH agent) and try again.")
+    } else if has(&["connection to the deck dropped"]) {
+        ("Connection to the Deck dropped", "What was already copied is kept. Send again when the Deck is back, and Fit continues from where it stopped.")
     } else if has(&["timed out", "did not answer", "no route", "not reachable", "network is unreachable", "connection reset", "connection closed"]) {
         ("Deck asleep or offline", "Wake the Steam Deck, keep it on the same network as this PC, and check its address in Settings → Integrations.")
     } else if has(&["openssh could not start"]) {

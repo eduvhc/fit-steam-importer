@@ -23,7 +23,7 @@ export default async function ({ browser }) {
   const states = [
     ["none", null, ["Send to Deck"]],
     ["copying", { state: "copying", done: 3.2 * GB, pending: 12 * GB, total: 12 * GB, free: 48 * GB, note: "52 MB/s · about 3 min left" }, ["Stop"]],
-    ["synced", { state: "synced", done: 0, pending: 0, total: 12 * GB, free: 36 * GB, note: "" }, ["Remove from Deck"]],
+    ["synced", { state: "synced", done: 0, pending: 0, total: 12 * GB, free: 36 * GB, note: "" }, ["Verify", "Remove from Deck"]],
     ["outdated", { state: "outdated", done: 0, pending: 310 * 1024 ** 2, total: 12 * GB, free: 36 * GB, note: "Changed on the PC" }, ["Update now", "Remove from Deck"]],
     ["failed", { state: "failed", done: 0, pending: 0, total: 12 * GB, free: 1 * GB, note: "Not enough space on the Deck for Copy Test. It needs 8.8 GB more and has 1.0 GB free (Fit keeps 1.0 GB spare)." }, ["Try again", "Remove from Deck"]],
     ["waiting", { state: "waiting", done: 0, pending: 0, total: 12 * GB, free: 36 * GB, note: "The Deck is offline. The copy is checked again when it is back." }, ["Remove from Deck"]],

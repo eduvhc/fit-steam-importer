@@ -34,14 +34,20 @@ export function copyView(game, { deckEnabled }) {
       const progress = copy.pending ? Math.min(1, copy.done / copy.pending) : 0;
       return {
         state: "copying",
-        title: copy.done ? "Copying to the Deck · " + Math.floor(progress * 100) + "%" : "Getting ready to copy",
+        title: copy.done ? "Copying to the Deck · " + Math.floor(progress * 100) + "%" : (copy.note || "").startsWith("Checking") ? "Checking the copy" : "Getting ready to copy",
         detail: copy.done ? size(copy.done) + " of " + size(copy.pending) + (copy.note ? " · " + copy.note : "") : copy.note || "Checking what the Deck already has",
         progress,
         actions: [{ id: "stop", label: "Stop" }],
       };
     }
     case "synced":
-      return { state: "synced", title: "On the Deck and up to date", detail: size(copy.total) + free, progress: null, actions: [{ id: "remove", label: "Remove from Deck", danger: true }] };
+      return {
+        state: "synced",
+        title: "On the Deck and up to date",
+        detail: size(copy.total) + free,
+        progress: null,
+        actions: [{ id: "verify", label: "Verify" }, { id: "remove", label: "Remove from Deck", danger: true }],
+      };
     case "outdated":
       return {
         state: "outdated",

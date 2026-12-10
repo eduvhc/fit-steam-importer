@@ -209,10 +209,10 @@ impl Connection {
             return Ok(out);
         }
         let stderr = String::from_utf8_lossy(&err);
-        if stderr.trim().is_empty()
-            && let Err(error) = written
-        {
-            return Err(format!("The copy to the Deck stopped: {error}").into());
+        if stderr.trim().is_empty() {
+            // No word from ssh: the link was cut (Wi-Fi gone, Deck asleep, ssh ended) mid-transfer.
+            let cause = written.err().map_or_else(|| format!("ssh ended with {status}"), |error| error.to_string());
+            return Err(format!("The connection to the Deck dropped before the copy finished ({cause})").into());
         }
         Err(explain(&stderr, &self.auth, &self.host).into())
     }

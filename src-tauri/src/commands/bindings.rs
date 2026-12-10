@@ -34,6 +34,7 @@ pub fn builder() -> Builder<tauri::Wry> {
             deck::deck_copy_send,
             deck::deck_copy_remove,
             deck::deck_copy_check,
+            deck::deck_copy_verify,
             deck_setup::deck_sign_in,
             deck_setup::deck_save_password,
             deck_setup::deck_forget_password,

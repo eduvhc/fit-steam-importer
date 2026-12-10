@@ -194,24 +194,89 @@ pub trait Deck {
     /// Writes `<rel>.fit-part` from `offset`, then renames it to `rel` with its time once it holds `size` bytes.
     fn append(&self, game: &str, rel: &str, offset: u64, entry: Entry, feed: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<()>;
     fn remove_game(&self, game: &str) -> Result<()>;
-    /// Whether the game with this Steam app ID runs on the Deck.
-    fn running(&self, appid: u32) -> Result<bool>;
+    /// Whether the copied game runs on the Deck: a process started by Steam for its app ID, or one
+    /// running from its folder (as Proton shows it, with either kind of slash).
+    fn running(&self, game: &str, appid: u32) -> Result<bool>;
+    /// SHA-256 of files in the game folder, by path. Missing files are left out.
+    fn hashes(&self, game: &str, rels: &[String]) -> Result<BTreeMap<String, String>>;
 }
 
-/// Progress while sending: bytes done of bytes to send. Returns an error to stop (cancel).
-pub type Tick<'a> = &'a mut dyn FnMut(u64, u64) -> Result<()>;
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+    bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
+        let _ = write!(out, "{byte:02x}");
+        out
+    })
+}
 
-/// Brings one game's copy on the Deck in step with the PC folder. Returns the bytes sent.
+/// SHA-256 of a file on the PC.
+pub fn hash_file(path: &Path) -> Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut file = std::fs::File::open(path).map_err(|error| format!("Fit could not read {}: {error}", path.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0u8; CHUNK];
+    loop {
+        let read = file.read(&mut buffer).map_err(|error| format!("Fit could not read {}: {error}", path.display()))?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    Ok(hex(&hasher.finalize()))
+}
+
+/// Compares files on the Deck with the PC by SHA-256, hashing both sides at once, and deletes the ones
+/// that differ on the Deck so the next send replaces them. Returns the paths that differed.
+pub fn verify(deck: &dyn Deck, dir: &Path, game: &str, rels: &[String]) -> Result<Vec<String>> {
+    if rels.is_empty() {
+        return Ok(Vec::new());
+    }
+    let (remote, local) = std::thread::scope(|scope| {
+        let local = scope.spawn(|| rels.iter().map(|rel| hash_file(&dir.join(rel)).map(|hash| (rel.clone(), hash))).collect::<Result<BTreeMap<_, _>>>());
+        let remote = deck.hashes(game, rels);
+        (remote, local.join().unwrap_or_else(|_| Err("Hashing on the PC stopped.".into())))
+    });
+    let (remote, local) = (remote?, local?);
+    let bad: Vec<String> = rels.iter().filter(|rel| remote.get(*rel) != local.get(*rel)).cloned().collect();
+    if !bad.is_empty() {
+        deck.delete(game, &bad)?;
+    }
+    Ok(bad)
+}
+
+/// Brings one game's copy in step with the PC folder, then checks every file it sent by SHA-256 and
+/// sends any that did not arrive intact once more. Returns the bytes sent.
 pub fn send(deck: &dyn Deck, dir: &Path, game: &str, title: &str, remote: &Remote, tick: Tick) -> Result<u64> {
     let local = local(dir)?;
     if local.is_empty() {
         return Err(format!("{} is empty, so there is nothing to copy.", dir.display()).into());
     }
-    let plan = plan(&local, remote);
-    if plan.done() {
-        return Ok(0);
+    let mut remote = remote.clone();
+    let mut sent = 0;
+    for attempt in 0..2 {
+        let plan = plan(&local, &remote);
+        if plan.done() {
+            return Ok(sent);
+        }
+        if attempt == 0 {
+            check_space(&plan, deck.free()?, title)?;
+        }
+        sent += transfer(deck, dir, game, &local, &plan, tick)?;
+        let rels: Vec<String> = plan.small.iter().cloned().chain(plan.big.iter().map(|(rel, _)| rel.clone())).collect();
+        let bad = verify(deck, dir, game, &rels)?;
+        if bad.is_empty() {
+            return Ok(sent);
+        }
+        tracing::warn!(?bad, "Send to Deck: files did not arrive intact, sending them again");
+        remote = Remote { files: local.iter().filter(|(rel, _)| !bad.contains(rel)).map(|(rel, entry)| (rel.clone(), *entry)).collect(), parts: BTreeMap::new() };
     }
-    check_space(&plan, deck.free()?, title)?;
+    Err(format!("Some files of {title} did not arrive intact on the Deck twice in a row. Check the WiFi and the Deck's storage, then send it again.").into())
+}
+
+/// Progress while sending: bytes done of bytes to send. Returns an error to stop (cancel).
+pub type Tick<'a> = &'a mut dyn FnMut(u64, u64) -> Result<()>;
+
+fn transfer(deck: &dyn Deck, dir: &Path, game: &str, local: &Manifest, plan: &Plan, tick: Tick) -> Result<u64> {
     if !plan.delete.is_empty() {
         deck.delete(game, &plan.delete)?;
     }
@@ -440,9 +505,35 @@ impl Deck for SshRemote<'_> {
         self.files.shell(&format!("rm -rf -- {}", dir_of(game))).map(|_| ())
     }
 
-    fn running(&self, appid: u32) -> Result<bool> {
-        Ok(self.files.shell(&format!("pgrep -f 'AppId={appid}( |$)' >/dev/null && echo running || echo idle"))?.trim() == "running")
+    fn running(&self, game: &str, appid: u32) -> Result<bool> {
+        // The patterns go in on standard input, so no process's own command line contains them.
+        let patterns = running_patterns(game, appid);
+        let out = self
+            .files
+            .stream("t=$(mktemp) && cat > \"$t\" && { ps -eo args= | grep -qF -f \"$t\" && echo running || echo idle; }; rm -f \"$t\"", &mut |out| out.write_all(patterns.as_bytes()).text())?;
+        Ok(out.trim() == "running")
     }
+
+    fn hashes(&self, game: &str, rels: &[String]) -> Result<BTreeMap<String, String>> {
+        let mut list = Vec::new();
+        for rel in rels {
+            list.extend(rel.as_bytes());
+            list.push(0);
+        }
+        let out = self.files.stream(&format!("cd {} && xargs -0 -r sha256sum -z -- 2>/dev/null; true", dir_of(game)), &mut |out| out.write_all(&list).text())?;
+        Ok(parse_hashes(&out))
+    }
+}
+
+/// What a running copy looks like in `ps`: Steam's launch line, or a path inside its folder.
+pub fn running_patterns(game: &str, appid: u32) -> String {
+    let windows = ROOT.replace('/', r"\");
+    format!("AppId={appid} \n/{ROOT}/{game}/\n\\{windows}\\{game}\\\n")
+}
+
+/// Reads `sha256sum -z` output: `hash  path` records ended by NUL, so any file name works.
+pub fn parse_hashes(text: &str) -> BTreeMap<String, String> {
+    text.split('\0').filter_map(|record| record.split_once("  ")).filter(|(hash, _)| hash.len() == 64).map(|(hash, rel)| (rel.to_owned(), hash.to_owned())).collect()
 }
 
 #[cfg(test)]
@@ -555,8 +646,13 @@ mod tests {
             self.files.borrow_mut().retain(|path, _| !path.starts_with(&format!("{game}/")));
             Ok(())
         }
-        fn running(&self, _: u32) -> Result<bool> {
+        fn running(&self, _: &str, _: u32) -> Result<bool> {
             Ok(false)
+        }
+        fn hashes(&self, game: &str, rels: &[String]) -> Result<BTreeMap<String, String>> {
+            use sha2::{Digest, Sha256};
+            let files = self.files.borrow();
+            Ok(rels.iter().filter_map(|rel| files.get(&format!("{game}/{rel}")).map(|(bytes, _)| (rel.clone(), hex(&Sha256::digest(bytes))))).collect())
         }
     }
 
@@ -644,6 +740,41 @@ mod tests {
         assert_eq!(send_all(&deck, &dir).unwrap(), 3);
         assert!(!deck.files.borrow().contains_key("Hades/Content/a.pak"));
         assert!(matches(&deck, &dir));
+    }
+
+    #[test]
+    fn a_file_damaged_on_the_way_is_caught_by_its_checksum_and_sent_again() {
+        let deck = FakeDeck::new();
+        let dir = game_folder();
+        send_all(&deck, &dir).unwrap();
+        // Same size and time, different content: the quick check cannot see it, the checksum can.
+        deck.files.borrow_mut().get_mut("Hades/Content/a.pak").unwrap().0[10] ^= 0xff;
+        let bad = verify(&deck, &dir, "Hades", &["Content/a.pak".into(), "Hades.exe".into()]).unwrap();
+        assert_eq!(bad, vec!["Content/a.pak".to_owned()]);
+        assert!(!deck.files.borrow().contains_key("Hades/Content/a.pak"), "the damaged file is removed so it is sent again");
+        send_all(&deck, &dir).unwrap();
+        assert!(matches(&deck, &dir));
+    }
+
+    #[test]
+    fn a_running_copy_is_found_by_app_id_or_by_its_folder() {
+        let patterns = running_patterns("Hades", 42);
+        let lines: Vec<&str> = patterns.lines().collect();
+        assert_eq!(lines, vec!["AppId=42 ", "/Games/Fit/Hades/", r"\Games\Fit\Hades\"]);
+        let ps = ["reaper SteamLaunch AppId=42 -- /home/deck/.steam/proton", r"Z:\home\deck\Games\Fit\Hades\x64\Hades.exe", "/home/deck/Games/Fit/Hades/x64/Hades.exe"];
+        for line in ps {
+            assert!(lines.iter().any(|pattern| line.contains(pattern)), "{line}");
+        }
+        assert!(!lines.iter().any(|pattern| "reaper SteamLaunch AppId=420 --".contains(pattern)), "another app ID does not match");
+    }
+
+    #[test]
+    fn sha256sum_output_with_odd_names_is_read() {
+        let hash = "a".repeat(64);
+        let text = format!("{hash}  Content/a b\nc.pak\0{hash}  x.exe\0junk\0");
+        let hashes = parse_hashes(&text);
+        assert_eq!(hashes.len(), 2);
+        assert_eq!(hashes["Content/a b\nc.pak"], hash);
     }
 
     #[test]

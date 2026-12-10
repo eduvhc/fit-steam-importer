@@ -385,6 +385,8 @@ The screenshot step also loads 500 fake games and measures the time from an inte
 
 **scripts\real-check.ps1** (optional) looks at the installed app with your real data. It closes Fit (gracefully, and gives up if Fit is busy), starts it once with WebView2 remote debugging on 127.0.0.1:9333 and automatic Deck sync turned off for that run, and connects Playwright to it (**ui-tests/visual/real-check.mjs**). It only navigates and takes screenshots of the home view, a game, every Settings page (each Advanced section also open) and the recent activity drawer; it clicks nothing that changes Steam, Vibepollo or the Deck. It reports page errors, clipped text and broken images, then restarts Fit normally without the debugging port. `-Out` sets the screenshot folder (default %TEMP%\fit-real-shots).
 
+**scripts\deck-chaos.ps1 -Game "D:\Games\Some Game"** (optional) is a chaos run for Send to Deck on a real Steam Deck. The game must already have a copy there. It restarts Fit with the debugging port and automatic updates off, then breaks the copy on purpose (deleted, truncated and silently damaged files, junk, a dropped link, a power cut part, Stop, the game running, two runs at once, Fit closing mid copy) and checks that Fit notices, repairs, and ends with every file matching the PC by SHA-256. It changes files on the Deck, and restarts Fit normally at the end.
+
 The fixtures are in **src-tauri/tests/fixtures** and are marked binary in .gitattributes.
 
 If the app panics, it writes the message and a backtrace to **%LOCALAPPDATA%\local.fit.steamimporter\logs\crash.log**. When that file passes 512 KB it is rotated, and the three most recent older logs are kept.

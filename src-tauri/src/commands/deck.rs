@@ -440,6 +440,13 @@ pub(crate) async fn deck_copy_remove(key: String, state: State<'_, Shared>) -> R
     blocking(move || copies::remove(&shared, &data_dir(&shared)?, &key)).await
 }
 
+/// Compares every file of a copy with the PC by checksum and repairs what differs. Returns how many were damaged.
+#[tauri::command]
+pub(crate) async fn deck_copy_verify(key: String, state: State<'_, Shared>) -> Result<usize> {
+    let shared = state.inner().clone();
+    blocking(move || copies::verify_all(&shared, &data_dir(&shared)?, &key)).await
+}
+
 /// Checks every copy against the Deck now.
 #[tauri::command]
 pub(crate) async fn deck_copy_check(state: State<'_, Shared>) -> Result<()> {
@@ -464,6 +471,7 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         deck_copy_send,
         deck_copy_remove,
         deck_copy_check,
+        deck_copy_verify,
         super::deck_setup::deck_sign_in,
         super::deck_setup::deck_save_password,
         super::deck_setup::deck_forget_password,

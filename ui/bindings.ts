@@ -37,6 +37,8 @@ export const commands = {
 	deckCopyRemove: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_copy_remove", { key }, options),
 	/** Checks every copy against the Deck now. */
 	deckCopyCheck: (options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_copy_check", undefined, options),
+	/** Compares every file of a copy with the PC by checksum and repairs what differs. Returns how many were damaged. */
+	deckCopyVerify: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("deck_copy_verify", { key }, options),
 	deckSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeckSignIn>("deck_sign_in", undefined, options),
 	/** Saves the password in Windows Credential Manager only, and signs in with it from now on. */
 	deckSavePassword: (password: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_save_password", { password }, options),

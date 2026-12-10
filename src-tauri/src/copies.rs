@@ -102,11 +102,26 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
                         state("synced", "", &base)
                     } else {
                         behind.push(key.clone());
-                        state("outdated", if on_deck.bytes() == 0 { "Not copied yet" } else { "Changed on the PC" }, &base)
+                        let complete = local.keys().all(|rel| on_deck.files.contains_key(rel)) && on_deck.parts.is_empty();
+                        state(
+                            "outdated",
+                            if on_deck.bytes() == 0 {
+                                "Not copied yet"
+                            } else if complete {
+                                "Changed on the PC"
+                            } else {
+                                "Not fully copied yet"
+                            },
+                            &base,
+                        )
                     }
                 }
                 Err(error) => state("failed", error.to_string(), &before),
             };
+            // A send that started meanwhile owns the state; this check's view is already out of date.
+            if SENDING.load(Ordering::SeqCst) {
+                return Ok(Vec::new());
+            }
             set(shared, key, next);
         }
         Ok(behind)
@@ -118,6 +133,7 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
             let _ = start_send(shared.clone(), dir.to_owned(), behind);
         }
         Ok(_) => {}
+        Err(_) if SENDING.load(Ordering::SeqCst) => {}
         Err(error) => offline(shared, &plain_error(&error.to_string())),
     }
 }
@@ -206,7 +222,7 @@ fn send_one(shared: &Shared, source: &Source, name: &str) -> Result<bool> {
         deck::Node::Int(id) => *id,
         _ => 0,
     };
-    if remote.running(appid)? {
+    if remote.running(name, appid)? {
         set(shared, &source.key, state("waiting", format!("{} is running on the Deck. Fit updates it when it closes.", source.title), &get(shared, &source.key)));
         return Ok(false);
     }
@@ -219,7 +235,9 @@ fn send_one(shared: &Shared, source: &Source, name: &str) -> Result<bool> {
         if steps::cancel_flag().load(Ordering::SeqCst) {
             return Err(steps::CANCELLED.into());
         }
-        if last.elapsed().as_millis() >= 250 || done == total {
+        if done == total {
+            set(shared, &source.key, CopyState { state: "copying".into(), done, pending: total, total: base.total.max(total), note: "Checking that every file arrived intact".into(), ..base.clone() });
+        } else if last.elapsed().as_millis() >= 250 {
             last = std::time::Instant::now();
             let speed = done as f64 / started.elapsed().as_secs_f64().max(0.001);
             let left = if speed > 0.0 { ((total - done.min(total)) as f64 / speed) as u64 } else { 0 };
@@ -302,6 +320,43 @@ fn restart_steam(shared: &Shared) {
     });
     if let Err(error) = result {
         log(shared, format!("Could not restart Steam on the Deck: {error}"));
+    }
+}
+
+/// Reads every file of a copy on the Deck and compares it with the PC by SHA-256. Files that differ
+/// are deleted on the Deck and sent again. Catches damage the quick check cannot see (same size and time).
+pub fn verify_all(shared: &Shared, dir: &Path, key: &str) -> Result<usize> {
+    if SENDING.load(Ordering::SeqCst) {
+        return Err("Wait for the copy that is running to finish first.".into());
+    }
+    let name = wanted(dir).get(key).cloned().ok_or("This game has no copy on the Deck.")?;
+    let game = game_of(shared, key).ok_or("This game is no longer in the library.")?;
+    let before = get(shared, key);
+    set(shared, key, state("copying", "Checking every file on the Deck against the PC", &CopyState { done: 0, pending: 0, ..before.clone() }));
+    let result = (|| -> Result<Vec<String>> {
+        let _active = steps::Active::claim()?;
+        let backend = Backend::real()?;
+        let files = deck_files(&backend)?;
+        let remote = SshRemote { files: files.as_ref() };
+        let rels: Vec<String> = deck_copy::local(&game.folder)?.into_keys().collect();
+        deck_copy::verify(&remote, &game.folder, &name, &rels)
+    })();
+    match result {
+        Ok(bad) if bad.is_empty() => {
+            set(shared, key, state("synced", "", &before));
+            log(shared, format!("{}: every file on the Deck matches the PC", game.name));
+            Ok(0)
+        }
+        Ok(bad) => {
+            event(shared, "warning", Some(&game), format!("{} files of {} were damaged on the Deck", bad.len(), game.name), format!("They were removed and are sent again now: {}", bad.join(", ")));
+            set(shared, key, state("outdated", "Damaged files found, sending them again", &before));
+            start_send(shared.clone(), dir.to_owned(), vec![key.to_owned()])?;
+            Ok(bad.len())
+        }
+        Err(error) => {
+            set(shared, key, state("failed", plain_error(&error.to_string()), &before));
+            Err(error)
+        }
     }
 }
 

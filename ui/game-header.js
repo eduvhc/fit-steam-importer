@@ -252,6 +252,11 @@ async function runCopy(id, game) {
   try {
     if (id === "send") await invoke("deck_copy_send", { key: key(game) });
     else if (id === "stop") await invoke("deck_cancel");
+    else if (id === "verify") {
+      toast("Checking every file of " + game.name + " on the Deck…");
+      const damaged = await invoke("deck_copy_verify", { key: key(game) });
+      toast(damaged ? damaged + " damaged file(s) found and sent again." : "Every file on the Deck matches the PC.", damaged ? "bad" : "good");
+    }
     else if (id === "remove") {
       toast("Removing " + game.name + " from the Deck…");
       await invoke("deck_copy_remove", { key: key(game) });
