@@ -51,7 +51,10 @@ Streaming needs the PC on. To play a game on the Deck by itself, open its page a
 - The page shows the progress, speed and time left. **Stop** keeps what was sent.
 - Fit checks the copy every 30 seconds while the Deck is online. When the game changes on the PC it shows **Changed on the PC** with **Update now**, and with **Sync the Deck automatically** on it updates the copy by itself. Only the files that changed are sent.
 - If the WiFi drops, the Deck sleeps, you close Fit or the PC shuts down, nothing already sent is lost. Big files are written as a part file and only renamed when complete, so a game never starts with half a file, and the next send continues where it stopped.
-- Fit never updates a copy while that game is running on the Deck.
+- Every file is checked when it lands: Fit compares a SHA-256 checksum on the PC and on the Deck, and sends anything that didn't arrive intact again.
+- **Verify** (shown when the copy is up to date) reads the whole copy on the Deck and compares it with the PC. Damaged files are removed and sent again, and the page tells you how many there were. Use it if a game on the Deck crashes or behaves oddly.
+- Fit never updates a copy while that game is running on the Deck. The page says so and the copy is updated once the game closes.
+- While a copy is under way, a second **Send to Deck** and a Deck sync wait their turn; Fit does one Deck job at a time.
 - **Remove from Deck** deletes the copy and its shortcut and frees the space. The streaming shortcut stays.
 
 ## Keep a game off the Deck
@@ -73,5 +76,9 @@ Fit adds two collections on the Deck, **PC · Steam** and **PC · Non-Steam**. Y
 - **Deck asleep or offline:** wake the Deck and make sure it is on the same network.
 - **SSH key unavailable:** you sign in with an SSH agent; unlock it (for example Bitwarden) and try again.
 - **Collections do not appear:** open Steam once in Desktop Mode, then sync again.
+- **Connection to the Deck dropped** (Send to Deck): what was copied is kept. Send again when the Deck is back, or leave it to Fit, which continues when the Deck comes online.
+- **Not fully copied yet:** a send stopped part way. **Update now** sends the rest.
+- **Not enough space on the Deck:** free space on the Deck or remove another copy. Fit says how much more it needs and keeps 1 GB spare.
+- **A copied game crashes on the Deck:** click **Verify** on its page.
 
 More in [Troubleshooting](troubleshooting.md).
