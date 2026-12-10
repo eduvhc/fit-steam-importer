@@ -4,8 +4,9 @@
 
 <h1 align="center">Fit Steam Importer</h1>
 
-<p align="center"><strong>Your games. On Steam, streaming and the Deck.</strong><br>
-Fit adds the PC games in your games folder to Steam, sets them up for streaming, and puts them on your Steam Deck, with covers, from one window.</p>
+<p align="center"><strong>Add a game once. Play it everywhere.</strong><br>
+Drop a game in your folder and open Fit. It shows up in Steam, on your TV and on your Steam Deck, covers included.<br>
+Then close Fit and go play.</p>
 
 <p align="center">
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?logo=windows&logoColor=white">
