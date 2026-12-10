@@ -27,6 +27,46 @@ The installer is not Authenticode-signed, so Windows SmartScreen may show "Windo
 
 Games from other stores, launchers or plain folders don't show up in Steam, in your streaming app or on the Deck unless you add them by hand, hunt for artwork and keep three places in step. Fit does that for you, and shows at a glance what is still missing.
 
+## How Fit compares
+
+There are great open source tools around this problem, and you might already use one. Fit is not trying to replace any of them. It does one small job and then gets out of your way.
+
+Fit is not a launcher. You don't play from it and it doesn't need to stay open. Open it when you got a new game or want to sync, let it put everything where it belongs, then close it. Your games keep launching from Steam, from Moonlight or from the Deck the way they always did.
+
+It's also not tied to one place. Fit starts from a plain folder of games, so it doesn't care which store or launcher a game came from. Steam, your streaming host and the Deck are just three places it keeps in step. So it isn't really comparable to a full library app like Playnite or to a plugin that lives on the Deck. It sits next to them.
+
+| | Fit | [Playnite](https://github.com/JosefNemec/Playnite) | [Steam ROM Manager](https://github.com/SteamGridDB/steam-rom-manager) | [BoilR](https://github.com/PhilipK/BoilR) | [Heroic](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher) | [Decky](https://github.com/SteamDeckHomebrew/decky-loader) plugins |
+| --- | --- | --- | --- | --- | --- | --- |
+| What it is | A sync tool you open when you need it | A full launcher and library | Adds shortcuts and art to Steam | Brings other launchers into Steam | A launcher for Epic, GOG and Amazon | Small addons inside Steam on the Deck |
+| Runs on | Windows | Windows | Windows, Linux, macOS | Windows, Linux, macOS | Windows, Linux, macOS | Steam Deck |
+| Stays open while you play | No | Yes, you play from it | No | No | Yes, it launches the games | Yes, it lives in Steam |
+| Works from a plain games folder | Yes | Yes | Yes, with parsers you set up | No, it reads launchers | No | No |
+| Imports from stores and launchers | No | Yes, lots of library plugins | Some, through parsers | Yes, that's its main job | Its own stores | No |
+| Adds games to Steam on the PC | Yes | Not its goal | Yes | Yes | Yes | No |
+| Sets up streaming (Vibepollo) | Yes | No | No | No | No | No |
+| Puts PC games on the Deck from the PC | Yes, over SSH | No | You run it on the Deck too | You run it on the Deck too | You run it on the Deck too | It runs on the Deck |
+| Covers and artwork | Steam cache, Steam CDN, SteamGridDB | Very rich metadata plugins | SteamGridDB | SteamGridDB | Store art | Depends on the plugin |
+| Metadata, themes, playtime | No | Yes, the best of the bunch | No | No | Some | Depends on the plugin |
+| Maturity | Young, one maintainer | Years, huge community | Years, big community | Mature | Big community | Big community |
+
+### Where Fit falls short
+
+Be honest with yourself before you pick it. Fit only runs on Windows. It doesn't import your Epic, GOG or Xbox libraries, it only knows the games folder and Steam. It has no ratings, descriptions, themes or playtime stats, Playnite wins there easily. Streaming support is built around Vibepollo, so if you use something else you lose that part. Syncing the Deck needs SSH turned on, which takes a minute the first time ([SSH Toggle for Decky](https://github.com/eduvhc/decky-ssh-toggle) makes it easier). And it's a young project with one maintainer and an installer that isn't code signed yet, so Windows will warn you the first time.
+
+If any of that is a deal breaker, the tools above are excellent and you should use them.
+
+### How it works
+
+Fit is a small Rust app built with Tauri, so it uses the WebView2 that is already part of Windows and the installer stays tiny.
+
+When you add a game, Fit writes a shortcut into Steam's own shortcuts.vdf, the binary file Steam keeps for games that aren't from its store. Each shortcut gets a stable app ID, so the artwork lands in Steam's grid folder under the right name and survives a rescan. Covers come from Steam's local cache first, then the Steam CDN, then SteamGridDB if you give Fit a key. Every image is checked, so grey placeholders and wrong shapes never get through.
+
+For streaming, Fit talks to Vibepollo's web API on your own PC, the same one Vibepollo's web page uses. That means no admin prompt and no service restart.
+
+For the Deck, Fit connects over SSH, reads what's already there, plans the changes and only then writes the shortcuts, artwork and collections into the Deck's Steam. If a game is running on the Deck it waits and tries again later.
+
+Before Fit removes anything it keeps a copy, so Undo puts things back exactly as they were. Passwords stay in Windows Credential Manager and never touch a file. When you close the window, Fit is gone. Nothing keeps running in the background.
+
 ## Features
 
 **One library for everything.**
