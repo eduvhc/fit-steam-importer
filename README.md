@@ -39,15 +39,17 @@ It's also not tied to one place. Fit starts from a plain folder of games, so it 
 | --- | --- | --- | --- | --- | --- | --- |
 | What it is | A sync tool you open when you need it | A full launcher and library | Adds shortcuts and art to Steam | Brings other launchers into Steam | A launcher for Epic, GOG and Amazon | Small addons inside Steam on the Deck |
 | Runs on | Windows | Windows | Windows, Linux, macOS | Windows, Linux, macOS | Windows, Linux, macOS | Steam Deck |
-| Stays open while you play | No | Yes, you play from it | No | No | Yes, it launches the games | Yes, it lives in Steam |
-| Works from a plain games folder | Yes | Yes | Yes, with parsers you set up | No, it reads launchers | No | No |
-| Imports from stores and launchers | No | Yes, lots of library plugins | Some, through parsers | Yes, that's its main job | Its own stores | No |
-| Adds games to Steam on the PC | Yes | Not its goal | Yes | Yes | Yes | No |
-| Sets up streaming (Vibepollo) | Yes | No | No | No | No | No |
-| Puts PC games on the Deck from the PC | Yes, over SSH | No | You run it on the Deck too | You run it on the Deck too | You run it on the Deck too | It runs on the Deck |
+| Stays open while you play | ❌ | ✅ You play from it | ❌ | ❌ | ✅ It launches the games | ✅ It lives in Steam |
+| Works from a plain games folder | ✅ | ✅ | ✅ With parsers you set up | ❌ It reads launchers | ❌ | ❌ |
+| Imports from stores and launchers | ❌ | ✅ Lots of library plugins | Some, through parsers | ✅ That's its main job | Its own stores | ❌ |
+| Adds games to Steam on the PC | ✅ | Not its goal | ✅ | ✅ | ✅ | ❌ |
+| Sets up streaming (Vibepollo) | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| Puts PC games on the Deck from the PC | ✅ Over SSH | ❌ | You run it on the Deck too | You run it on the Deck too | You run it on the Deck too | It runs on the Deck |
 | Covers and artwork | Steam cache, Steam CDN, SteamGridDB | Very rich metadata plugins | SteamGridDB | SteamGridDB | Store art | Depends on the plugin |
-| Metadata, themes, playtime | No | Yes, the best of the bunch | No | No | Some | Depends on the plugin |
+| Metadata, themes, playtime | ❌ | ✅ The best of the bunch | ❌ | ❌ | Some | Depends on the plugin |
 | Maturity | Young, one maintainer | Years, huge community | Years, big community | Mature | Big community | Big community |
+
+Fit pairs well with our own Decky plugin, [SSH Toggle for Decky](https://github.com/eduvhc/decky-ssh-toggle). It turns SSH on the Deck on and off from the Quick Access menu, so you never need a terminal to get Fit and the Deck talking.
 
 ### Where Fit falls short
 
