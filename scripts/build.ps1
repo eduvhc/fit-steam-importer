@@ -50,6 +50,10 @@ for ($i = 0; $i -lt 30 -and -not $process.HasExited; $i++) {
     if ($process.MainWindowHandle -ne 0) { $window = $true; break }
 }
 
+if ($window -and -not (Wait-FitReady $process)) {
+    throw "The new Fit (PID $($process.Id)) opened a window but its WebView2 never started a page, so it is blank and stuck at startup. The new exe is in place. Close it yourself (taskbar, Close window), then start Fit again."
+}
+
 if (-not $window) {
     Write-Warning 'The new build did not open its window. Restoring the previous exe.'
     if (-not $process.HasExited) { $process.Kill(); $process.WaitForExit(5000) | Out-Null }

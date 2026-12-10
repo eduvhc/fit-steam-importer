@@ -42,7 +42,7 @@ if ($rust) { Step 'CLI smoke test' {
     $data = Join-Path ([IO.Path]::GetTempPath()) ("fit-smoke-" + [guid]::NewGuid())
     New-Item -ItemType Directory $data | Out-Null
     try {
-        $env:FIT_DATA_DIR = $data
+        $env:FIT_DATA_DIR = $data; $env:FIT_LOG_DIR = Join-Path $data 'logs'
         $json = & $exe --cli status --json | Out-String
         if ($LASTEXITCODE -notin 0, 1) { throw "status exited $LASTEXITCODE" }
         $status = $json | ConvertFrom-Json
@@ -50,7 +50,7 @@ if ($rust) { Step 'CLI smoke test' {
         $usage = Start-Process $exe -ArgumentList '--cli', 'nonsense' -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $data 'out.txt')
         if ($usage.ExitCode -ne 2) { throw "unknown command exited $($usage.ExitCode) instead of 2" }
         $global:LASTEXITCODE = 0
-    } finally { Remove-Item Env:FIT_DATA_DIR -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $data }
+    } finally { Remove-Item Env:FIT_DATA_DIR, Env:FIT_LOG_DIR -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force $data }
 } }
 
 if ($failed.Count) { Write-Host "Failed: $($failed -join ', ')" -ForegroundColor Red; exit 1 }

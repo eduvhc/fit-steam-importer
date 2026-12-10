@@ -240,7 +240,7 @@ Game artwork is fetched at runtime from Steam. The app does not download, run, o
 | UI tests, types and screenshots | windows-latest | `tsc`, the node UI tests, the Playwright screenshots (Chromium cached) |
 | Dependencies | ubuntu-latest | `cargo deny` (RustSec advisories, licenses, sources; `src-tauri/deny.toml`) and `cargo machete` (unused dependencies) |
 
-`-CI` makes Playwright required (a missing install fails instead of skipping the screenshots). No step talks to a real Steam, Vibepollo or Deck; the Rust tests use the fakes in `fakes.rs`, and the smoke test uses a throwaway `FIT_DATA_DIR`. The screenshots are uploaded as the `screenshots` workflow artifact for a week.
+`-CI` makes Playwright required (a missing install fails instead of skipping the screenshots). No step talks to a real Steam, Vibepollo or Deck; the Rust tests use the fakes in `fakes.rs`, and the smoke test uses a throwaway `FIT_DATA_DIR`, and `FIT_LOG_DIR` keeps test logs out of the real log folder. The screenshots are uploaded as the `screenshots` workflow artifact for a week.
 
 Other workflows: **CodeQL** (Rust, JavaScript/TypeScript and the workflows themselves, on push, pull requests and weekly) and **OpenSSF Scorecard** (weekly). Dependabot (`.github/dependabot.yml`) opens one grouped pull request a week each for cargo, npm and GitHub Actions; the pinned specta release candidates are updated by hand.
 

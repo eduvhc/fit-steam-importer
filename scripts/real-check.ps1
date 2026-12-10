@@ -33,6 +33,7 @@ try {
     Remove-Item Env:FIT_NO_AUTO_SYNC -ErrorAction SilentlyContinue
 }
 if (-not (Wait-Window $process)) { throw 'Fit did not open its window.' }
+if (-not (Wait-FitReady $process)) { throw "Fit (PID $($process.Id)) is blank and stuck at startup: its WebView2 never started a page. Close it yourself, then run this again." }
 Start-Sleep -Seconds 4
 
 try {
@@ -43,6 +44,7 @@ try {
     Pop-Location
     Stop-Fit
     $normal = Start-Process -FilePath $Target -WorkingDirectory (Split-Path $Target) -PassThru
-    if (Wait-Window $normal) { Write-Host "Fit restarted normally (PID $($normal.Id)) without the debugging port." }
+    if ((Wait-Window $normal) -and (Wait-FitReady $normal)) { Write-Host "Fit restarted normally (PID $($normal.Id)) without the debugging port." }
+    else { Write-Warning "Fit (PID $($normal.Id)) did not finish starting: its WebView2 never started a page. Close it yourself and start Fit again." }
 }
 Write-Host "Screenshots are in $Out"

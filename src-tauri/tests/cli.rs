@@ -11,11 +11,16 @@ struct Run {
     stderr: String,
 }
 
+fn test_logs() -> std::path::PathBuf {
+    std::env::temp_dir().join("fit-cli-test-logs")
+}
+
 fn cli(args: &[&str], data: &std::path::Path) -> Run {
     let mut child = Command::new(env!("CARGO_BIN_EXE_fit-steam-importer"))
         .arg("--cli")
         .args(args)
         .env("FIT_DATA_DIR", data)
+        .env("FIT_LOG_DIR", test_logs())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -98,4 +103,12 @@ fn scan_lists_a_temporary_games_folder_read_only() {
     assert!(std::fs::read_dir(data.path()).expect("data").next().is_none());
     let text = cli(&["scan", "--games", &games.path().to_string_lossy()], data.path());
     assert!(text.stdout.contains("Ready to test") && text.stdout.contains("Smoke Test Game"), "{}", text.stdout);
+}
+
+#[test]
+fn test_runs_keep_their_log_out_of_the_real_log_folder() {
+    let data = tempfile::tempdir().expect("temp");
+    let _ = cli(&["status"], data.path());
+    let logs: Vec<_> = std::fs::read_dir(test_logs()).expect("logs under FIT_LOG_DIR").flatten().map(|entry| entry.file_name().to_string_lossy().into_owned()).collect();
+    assert!(logs.iter().any(|name| name.starts_with("fit.") && std::path::Path::new(name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("log"))), "{logs:?}");
 }

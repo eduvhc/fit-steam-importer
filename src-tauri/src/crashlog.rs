@@ -8,6 +8,10 @@ const LIMIT: u64 = 512 * 1024;
 const KEEP: usize = 3;
 
 pub fn folder() -> Option<PathBuf> {
+    // FIT_LOG_DIR (tests and the CLI smoke run) keeps their logs out of the real app's log folder.
+    if let Some(folder) = std::env::var_os("FIT_LOG_DIR") {
+        return Some(PathBuf::from(folder));
+    }
     std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("local.fit.steamimporter").join("logs"))
 }
 
