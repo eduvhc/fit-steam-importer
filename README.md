@@ -61,13 +61,13 @@ If any of that is a deal breaker, the tools above are excellent and you should u
 
 ### How it works
 
-Fit is a small Rust app built with Tauri, so it uses the WebView2 that is already part of Windows and the installer stays tiny.
+Fit is a small Rust app built with Tauri 2, with a plain JavaScript interface and no framework. It uses the WebView2 that is already part of Windows, so the installer stays tiny. Updates come through the Tauri updater and are checked against a signing key before they install.
 
-When you add a game, Fit writes a shortcut into Steam's own shortcuts.vdf, the binary file Steam keeps for games that aren't from its store. Each shortcut gets a stable app ID, so the artwork lands in Steam's grid folder under the right name and survives a rescan. Covers come from Steam's local cache first, then the Steam CDN, then SteamGridDB if you give Fit a key. Every image is checked, so grey placeholders and wrong shapes never get through.
+When you add a game, Fit writes a shortcut into Steam's own shortcuts.vdf, the binary file Steam keeps for games that aren't from its store. Each shortcut gets a stable app ID, so the artwork lands in Steam's grid folder under the right name and survives a rescan. Covers come from Steam's local cache first, then the Steam CDN, then SteamGridDB if you give Fit a key. Every image is checked, so grey placeholders and wrong shapes never get through. Covers are saved as 600x900 PNG files under 1 MB, which is what Steam and Moonlight show best.
 
 For streaming, Fit talks to Vibepollo's web API on your own PC, the same one Vibepollo's web page uses. That means no admin prompt and no service restart.
 
-For the Deck, Fit connects over SSH, reads what's already there, plans the changes and only then writes the shortcuts, artwork and collections into the Deck's Steam. If a game is running on the Deck it waits and tries again later.
+For the Deck, Fit connects over SSH, reads what's already there, plans the changes and only then writes the shortcuts, artwork and collections into the Deck's Steam. Before it touches anything it asks the Deck whether a game is running, and if one is it waits and tries again later. Steam on the Deck is only restarted when nothing is playing.
 
 Before Fit removes anything it keeps a copy, so Undo puts things back exactly as they were. Passwords stay in Windows Credential Manager and never touch a file. When you close the window, Fit is gone. Nothing keeps running in the background.
 
