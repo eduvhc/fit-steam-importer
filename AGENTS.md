@@ -60,6 +60,8 @@ It installs to `D:\Games\Fit Steam Importer.exe` (`-Target` to change) and keeps
 5. Tag and push: `git tag vX.Y.Z`, `git push origin vX.Y.Z`. The Release workflow builds, signs and attaches the installer, MSI, `.sig` files and `latest.json` to a **draft**.
 6. Check the draft (`gh release view vX.Y.Z`), then publish it: `gh release edit vX.Y.Z --draft=false --latest`. Only then do installed copies see the update.
 
+Dependabot pull requests merge themselves when CI is green (`.github/workflows/dependabot-auto-merge.yml`). One that stays red needs code changes: make the bump on main yourself, and Dependabot closes its pull request.
+
 CI failures that are not about our code: the Dependencies job (`cargo deny`) fails on new RustSec advisories. Read the advisory, update the crate (`cargo update -p <crate>`), and check with `cargo tree -i <crate>` whether it reaches the app at all.
 
 ## Update the docs

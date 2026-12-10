@@ -1,0 +1,49 @@
+name: Dependabot auto-merge
+
+# Every Dependabot pull request is merged on its own once all required checks pass (the
+# "Protect main" ruleset decides when). A red check leaves it open for a person.
+# Main requires branches to be up to date, so after each push to main the open Dependabot
+# pull requests that fell behind are asked to rebase; Dependabot's own push runs CI again.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: read-all
+
+jobs:
+  enable:
+    if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: meta
+      - name: Merge when checks pass
+        run: gh pr merge --auto --squash "$PR"
+        env:
+          PR: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  rebase:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Ask Dependabot to rebase pull requests that are behind main
+        run: |
+          for pr in $(gh pr list --repo "$REPO" --author app/dependabot --state open --json number -q '.[].number'); do
+            state=$(gh api "repos/$REPO/pulls/$pr" -q .mergeable_state)
+            if [ "$state" = "behind" ] || [ "$state" = "dirty" ]; then
+              gh pr comment "$pr" --repo "$REPO" --body "@dependabot rebase"
+            fi
+          done
+        env:
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
