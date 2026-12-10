@@ -62,7 +62,7 @@ For streaming, Fit talks to the web API of [Vibepollo](https://github.com/Nonary
 
 For the Deck, Fit connects over SSH, reads what's already there, plans the changes and only then writes the shortcuts, artwork and collections into the Deck's Steam. Before it touches anything it asks the Deck whether a game is running, and if one is it waits and tries again later. Steam on the Deck is only restarted when nothing is playing.
 
-Send to Deck streams the game folder over the same SSH link, with a fast cipher and no compression, so the WiFi is the only limit. Small files travel together in one tar stream and big ones on their own into a part file that is renamed only once it is complete, so the Deck never sees half a file. Fit compares sizes and times on both sides, so it sends only what changed and a copy that stopped half way resumes from where it was. When it resumes a big file it sends the last few megabytes again too, in case the Deck lost power before it saved them. It checks the free space before writing anything, turns on Proton for the game and waits while that game is running on the Deck.
+Send to Deck streams the game folder over the same SSH link, with a fast cipher and no compression, so the WiFi is the only limit. Small files travel together in one tar stream and big ones on their own into a part file that is renamed only once it is complete, so the Deck never sees half a file. Fit compares sizes and times on both sides, so it sends only what changed and a copy that stopped half way resumes from where it was. When it resumes a big file it sends the last few megabytes again too, in case the Deck lost power before it saved them. Every file it sends is then checked with a SHA-256 checksum on both sides, worked out on the PC while the bytes go out, and anything that didn't arrive intact is sent again. It checks the free space before writing anything, turns on Proton for the game and waits while that game is running on the Deck.
 
 Before Fit removes anything it keeps a copy, so Undo puts things back exactly as they were. Passwords stay in Windows Credential Manager and never touch a file. When you close the window, Fit is gone. Nothing keeps running in the background.
 
@@ -89,7 +89,7 @@ One click adds a game to Vibepollo, so you can play it anywhere with Moonlight.
 <img src="docs/media/features/streaming.png" width="800" alt="A game page showing where the game is available">
 
 **Send to Deck.**
-Want to play without the PC? Send a game from your games folder to the Deck and it plays right there, with Proton. Fit checks the free space first, only sends what changed, and keeps the copy up to date whenever the game changes on your PC. If the WiFi drops, the Deck sleeps or you close Fit, nothing is lost and it picks up where it stopped.
+Want to play without the PC? Send a game from your games folder to the Deck and it plays right there, with Proton. Fit checks the free space first, only sends what changed, and keeps the copy up to date whenever the game changes on your PC. If the WiFi drops, the Deck sleeps or you close Fit, nothing is lost and it picks up where it stopped. Every file is checked when it lands, and **Verify** compares the whole copy with your PC whenever you want and repairs anything that got damaged.
 
 **Steam Deck sync you can watch.**
 Fit puts your PC games into the Deck's own library and shows every step, with a plain reason if one fails. For easy SSH, use [SSH Toggle for Decky](https://github.com/eduvhc/decky-ssh-toggle).

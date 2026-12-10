@@ -4,9 +4,11 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-10
+
 ### Added
 
-- **Send to Deck**: copy a game from your games folder to the Deck so it plays there without the PC, with Proton turned on for it. Fit checks the free space first, sends only what changed, keeps the copy up to date when the game changes on the PC, and shows the progress live. A copy cut short by a dropped link, a sleeping Deck, Fit closing or the PC shutting down resumes where it stopped, and big files are only renamed into place once they are complete.
+- **Send to Deck**: copy a game from your games folder to the Deck so it plays there without the PC, with Proton turned on for it. Fit checks the free space first, sends only what changed, keeps the copy up to date when the game changes on the PC, and shows the progress live. A copy cut short by a dropped link, a sleeping Deck, Fit closing or the PC shutting down resumes where it stopped, and big files are only renamed into place once they are complete. Every file sent is checked by SHA-256 and sent again if it did not arrive intact, and **Verify** compares the whole copy with the PC and repairs damage. Tested against a real Deck with a chaos run (`scripts\deck-chaos.ps1`): dropped links, power cuts, Stop, Fit closing, a running game and silent damage.
 - Links to [SSH Toggle for Decky](https://github.com/eduvhc/decky-ssh-toggle), the easiest way to switch the Deck's SSH on and off, from **Set up connection**, the troubleshooter and the Steam Deck guide, plus a tip on the Steam Deck settings page that stays closed once you close it.
 - One search box for games and settings, grouped, with the keyboard.
 - Sign in to the Deck with its password, kept only in Windows Credential Manager, or with Fit's own key. **Set up connection** guides you, finds the Deck, and asks before trusting a Deck whose key changed.
@@ -57,5 +59,6 @@ First public release.
 - Safe uninstall to the Recycle Bin, with undo.
 - Live updates from your games folder, Steam and the Deck, with recent activity.
 
-[Unreleased]: https://github.com/eduvhc/fit-steam-importer/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/eduvhc/fit-steam-importer/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/eduvhc/fit-steam-importer/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/eduvhc/fit-steam-importer/releases/tag/v1.0.0
