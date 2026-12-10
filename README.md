@@ -31,7 +31,9 @@ Games from other stores, launchers or plain folders don't show up in Steam, in y
 
 There are great open source tools around this problem, and you might already use one. Fit isn't competing with anyone, and it's not trying to replace any of them. It does one small job and then gets out of your way.
 
-Fit is not a launcher. You don't play from it and it doesn't need to stay open. Open it when you got a new game or want to sync, let it put everything where it belongs, then close it. Your games keep launching from Steam, from Moonlight or from the Deck the way they always did.
+Here's how I use it myself. I only open Fit when I add new games. I drop the game in my folder, open Fit, it puts the game in Steam, sets up streaming and sends it to my Deck, and I close it. Then I forget it exists until the next game. That's the whole idea.
+
+You probably already have a setup you like, and you put time into it. Fit respects that. It isn't a launcher, you don't play from it and it doesn't sit in your tray. Your games keep launching from Steam, from Moonlight or from the Deck exactly the way you're used to. Fit just saves you the boring part, so you get more time actually playing.
 
 It's also not tied to one place. Fit starts from a plain folder of games, so it doesn't care which store or launcher a game came from. Steam, your streaming host and the Deck are just three places it keeps in step. So it isn't really comparable to a full library app like Playnite or to a plugin that lives on the Deck. It sits next to them.
 
