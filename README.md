@@ -33,9 +33,9 @@ There are great open source tools around this problem, and you might already use
 
 Here's how I use it myself. I only open Fit when I add new games. I drop the game in my folder, open Fit, it puts the game in Steam, sets up streaming and sends it to my Deck, and I close it. Then I forget it exists until the next game. That's the whole idea.
 
-You probably already have a setup you like, and you put time into it. Fit respects that. It isn't a launcher, you don't play from it and it doesn't sit in your tray. Your games keep launching from Steam, from Moonlight or from the Deck exactly the way you're used to. Fit just saves you the boring part, so you get more time actually playing.
+You probably already have a setup you like, and you put time into it. Fit respects that. It isn't a launcher, you don't play from it and it doesn't sit in your tray. Your games keep launching from Steam, from [Moonlight](https://github.com/moonlight-stream/moonlight-qt) or from the Deck exactly the way you're used to. Fit just saves you the boring part, so you get more time actually playing.
 
-It's also not tied to one place. Fit starts from a plain folder of games, so it doesn't care which store or launcher a game came from. Steam, your streaming host and the Deck are just three places it keeps in step. So it isn't really comparable to a full library app like Playnite or to a plugin that lives on the Deck. It sits next to them.
+It's also not tied to one place. Fit starts from a plain folder of games, so it doesn't care which store or launcher a game came from. Steam, your streaming host and the Deck are just three places it keeps in step. So it isn't really comparable to a full library app like [Playnite](https://github.com/JosefNemec/Playnite) or to a plugin that lives on the Deck. It sits next to them.
 
 | | Fit | [Playnite](https://github.com/JosefNemec/Playnite) | [Steam ROM Manager](https://github.com/SteamGridDB/steam-rom-manager) | [BoilR](https://github.com/PhilipK/BoilR) | [Heroic](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher) | [Decky](https://github.com/SteamDeckHomebrew/decky-loader) plugins |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -61,11 +61,11 @@ If any of that is a deal breaker, the tools above are excellent and you should u
 
 ### How it works
 
-Fit is a small Rust app built with Tauri 2, with a plain JavaScript interface and no framework. It uses the WebView2 that is already part of Windows, so the installer stays tiny. Updates come through the Tauri updater and are checked against a signing key before they install.
+Fit is a small Rust app built with [Tauri 2](https://github.com/tauri-apps/tauri), with a plain JavaScript interface and no framework. It uses the WebView2 that is already part of Windows, so the installer stays tiny. Updates come through the Tauri updater and are checked against a signing key before they install.
 
-When you add a game, Fit writes a shortcut into Steam's own shortcuts.vdf, the binary file Steam keeps for games that aren't from its store. Each shortcut gets a stable app ID, so the artwork lands in Steam's grid folder under the right name and survives a rescan. Covers come from Steam's local cache first, then the Steam CDN, then SteamGridDB if you give Fit a key. Every image is checked, so grey placeholders and wrong shapes never get through. Covers are saved as 600x900 PNG files under 1 MB, which is what Steam and Moonlight show best.
+When you add a game, Fit writes a shortcut into Steam's own shortcuts.vdf, the binary file Steam keeps for games that aren't from its store. Each shortcut gets a stable app ID, so the artwork lands in Steam's grid folder under the right name and survives a rescan. Covers come from Steam's local cache first, then the Steam CDN, then [SteamGridDB](https://www.steamgriddb.com) if you give Fit a key. Every image is checked, so grey placeholders and wrong shapes never get through. Covers are saved as 600x900 PNG files under 1 MB, which is what Steam and Moonlight show best.
 
-For streaming, Fit talks to Vibepollo's web API on your own PC, the same one Vibepollo's web page uses. That means no admin prompt and no service restart.
+For streaming, Fit talks to the web API of [Vibepollo](https://github.com/Nonary/Vibepollo) on your own PC, the same one Vibepollo's web page uses. That means no admin prompt and no service restart.
 
 For the Deck, Fit connects over SSH, reads what's already there, plans the changes and only then writes the shortcuts, artwork and collections into the Deck's Steam. Before it touches anything it asks the Deck whether a game is running, and if one is it waits and tries again later. Steam on the Deck is only restarted when nothing is playing.
 
