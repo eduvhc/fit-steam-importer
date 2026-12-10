@@ -14,7 +14,7 @@
 use crate::{Result, Text};
 use std::{
     collections::BTreeMap,
-    io::{Read, Seek, SeekFrom, Write},
+    io::{Read, Write},
     path::Path,
 };
 
@@ -201,6 +201,35 @@ pub trait Deck {
     fn hashes(&self, game: &str, rels: &[String]) -> Result<BTreeMap<String, String>>;
 }
 
+/// SHA-256 by path, worked out on the PC while the files were sent.
+pub type Hashes = BTreeMap<String, String>;
+
+/// Reads through and keeps the SHA-256 of what passed.
+struct Hashing<R> {
+    inner: R,
+    hasher: sha2::Sha256,
+}
+
+impl<R: Read> Read for Hashing<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        use sha2::Digest;
+        let read = self.inner.read(buffer)?;
+        self.hasher.update(&buffer[..read]);
+        Ok(read)
+    }
+}
+
+impl<R> Hashing<R> {
+    fn new(inner: R) -> Self {
+        use sha2::Digest;
+        Self { inner, hasher: sha2::Sha256::new() }
+    }
+    fn hex(self) -> String {
+        use sha2::Digest;
+        hex(&self.hasher.finalize())
+    }
+}
+
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes.iter().fold(String::with_capacity(bytes.len() * 2), |mut out, byte| {
@@ -227,12 +256,13 @@ pub fn hash_file(path: &Path) -> Result<String> {
 
 /// Compares files on the Deck with the PC by SHA-256, hashing both sides at once, and deletes the ones
 /// that differ on the Deck so the next send replaces them. Returns the paths that differed.
-pub fn verify(deck: &dyn Deck, dir: &Path, game: &str, rels: &[String]) -> Result<Vec<String>> {
+pub fn verify(deck: &dyn Deck, dir: &Path, game: &str, rels: &[String], known: &Hashes) -> Result<Vec<String>> {
     if rels.is_empty() {
         return Ok(Vec::new());
     }
     let (remote, local) = std::thread::scope(|scope| {
-        let local = scope.spawn(|| rels.iter().map(|rel| hash_file(&dir.join(rel)).map(|hash| (rel.clone(), hash))).collect::<Result<BTreeMap<_, _>>>());
+        let local = scope
+            .spawn(|| rels.iter().map(|rel| known.get(rel).map_or_else(|| hash_file(&dir.join(rel)), |hash| Ok(hash.clone())).map(|hash| (rel.clone(), hash))).collect::<Result<BTreeMap<_, _>>>());
         let remote = deck.hashes(game, rels);
         (remote, local.join().unwrap_or_else(|_| Err("Hashing on the PC stopped.".into())))
     });
@@ -261,9 +291,13 @@ pub fn send(deck: &dyn Deck, dir: &Path, game: &str, title: &str, remote: &Remot
         if attempt == 0 {
             check_space(&plan, deck.free()?, title)?;
         }
-        sent += transfer(deck, dir, game, &local, &plan, tick)?;
+        let started = std::time::Instant::now();
+        let (bytes, known) = transfer(deck, dir, game, &local, &plan, tick)?;
+        sent += bytes;
+        let sending = started.elapsed();
         let rels: Vec<String> = plan.small.iter().cloned().chain(plan.big.iter().map(|(rel, _)| rel.clone())).collect();
-        let bad = verify(deck, dir, game, &rels)?;
+        let bad = verify(deck, dir, game, &rels, &known)?;
+        tracing::info!(game, bytes, sending_ms = sending.as_millis() as u64, checking_ms = started.elapsed().checked_sub(sending).unwrap().as_millis() as u64, "Send to Deck: sent and checked");
         if bad.is_empty() {
             return Ok(sent);
         }
@@ -276,12 +310,13 @@ pub fn send(deck: &dyn Deck, dir: &Path, game: &str, title: &str, remote: &Remot
 /// Progress while sending: bytes done of bytes to send. Returns an error to stop (cancel).
 pub type Tick<'a> = &'a mut dyn FnMut(u64, u64) -> Result<()>;
 
-fn transfer(deck: &dyn Deck, dir: &Path, game: &str, local: &Manifest, plan: &Plan, tick: Tick) -> Result<u64> {
+fn transfer(deck: &dyn Deck, dir: &Path, game: &str, local: &Manifest, plan: &Plan, tick: Tick) -> Result<(u64, Hashes)> {
     if !plan.delete.is_empty() {
         deck.delete(game, &plan.delete)?;
     }
     let total = plan.to_send;
     let mut sent = 0u64;
+    let mut known = Hashes::new();
     if !plan.small.is_empty() {
         deck.untar(game, &mut |out| {
             let mut builder = tar::Builder::new(out);
@@ -294,8 +329,10 @@ fn transfer(deck: &dyn Deck, dir: &Path, game: &str, local: &Manifest, plan: &Pl
                 header.set_mtime(u64::try_from(mtime(&meta)).unwrap_or(0));
                 header.set_mode(0o644);
                 header.set_entry_type(tar::EntryType::Regular);
-                let reader = Counted { inner: file.take(meta.len()), sent: &mut sent, total, tick: &mut *tick, last: 0 };
+                let mut hashing = Hashing::new(file.take(meta.len()));
+                let reader = Counted { inner: &mut hashing, sent: &mut sent, total, tick: &mut *tick, last: 0 };
                 builder.append_data(&mut header, rel, reader).map_err(|error| io_error(error, &path))?;
+                known.insert(rel.clone(), hashing.hex());
             }
             builder.finish().map_err(|error| io_error(error, dir))?;
             Ok(())
@@ -309,8 +346,13 @@ fn transfer(deck: &dyn Deck, dir: &Path, game: &str, local: &Manifest, plan: &Pl
             if file.metadata().text()?.len() != entry.size {
                 return Err(format!("{rel} changed while it was being copied. It is sent again next time.").into());
             }
-            file.seek(SeekFrom::Start(*offset)).text()?;
-            let mut reader = Counted { inner: file.take(entry.size - offset), sent: &mut sent, total, tick: &mut *tick, last: 0 };
+            // The part already on the Deck is hashed from the PC copy, at disk speed, so the
+            // whole file's checksum is ready when the last byte is sent.
+            let mut hashing = Hashing::new((&mut file).take(*offset));
+            std::io::copy(&mut hashing, &mut std::io::sink()).map_err(|error| io_error(error, &path))?;
+            let hasher = hashing.hasher;
+            let mut hashing = Hashing { inner: (&mut file).take(entry.size - offset), hasher };
+            let mut reader = Counted { inner: &mut hashing, sent: &mut sent, total, tick: &mut *tick, last: 0 };
             let mut buffer = vec![0u8; CHUNK];
             loop {
                 let read = reader.read(&mut buffer).map_err(|error| io_error(error, &path))?;
@@ -319,11 +361,12 @@ fn transfer(deck: &dyn Deck, dir: &Path, game: &str, local: &Manifest, plan: &Pl
                 }
                 out.write_all(&buffer[..read]).map_err(|error| io_error(error, &path))?;
             }
+            known.insert(rel.clone(), hashing.hex());
             Ok(())
         })?;
     }
     tick(total, total)?;
-    Ok(sent)
+    Ok((sent, known))
 }
 
 fn io_error(error: std::io::Error, path: &Path) -> crate::AppError {
@@ -452,7 +495,13 @@ pub struct CopyState {
 
 /// The Deck over ssh, through the same connection as the Deck sync.
 pub struct SshRemote<'a> {
-    pub files: &'a dyn crate::deck::Files,
+    files: &'a dyn crate::deck::Files,
+}
+
+impl<'a> SshRemote<'a> {
+    pub fn new(files: &'a dyn crate::deck::Files) -> Self {
+        Self { files }
+    }
 }
 
 fn dir_of(game: &str) -> String {
@@ -488,7 +537,7 @@ impl Deck for SshRemote<'_> {
     }
 
     fn untar(&self, game: &str, feed: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<()> {
-        self.files.stream(&format!("d={}; mkdir -p \"$d\" && tar -x -f - -C \"$d\" --no-same-owner --no-same-permissions", dir_of(game)), feed).map(|_| ())
+        self.files.stream(&format!("set -o pipefail; d={}; mkdir -p \"$d\" && tar -x -f - -C \"$d\" --no-same-owner --no-same-permissions", dir_of(game)), feed).map(|_| ())
     }
 
     fn append(&self, game: &str, rel: &str, offset: u64, entry: Entry, feed: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<()> {
@@ -749,7 +798,7 @@ mod tests {
         send_all(&deck, &dir).unwrap();
         // Same size and time, different content: the quick check cannot see it, the checksum can.
         deck.files.borrow_mut().get_mut("Hades/Content/a.pak").unwrap().0[10] ^= 0xff;
-        let bad = verify(&deck, &dir, "Hades", &["Content/a.pak".into(), "Hades.exe".into()]).unwrap();
+        let bad = verify(&deck, &dir, "Hades", &["Content/a.pak".into(), "Hades.exe".into()], &Hashes::new()).unwrap();
         assert_eq!(bad, vec!["Content/a.pak".to_owned()]);
         assert!(!deck.files.borrow().contains_key("Hades/Content/a.pak"), "the damaged file is removed so it is sent again");
         send_all(&deck, &dir).unwrap();

@@ -83,7 +83,7 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
     let result = (|| -> Result<Vec<String>> {
         let backend = Backend::real()?;
         let files = deck_files(&backend)?;
-        let remote = SshRemote { files: files.as_ref() };
+        let remote = SshRemote::new(files.as_ref());
         let listing = deck_copy::parse_listing(&remote.listing()?);
         let free = remote.free()?;
         let mut behind = Vec::new();
@@ -214,7 +214,7 @@ pub fn start_send(shared: Shared, dir: PathBuf, keys: Vec<String>) -> Result<()>
 fn send_one(shared: &Shared, source: &Source, name: &str) -> Result<bool> {
     let backend = Backend::real()?;
     let files = deck_files(&backend)?;
-    let remote = SshRemote { files: files.as_ref() };
+    let remote = SshRemote::new(files.as_ref());
     let home = remote.home()?;
     let user = deck::user_id(files.as_ref())?;
     let wanted = deck_copy::shortcut(&home, name, &source.title, &source.exe, &source.start, &source.args, COLLECTION);
@@ -337,9 +337,9 @@ pub fn verify_all(shared: &Shared, dir: &Path, key: &str) -> Result<usize> {
         let _active = steps::Active::claim()?;
         let backend = Backend::real()?;
         let files = deck_files(&backend)?;
-        let remote = SshRemote { files: files.as_ref() };
+        let remote = SshRemote::new(files.as_ref());
         let rels: Vec<String> = deck_copy::local(&game.folder)?.into_keys().collect();
-        deck_copy::verify(&remote, &game.folder, &name, &rels)
+        deck_copy::verify(&remote, &game.folder, &name, &rels, &deck_copy::Hashes::new())
     })();
     match result {
         Ok(bad) if bad.is_empty() => {
@@ -370,7 +370,7 @@ pub fn remove(shared: &Shared, dir: &Path, key: &str) -> Result<()> {
     let name = list.get(key).cloned().ok_or("This game has no copy on the Deck.")?;
     let backend = Backend::real()?;
     let files = deck_files(&backend)?;
-    let remote = SshRemote { files: files.as_ref() };
+    let remote = SshRemote::new(files.as_ref());
     let home = remote.home()?;
     let user = deck::user_id(files.as_ref())?;
     let title = game_of(shared, key).map_or_else(|| name.clone(), |game| game.name);
