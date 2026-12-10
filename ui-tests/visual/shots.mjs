@@ -6,6 +6,7 @@ import { audit, axeFindings, base, checkLayout, chromium, hoverOut, hoverPairs, 
 import zoom from "./screens/zoom.mjs";
 import perf from "./perf.mjs";
 import attention from "./screens/attention.mjs";
+import deckCopy from "./screens/deck-copy.mjs";
 import alignment from "./screens/alignment.mjs";
 import home from "./screens/home.mjs";
 import gameAndSettings from "./screens/game-and-settings.mjs";
@@ -39,6 +40,7 @@ for (const [width, height] of sizes) {
 }
 await zoom({ browser });
 await attention({ browser });
+await deckCopy({ browser });
 await alignment({ browser });
 await perf({ browser });
 problems.push(...axeFindings.values());

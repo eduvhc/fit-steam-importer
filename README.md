@@ -28,7 +28,7 @@ You probably already have a setup you like, and you put time into it. Fit respec
 
 It's also not tied to one place. Fit starts from a plain folder of games, so it doesn't care which store or launcher a game came from. Steam, your streaming host and the Deck are just three places it keeps in step. So it isn't really comparable to a full library app like [Playnite](https://github.com/JosefNemec/Playnite) or to a plugin that lives on the Deck. It sits next to them.
 
-So take the table below with a grain of salt. Some of these comparisons honestly don't make much sense, because these tools solve different problems. A plugin like [SteamGridDB for Decky](https://github.com/SteamGridDB/decky-steamgriddb) changes artwork right on the Deck, while Fit sends whole games there from your PC. You can happily use both. There are also Decky plugins that bring whole libraries and launchers to the Deck itself. [Junk Store](https://github.com/ebenbruyns/junkstore) lets you browse and play your Epic and GOG games right in Game Mode, and [NonSteamLaunchers](https://github.com/moraroy/NonSteamLaunchersDecky) installs launchers like Epic, GOG, EA and Battle.net on the Deck and adds their games to Steam. Those are great if you want everything installed on the Deck. Fit is for games that live on your PC, and you either stream them or send them over. The table is just here to help you see where each one fits.
+So take the table below with a grain of salt. Some of these comparisons honestly don't make much sense, because these tools solve different problems. A plugin like [SteamGridDB for Decky](https://github.com/SteamGridDB/decky-steamgriddb) changes artwork right on the Deck, while Fit sends whole games there from your PC. You can happily use both. There are also Decky plugins that bring whole libraries and launchers to the Deck itself. [Junk Store](https://github.com/ebenbruyns/junkstore) lets you browse and play your Epic and GOG games right in Game Mode, and [NonSteamLaunchers](https://github.com/moraroy/NonSteamLaunchersDecky) installs launchers like Epic, GOG, EA and Battle.net on the Deck and adds their games to Steam. [Unifideck](https://github.com/mubaraknumann/unifideck) goes even further and brings Steam, Epic, GOG, Amazon, Ubisoft and Xbox Cloud games together into one library on the Deck. Those are great if you want everything installed on the Deck. Fit is for games that live on your PC, and you either stream them or send them over with Send to Deck. The table is just here to help you see where each one fits.
 
 | | Fit | [Playnite](https://github.com/JosefNemec/Playnite) | [Steam ROM Manager](https://github.com/SteamGridDB/steam-rom-manager) | [BoilR](https://github.com/PhilipK/BoilR) | [Heroic](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher) | [Decky](https://github.com/SteamDeckHomebrew/decky-loader) plugins |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -62,6 +62,8 @@ For streaming, Fit talks to the web API of [Vibepollo](https://github.com/Nonary
 
 For the Deck, Fit connects over SSH, reads what's already there, plans the changes and only then writes the shortcuts, artwork and collections into the Deck's Steam. Before it touches anything it asks the Deck whether a game is running, and if one is it waits and tries again later. Steam on the Deck is only restarted when nothing is playing.
 
+Send to Deck streams the game folder over the same SSH link, with a fast cipher and no compression, so the WiFi is the only limit. Small files travel together in one tar stream and big ones on their own into a part file that is renamed only once it is complete, so the Deck never sees half a file. Fit compares sizes and times on both sides, so it sends only what changed and a copy that stopped half way resumes from where it was. When it resumes a big file it sends the last few megabytes again too, in case the Deck lost power before it saved them. It checks the free space before writing anything, turns on Proton for the game and waits while that game is running on the Deck.
+
 Before Fit removes anything it keeps a copy, so Undo puts things back exactly as they were. Passwords stay in Windows Credential Manager and never touch a file. When you close the window, Fit is gone. Nothing keeps running in the background.
 
 ## Download
@@ -85,6 +87,9 @@ Your Steam games and every other game on your PC sit in one grid of covers, and 
 One click adds a game to Vibepollo, so you can play it anywhere with Moonlight.
 
 <img src="docs/media/features/streaming.png" width="800" alt="A game page showing where the game is available">
+
+**Send to Deck.**
+Want to play without the PC? Send a game from your games folder to the Deck and it plays right there, with Proton. Fit checks the free space first, only sends what changed, and keeps the copy up to date whenever the game changes on your PC. If the WiFi drops, the Deck sleeps or you close Fit, nothing is lost and it picks up where it stopped.
 
 **Steam Deck sync you can watch.**
 Fit puts your PC games into the Deck's own library and shows every step, with a plain reason if one fails. For easy SSH, use [SSH Toggle for Decky](https://github.com/eduvhc/decky-ssh-toggle).

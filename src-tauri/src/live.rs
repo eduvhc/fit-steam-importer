@@ -165,6 +165,7 @@ pub fn view(running: &Running) -> Snapshot {
     for game in &mut view.games {
         game.deck = on_deck(&running.deck, &game.key());
         game.deck_excluded = excluded.contains(&game.key()) || running.deck_skipped.contains(&game.key());
+        game.deck_copy = running.copies.get(&game.key()).cloned();
     }
     view
 }
@@ -409,6 +410,7 @@ pub fn start(app: tauri::AppHandle) {
         let mut probe = Probe::default();
         let mut presence = Presence::default();
         let mut auto = AutoSync::default();
+        let mut copies_checked: Option<Instant> = None;
         loop {
             let settings = settings::current();
             let every = if window_visible(&app) { DECK_EVERY } else { HIDDEN_EVERY };
@@ -439,10 +441,36 @@ pub fn start(app: tauri::AppHandle) {
                 if auto.observe(online, changed) {
                     auto.deferred = try_auto_sync(&app, &shared);
                 }
+                watch_copies(&app, &shared, online, changed, &mut copies_checked, every);
             }
             thread::sleep(Duration::from_millis(500));
         }
     });
+}
+
+/// Copies on the Deck (Send to Deck) are checked when the Deck comes online and then every
+/// [`COPIES_EVERY`] (three times as long while the window is hidden), so the window always shows
+/// whether each copy is in step. Copies that are behind are sent when automatic Deck updates are on,
+/// which also resumes a copy cut short by a dropped link or by Fit closing.
+pub const COPIES_EVERY: Duration = Duration::from_secs(30);
+
+fn watch_copies(app: &tauri::AppHandle, shared: &Shared, online: bool, changed: bool, last: &mut Option<Instant>, every: Duration) {
+    if !online {
+        if changed {
+            copies::offline(shared, "The Deck is offline. The copy is checked again when it is back.");
+        }
+        *last = None;
+        return;
+    }
+    let period = if every == DECK_EVERY { COPIES_EVERY } else { COPIES_EVERY * 3 };
+    if last.is_some_and(|at| at.elapsed() < period) || copies::sending() {
+        return;
+    }
+    *last = Some(Instant::now());
+    let Ok(dir) = app.path().app_local_data_dir() else { return };
+    let resume = auto_sync_allowed(&settings::current());
+    let shared = shared.clone();
+    thread::spawn(move || copies::check(&shared, &dir, resume));
 }
 
 #[derive(Default)]

@@ -31,6 +31,12 @@ export const commands = {
 	deckLastRun: (options?: InvokeOptions) => __TAURI_INVOKE<Run | null>("deck_last_run", undefined, options),
 	deckSync: (remove: boolean, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_sync", { remove }, options),
 	deckWatchRuns: (runs: Channel<Event>, options?: InvokeOptions) => __TAURI_INVOKE<void>("deck_watch_runs", { runs }, options),
+	/** Send to Deck: copies a game to the Deck in the background and keeps the copy in step. */
+	deckCopySend: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_copy_send", { key }, options),
+	/** Deletes a game's copy from the Deck. */
+	deckCopyRemove: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_copy_remove", { key }, options),
+	/** Checks every copy against the Deck now. */
+	deckCopyCheck: (options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_copy_check", undefined, options),
 	deckSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeckSignIn>("deck_sign_in", undefined, options),
 	/** Saves the password in Windows Credential Manager only, and signs in with it from now on. */
 	deckSavePassword: (password: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_save_password", { password }, options),
@@ -234,6 +240,20 @@ export type CollectionsView = {
 	collections: CollectionView[],
 };
 
+/**  How a game's copy stands, as the window shows it. */
+export type CopyState = {
+	/**  `checking`, `synced`, `outdated`, `copying`, `waiting` (Deck offline or a game runs), `failed` or `missing` (gone from the PC). */
+	state: string,
+	/**  Bytes on the Deck once finished. */
+	total: number,
+	/**  Bytes still to send, or sent so far while copying. */
+	pending: number,
+	done: number,
+	/**  Free space on the Deck at the last check. */
+	free: number,
+	note: string,
+};
+
 /**  How Fit signs in to the Deck. */
 export type DeckAuth = "agent" | "password" | "key";
 
@@ -302,6 +322,8 @@ export type Game = {
 	cover_issue?: string | null,
 	deck: boolean,
 	deck_excluded: boolean,
+	/**  The game's copy on the Deck (Send to Deck), when it has one. */
+	deck_copy?: CopyState | null,
 };
 
 /**  Which game a command is about, as the window sends it. */

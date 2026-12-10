@@ -422,6 +422,35 @@ fn report_sync(
     }
 }
 
+fn data_dir(state: &Shared) -> Result<PathBuf> {
+    state.lock().text()?.data_dir.clone().ok_or_else(|| "The app data folder is not ready.".into())
+}
+
+/// Send to Deck: copies a game to the Deck in the background and keeps the copy in step.
+#[tauri::command]
+pub(crate) fn deck_copy_send(key: String, state: State<'_, Shared>) -> Result<()> {
+    let shared = state.inner().clone();
+    copies::start_send(shared.clone(), data_dir(&shared)?, vec![key])
+}
+
+/// Deletes a game's copy from the Deck.
+#[tauri::command]
+pub(crate) async fn deck_copy_remove(key: String, state: State<'_, Shared>) -> Result<()> {
+    let shared = state.inner().clone();
+    blocking(move || copies::remove(&shared, &data_dir(&shared)?, &key)).await
+}
+
+/// Checks every copy against the Deck now.
+#[tauri::command]
+pub(crate) async fn deck_copy_check(state: State<'_, Shared>) -> Result<()> {
+    let shared = state.inner().clone();
+    blocking(move || {
+        copies::check(&shared, &data_dir(&shared)?, false);
+        Ok(())
+    })
+    .await
+}
+
 /// This area's commands, routed here by their name prefix (see `commands::handler`).
 pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
@@ -432,6 +461,9 @@ pub(crate) fn handler() -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + '
         deck_last_run,
         deck_sync,
         deck_watch_runs,
+        deck_copy_send,
+        deck_copy_remove,
+        deck_copy_check,
         super::deck_setup::deck_sign_in,
         super::deck_setup::deck_save_password,
         super::deck_setup::deck_forget_password,

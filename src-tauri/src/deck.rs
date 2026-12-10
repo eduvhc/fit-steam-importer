@@ -21,7 +21,7 @@ pub enum Node {
     Int(u32),
 }
 
-type Fields = Vec<(String, Node)>;
+pub type Fields = Vec<(String, Node)>;
 
 fn text(bytes: &[u8], pos: &mut usize) -> Result<String> {
     let end = bytes[*pos..].iter().position(|byte| *byte == 0).ok_or("shortcuts.vdf is truncated.")?;
@@ -307,9 +307,13 @@ pub trait Files {
     fn read(&self, path: &str) -> Result<Option<Vec<u8>>>;
     fn write(&self, path: &str, bytes: &[u8]) -> Result<()>;
     fn shell(&self, script: &str) -> Result<String>;
+    /// Runs a script with `feed` writing its standard input as a stream, for data too big to hold in memory.
+    fn stream(&self, _script: &str, _feed: &mut dyn FnMut(&mut dyn std::io::Write) -> Result<()>) -> Result<String> {
+        Err("Copying games is not available on this connection.".into())
+    }
 }
 
-fn sh(path: &str) -> String {
+pub fn sh(path: &str) -> String {
     format!("\"$HOME\"/'{}'", path.replace('\'', "'\\''"))
 }
 
@@ -346,6 +350,10 @@ impl Files for Ssh {
 
     fn shell(&self, script: &str) -> Result<String> {
         self.call(script, &[]).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn stream(&self, script: &str, feed: &mut dyn FnMut(&mut dyn std::io::Write) -> Result<()>) -> Result<String> {
+        self.connection.stream(script, feed).map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
     }
 }
 

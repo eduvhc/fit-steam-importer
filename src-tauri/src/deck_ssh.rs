@@ -167,6 +167,55 @@ impl Connection {
         }
         Err(explain(&String::from_utf8_lossy(&output.stderr), &self.auth, &self.host).into())
     }
+    /// Runs one shell command on the Deck and streams its standard input from `feed`, for game files.
+    /// There is no overall time limit (a copy can take an hour); a dead link is noticed by the
+    /// keep-alive within about 15 seconds. Fast ciphers and no compression keep the link saturated.
+    pub fn stream(&self, script: &str, feed: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<Vec<u8>> {
+        use std::io::Read;
+        let mut command = crate::steam::hidden("ssh.exe");
+        command.args(self.args()).args(["-o", "Compression=no", "-c", "aes128-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-ctr"]).arg(self.target()).arg(script);
+        for (key, value) in self.envs() {
+            command.env(key, value);
+        }
+        let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| format!("OpenSSH could not start: {error}"))?;
+        let drain = |pipe: Option<Box<dyn Read + Send>>| {
+            std::thread::spawn(move || {
+                let mut bytes = Vec::new();
+                if let Some(mut pipe) = pipe {
+                    let _ = pipe.read_to_end(&mut bytes);
+                }
+                bytes
+            })
+        };
+        let stdout = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
+        let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
+        let written = match child.stdin.take() {
+            Some(stdin) => {
+                let mut writer = std::io::BufWriter::with_capacity(1024 * 1024, stdin);
+                feed(&mut writer).and_then(|()| writer.flush().map_err(|error| error.to_string().into()))
+            }
+            None => Err("OpenSSH has no input.".into()),
+        };
+        if let Err(error) = &written
+            && error == crate::steps::CANCELLED
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            return written.map(|()| Vec::new());
+        }
+        let status = child.wait().map_err(|error| format!("OpenSSH stopped: {error}"))?;
+        let (out, err) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
+        if status.success() && written.is_ok() {
+            return Ok(out);
+        }
+        let stderr = String::from_utf8_lossy(&err);
+        if stderr.trim().is_empty()
+            && let Err(error) = written
+        {
+            return Err(format!("The copy to the Deck stopped: {error}").into());
+        }
+        Err(explain(&stderr, &self.auth, &self.host).into())
+    }
 }
 
 /// Turns ssh.exe's error output into one plain sentence. The raw message stays in brackets for Details.
@@ -193,7 +242,10 @@ pub fn explain(stderr: &str, auth: &Auth, host: &str) -> String {
             Auth::Agent => format!("The SSH agent did not provide a key for the Deck. Unlock Bitwarden and try again. ({error})"),
         };
     }
-    if has(&["connection reset", "connection closed", "kex_exchange_identification"]) {
+    if has(&["no space left on device"]) {
+        return format!("The Deck ran out of space. Free some space there and send the game again; what was already copied is kept. ({error})");
+    }
+    if has(&["connection reset", "connection closed", "kex_exchange_identification", "broken pipe"]) {
         return format!("The Deck closed the connection. Try again in a moment. ({error})");
     }
     format!("The Deck command failed: {error}")

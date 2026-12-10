@@ -42,6 +42,18 @@ Click **Sync now** on the Steam Deck card, or **Update the Deck now** in Ctrl+K.
 
 With **Sync the Deck automatically** on (the default), Fit updates the Deck by itself when it comes online and something has changed.
 
+## Send a game to the Deck
+
+Streaming needs the PC on. To play a game on the Deck by itself, open its page and choose **Send to Deck** under **Where it's available**. This works for games from your games folder; Steam games already install on the Deck through Steam.
+
+- Fit checks the Deck's free space first and keeps 1 GB spare. If there is not enough room, it says how much more it needs and writes nothing.
+- The game goes to **Games/Fit** in the Deck's home folder and shows in the **On the Deck** collection, with Proton turned on and the same artwork as its streaming shortcut.
+- The page shows the progress, speed and time left. **Stop** keeps what was sent.
+- Fit checks the copy every 30 seconds while the Deck is online. When the game changes on the PC it shows **Changed on the PC** with **Update now**, and with **Sync the Deck automatically** on it updates the copy by itself. Only the files that changed are sent.
+- If the WiFi drops, the Deck sleeps, you close Fit or the PC shuts down, nothing already sent is lost. Big files are written as a part file and only renamed when complete, so a game never starts with half a file, and the next send continues where it stopped.
+- Fit never updates a copy while that game is running on the Deck.
+- **Remove from Deck** deletes the copy and its shortcut and frees the space. The streaming shortcut stays.
+
 ## Keep a game off the Deck
 
 Open the game page, click **Remove…** and choose **Don't sync to Deck**. It disappears from the Deck on the next sync. **Settings → Steam Deck → Advanced → Excluded apps** lists everything you kept off, with **Restore**.

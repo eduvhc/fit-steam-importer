@@ -6,6 +6,7 @@ import { toast } from "./activity.js";
 import { glyph, attention } from "./status.js";
 import { availability, primaryAction, stepActions, STEP_STATUS } from "./home-model.js";
 import { openArtwork } from "./artwork.js";
+import { copyView } from "./deck-copy-model.js";
 import { invoke, byId, gameKey as key } from "./common.js";
 
 let artworkKey;
@@ -42,6 +43,7 @@ export function renderHeader(game, chosen, busy) {
   byId("availability").replaceChildren(...(game && !many ? availabilityRow(game) : []));
   byId("availability").closest(".availability-block").hidden = !game || many;
   const reason = game && !many ? attention(game) : null;
+  renderCopy(many ? null : game);
   renderAttention(game, reason);
   renderLocation(game);
   const targets = many ? chosen : game ? [game] : [];
@@ -206,6 +208,54 @@ async function runPrimary(action, game) {
       return;
     }
     await runManaged(action.id, game);
+  } catch (error) {
+    toast(game.name + " · " + String(error), "bad");
+  }
+}
+
+function renderCopy(game) {
+  const box = byId("deck-copy");
+  const view = copyView(game, { deckEnabled: !!settings().deckEnabled });
+  box.hidden = !view;
+  if (!view) return box.replaceChildren();
+  box.dataset.state = view.state;
+  const text = document.createElement("div");
+  text.className = "deck-copy-text";
+  const title = document.createElement("strong");
+  title.textContent = view.title;
+  const detail = document.createElement("span");
+  detail.textContent = view.detail;
+  text.append(title, detail);
+  const actions = document.createElement("div");
+  actions.className = "deck-copy-actions";
+  for (const action of view.actions) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = action.danger ? "text-button danger" : "secondary-button";
+    button.textContent = action.label;
+    button.onclick = () => runCopy(action.id, game);
+    actions.append(button);
+  }
+  const parts = [text, actions];
+  if (view.progress != null) {
+    const bar = document.createElement("progress");
+    bar.className = "deck-copy-bar";
+    bar.max = 1;
+    bar.value = view.progress;
+    bar.setAttribute("aria-label", view.title);
+    parts.push(bar);
+  }
+  box.replaceChildren(...parts);
+}
+
+async function runCopy(id, game) {
+  try {
+    if (id === "send") await invoke("deck_copy_send", { key: key(game) });
+    else if (id === "stop") await invoke("deck_cancel");
+    else if (id === "remove") {
+      toast("Removing " + game.name + " from the Deck…");
+      await invoke("deck_copy_remove", { key: key(game) });
+    }
   } catch (error) {
     toast(game.name + " · " + String(error), "bad");
   }

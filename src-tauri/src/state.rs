@@ -61,6 +61,9 @@ pub struct Game {
     pub cover_issue: Option<String>,
     pub deck: bool,
     pub deck_excluded: bool,
+    /// The game's copy on the Deck (Send to Deck), when it has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub deck_copy: Option<crate::deck_copy::CopyState>,
 }
 
 impl Game {
@@ -107,6 +110,7 @@ impl Game {
             cover_issue: None,
             deck: false,
             deck_excluded: false,
+            deck_copy: None,
         }
     }
 }
@@ -161,6 +165,8 @@ pub struct Running {
     pub read_only_job: bool,
     /// The finish-or-cancel question is on screen.
     pub asking_close: bool,
+    /// Copies on the Deck by game key (Send to Deck), updated live while they are checked or sent.
+    pub copies: std::collections::BTreeMap<String, crate::deck_copy::CopyState>,
 }
 
 /// What a close request does. Never "ignore": either close now or ask (once) to finish or cancel.
