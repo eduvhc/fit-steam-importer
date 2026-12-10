@@ -1,6 +1,6 @@
 # For developers
 
-This page is the technical reference: how Fit is built, every option, the command line, the tests and the build. For everyday use, start with [Getting started](getting-started.md).
+This page is the technical reference: how Fit is built, every option, the command line, the tests and the build. For everyday use, start with [Getting started](getting-started.md). Coding agents (and people in a hurry) can start with [AGENTS.md](../AGENTS.md): how to start, develop and release, and the traps.
 
 ## How it fits together
 
@@ -231,7 +231,7 @@ Game artwork is fetched at runtime from Steam. The app does not download, run, o
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs on every push and pull request to `main` as four parallel jobs, each running one group of the same script you run locally (`scripts	est.ps1 -CI -Only <group>`; with no `-Only` it runs everything):
+`.github/workflows/ci.yml` runs on every push and pull request to `main` as four parallel jobs, each running one group of the same script you run locally (`scripts\test.ps1 -CI -Only <group>`; with no `-Only` it runs everything):
 
 | Job | Runner | What |
 | --- | --- | --- |
@@ -248,7 +248,7 @@ Every action is pinned to a commit SHA with its version in a comment, workflows 
 
 ### Toolchain
 
-- **Rust**: `rust-toolchain.toml` pins the stable release (with rustfmt and clippy); rustup installs it on first use. Bump it after each stable release once `scripts	est.ps1` passes. Fit is built and tested only with that pinned toolchain; there is no separate MSRV policy (edition 2024 and let-chains need Rust 1.88 or newer).
+- **Rust**: `rust-toolchain.toml` pins the stable release (with rustfmt and clippy); rustup installs it on first use. Bump it after each stable release once `scripts\test.ps1` passes. Fit is built and tested only with that pinned toolchain; there is no separate MSRV policy (edition 2024 and let-chains need Rust 1.88 or newer).
 - **Formatting**: `src-tauri/rustfmt.toml` keeps lines up to 200 columns; run `cargo fmt` before committing.
 - **Node**: `.nvmrc` (the current LTS major) for the UI tests, `tsc` and the Tauri CLI.
 - **Tauri**: core, CLI and plugins (dialog, updater, process) are on the current 2.x releases.
@@ -280,14 +280,14 @@ Add it to GitHub once:
 
 ### Cutting a release
 
-1. Bump the version in both `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` (for example `1.0.1`), then run `scripts\test.ps1` so `Cargo.lock` picks up the new version.
-2. Commit and push to `main`, and wait for CI to pass.
+1. Move the **Unreleased** notes in CHANGELOG.md under the new version and date, and update the compare links at the bottom. Bump the version in both `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` (for example `1.0.1`), then run `cargo update --workspace` in `src-tauri` so `Cargo.lock` picks up the new version (the tests run with `--locked` and fail until it does), and `scripts\test.ps1`.
+2. Commit and push to `main`, and wait for CI to pass on that commit (`gh run watch <id> --exit-status`). Do not tag while it is red.
 3. Tag and push the tag:
 
        git tag v1.0.1
        git push origin v1.0.1
 
-4. When the Release workflow finishes, open **Releases** on GitHub, check the draft (installer, MSI, `.sig` files and `latest.json` are attached), edit the notes if you like, and click **Publish release**. Only a published release counts as `latest`, so installed copies see the update from that moment.
+4. When the Release workflow finishes, open **Releases** on GitHub, check the draft (installer, MSI, `.sig` files and `latest.json` are attached), edit the notes if you like, and click **Publish release** (or `gh release edit v1.0.1 --draft=false --latest`). Only a published release counts as `latest`, so installed copies see the update from that moment.
 
 ### Updates
 
@@ -320,7 +320,7 @@ The backend is the `fit` library in **src-tauri/src**; **main.rs** only chooses 
 - **Async rule**: the domain modules are synchronous (the CLI shares them) and use `reqwest::blocking`. A command that does disk, network or SSH work is `async` and runs that work through `crate::blocking` (Tauri's blocking pool); sync commands only do quick local work. A test enforces both (no `reqwest` in `commands/`, no async command without `blocking`). Deck and uninstall steps reach the window through one `Channel` it registers with `deck_watch_runs`; the live view stays on the `fit://delta` event. Failed sends are logged with `tracing`, not dropped.
 - **Settings file**: `settings.json` carries `version` (`settings::VERSION`). `settings::migrate` brings older files up one step at a time (a file without `version` is 0); a test loads a version 0 file. `deckAuth`, `sort` and `collectionOrder` are enums; an unknown stored value falls back to its default instead of resetting the whole file.
 - **App log**: `tracing` events from Fit's code (including every debug.log line and failed window sends) go to a daily `fit.<date>.log` in the logs folder next to crash.log, keeping a week. Report a problem attaches the newest one, redacted like the other logs.
-- **Typed IPC**: `commands/bindings.rs` feeds every command, the event payloads (`Delta`, `PresenceChange`, `DeckReachable`, Deck step events) and the event names to tauri-specta (pinned `=2.0.0-rc.30`, specta `=2.0.0-rc.29`), which writes **ui/bindings.ts**. A Rust test fails when the file is out of date; rewrite it with `FIT_WRITE_BINDINGS=1 cargo test bindings`. Errors are `AppError` (`{ kind, message }`). The window still calls commands through `invoke` in **ui/common.js**; the bindings are for type checking: `jsconfig.json` turns on `checkJs` and `strict`, and `tsc --noEmit` runs in `scripts	est.ps1` (and so in CI). Every model file and most views are checked against the bindings; the 15 larger views that still start with `// @ts-nocheck` (library, settings, the game menu and header, collections, activity, artwork and a few dialogs) are not yet, and removing that line opts a file in.
+- **Typed IPC**: `commands/bindings.rs` feeds every command, the event payloads (`Delta`, `PresenceChange`, `DeckReachable`, Deck step events) and the event names to tauri-specta (pinned `=2.0.0-rc.30`, specta `=2.0.0-rc.29`), which writes **ui/bindings.ts**. A Rust test fails when the file is out of date; rewrite it with `FIT_WRITE_BINDINGS=1 cargo test bindings`. Errors are `AppError` (`{ kind, message }`). The window still calls commands through `invoke` in **ui/common.js**; the bindings are for type checking: `jsconfig.json` turns on `checkJs` and `strict`, and `tsc --noEmit` runs in `scripts\test.ps1` (and so in CI). Every model file and most views are checked against the bindings; the 15 larger views that still start with `// @ts-nocheck` (library, settings, the game menu and header, collections, activity, artwork and a few dialogs) are not yet, and removing that line opts a file in.
 - The snapshot and live status reach the window in camelCase (`deckOnline`, `steamRunning`), the names the store uses, so there is no field map in **ui/store.js**.
 - Lints: edition 2024 with `clippy::pedantic` on (allowed exceptions are listed with a reason in Cargo.toml `[lints.clippy]`); `cargo clippy -- -D warnings` runs in the tests.
 - Domain modules without Tauri: **steam**, **catalog**, **artwork**, **covers**, **vibepollo**, **clients**, **collections**, **deck** (shortcuts.vdf, collections and the SSH transport), **steps** (the Deck step tracker and friendly errors), **deck_copy** (the Send to Deck engine: plan, transfer, checksums, the copy's shortcut), **copies** (Send to Deck state, the background checks and the send thread), **activity**, **history**, **launch**, **settings**, **credentials**, **system** (traits) and **fakes** (test doubles).
