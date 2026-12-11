@@ -4,6 +4,8 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
 ### Added
 
 - The Steam Deck no longer falls asleep while a game is copied to it. The lock ends by itself about two minutes after the copy stops, even if Fit or the PC stopped.
@@ -74,6 +76,7 @@ First public release.
 - Safe uninstall to the Recycle Bin, with undo.
 - Live updates from your games folder, Steam and the Deck, with recent activity.
 
-[Unreleased]: https://github.com/eduvhc/fit-steam-importer/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/eduvhc/fit-steam-importer/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/eduvhc/fit-steam-importer/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/eduvhc/fit-steam-importer/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/eduvhc/fit-steam-importer/releases/tag/v1.0.0
