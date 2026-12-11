@@ -4,6 +4,10 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ## [Unreleased]
 
+### Added
+
+- The Steam Deck no longer falls asleep while a game is copied to it. The lock ends by itself about two minutes after the copy stops, even if Fit or the PC stopped.
+
 ### Changed
 
 - **One tile per game on the Deck.** A game sent to the Deck no longer shows up twice. Once every file is there, its streaming tile plays the copy, and it goes back to streaming if the copy is stopped, breaks or is removed. **Settings → Steam Deck → Advanced → Copied games on the Deck** can keep a tile for each instead. A copy that isn't complete never has a tile.

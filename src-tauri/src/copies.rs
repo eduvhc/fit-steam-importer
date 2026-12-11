@@ -444,6 +444,11 @@ fn send_one(shared: &Shared, dir: &Path, source: &Source, name: &str) -> Result<
         }
     }
     let free = remote.free()?;
+    // The Deck stays awake while it copies; the lock ends by itself afterwards.
+    match files.shell(&deck_copy::keep_awake_script()) {
+        Ok(out) if out.trim() == "awake" => {}
+        Ok(_) | Err(_) => log(shared, "Could not keep the Deck awake while copying; if it sleeps, the copy continues when it wakes".to_owned()),
+    }
     let started = std::time::Instant::now();
     let mut last = std::time::Instant::now();
     let base = CopyState { free, ..get(shared, &source.key) };

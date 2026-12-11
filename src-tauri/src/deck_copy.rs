@@ -477,6 +477,19 @@ pub fn compat(config: &str, appid: u32) -> Option<String> {
     Some(format!("{}{entry}{}", &config[..=open], &config[open + 1..]))
 }
 
+/// Keeps the Deck from sleeping while Fit copies to it. A sleep lock over SSH needs a password, so
+/// the lock runs as a user service, which logind allows. It lasts while any command works in
+/// ~/Games/Fit, plus two minutes, so it ends by itself when the copy ends, Fit stops or the PC goes
+/// away, and never keeps the Deck awake for good. Starting it again while it runs does nothing.
+pub fn keep_awake_script() -> String {
+    // `[G]` keeps the watch from finding its own command line (see `deck::GAME_RUNNING`).
+    let watch = "idle=0; while [ $idle -lt 120 ]; do sleep 10; if pgrep -f '[G]ames/Fit/' >/dev/null; then idle=0; else idle=$((idle+10)); fi; done";
+    format!(
+        "systemctl --user is-active --quiet fit-copying || systemd-run --user --quiet --collect -u fit-copying systemd-inhibit --what=sleep:idle --who='Fit Steam Importer' --why='Copying a game from the PC' --mode=block sh -c {} >/dev/null 2>&1; systemctl --user is-active --quiet fit-copying && echo awake || echo no",
+        crate::deck::sh(watch)
+    )
+}
+
 /// How a copied game starts on the Deck: the fields its tile needs.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Launch {
@@ -1120,6 +1133,14 @@ mod tests {
         let on = compat(config, 2_147_483_999).unwrap();
         assert_eq!(uncompat(&on, 2_147_483_999).as_deref(), Some(config));
         assert_eq!(uncompat(config, 2_147_483_999), None);
+    }
+
+    #[test]
+    fn the_sleep_lock_ends_by_itself_and_never_watches_itself() {
+        let script = keep_awake_script();
+        assert!(script.contains("systemd-run --user") && script.contains("--what=sleep:idle"));
+        assert!(script.contains("-lt 120"), "it ends two minutes after the copy stops");
+        assert!(script.contains("[G]ames/Fit/") && !script.contains("'Games/Fit/"), "the watch must not match itself");
     }
 
     #[test]

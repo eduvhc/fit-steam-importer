@@ -56,6 +56,7 @@ Streaming needs the PC on. To play a game on the Deck by itself, open its page a
 - **Verify** (shown when the copy is up to date) reads the whole copy on the Deck and compares it with the PC. Damaged files are removed and sent again, and the page tells you how many there were. Use it if a game on the Deck crashes or behaves oddly.
 - Fit never updates a copy while that game is running on the Deck. The page says so and the copy is updated once the game closes.
 - While a copy is under way, a second **Send to Deck** and a Deck sync wait their turn; Fit does one Deck job at a time.
+- **The Deck stays awake while it copies.** Fit holds a sleep lock on the Deck that ends by itself about two minutes after the copy stops, even if Fit or the PC stopped. You can still put the Deck to sleep with the power button; the copy continues when it wakes.
 - **If Fit or the PC stops midway**, nothing is lost or left broken. A copy carries on from where it stopped (automatically when automatic Deck updates are on). While a copy that already played is being updated, its tile streams instead, so it never starts a half-updated game. A removal that stopped before deleting the files is finished the next time Fit reaches the Deck. Fit owns **Games/Fit**, so don't keep other folders there.
 - **Remove from Deck** asks first, then deletes the copy and frees the space. The game's tile streams again, or goes if the game does not stream.
 
