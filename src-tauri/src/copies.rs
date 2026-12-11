@@ -29,6 +29,33 @@ pub struct Kept {
     pub title: String,
     /// How the copy starts; set only while every file is on the Deck, so a tile never starts half a game.
     pub launch: Option<deck_copy::Launch>,
+    /// An update of a complete copy started and has not finished: some files may be new and some
+    /// old, so the copy does not play until the update is done, even after Fit or the PC stopped.
+    pub updating: bool,
+}
+
+/// Folders in ~/Games/Fit that no kept game owns: left when Fit stopped between forgetting a copy
+/// and deleting its files. Fit owns that folder, so they are removed.
+pub fn orphans<'a>(on_deck: impl Iterator<Item = &'a String>, list: &BTreeMap<String, Kept>) -> Vec<String> {
+    on_deck.filter(|name| !list.values().any(|kept| &kept.name == *name)).cloned().collect()
+}
+
+/// Whether a copy may play: every file is there and no update is half done.
+pub fn playable(complete: bool, updating: bool) -> bool {
+    complete && !updating
+}
+
+/// Deletes leftover folders (see `orphans`). Never while a send runs.
+fn clean_orphans(shared: &Shared, remote: &SshRemote, listing: &BTreeMap<String, deck_copy::Remote>, list: &BTreeMap<String, Kept>) {
+    if SENDING.load(Ordering::SeqCst) {
+        return;
+    }
+    for name in orphans(listing.keys(), list) {
+        match remote.remove_game(&name) {
+            Ok(()) => log(shared, format!("Removed {name} from the Deck: a copy Fit no longer keeps, left by an interrupted removal")),
+            Err(error) => log(shared, format!("Could not remove the leftover copy {name} from the Deck: {error}")),
+        }
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -219,6 +246,10 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
             && let Ok(files) = Backend::real().and_then(|backend| deck_files(&backend))
         {
             retile_if_needed(shared, files.as_ref(), &list, false);
+            let remote = SshRemote::new(files.as_ref());
+            if let Ok(bytes) = remote.listing() {
+                clean_orphans(shared, &remote, &deck_copy::parse_listing(&bytes), &list);
+            }
         }
         return;
     }
@@ -230,6 +261,7 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
         let files = deck_files(&backend)?;
         let remote = SshRemote::new(files.as_ref());
         let listing = deck_copy::parse_listing(&remote.listing()?);
+        clean_orphans(shared, &remote, &listing, &list);
         let free = remote.free()?;
         let home = remote.home()?;
         let mut behind = Vec::new();
@@ -249,9 +281,9 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
                     let plan = deck_copy::plan(&local, &on_deck);
                     let base = CopyState { total: plan.total, pending: plan.to_send, done: 0, free, ..CopyState::default() };
                     let complete = local.keys().all(|rel| on_deck.files.contains_key(rel)) && on_deck.parts.is_empty();
-                    // A complete copy plays, even an older version; a half copy never gets a tile.
-                    let launch = if complete { source(&game).ok().map(|source| deck_copy::launch(&home, name, &source.exe, &source.start, &source.args)) } else { None };
                     let kept = list.get_mut(key).expect("listed above");
+                    // A complete copy plays, even an older version; a half copy or half update never does.
+                    let launch = if playable(complete, kept.updating) { source(&game).ok().map(|source| deck_copy::launch(&home, name, &source.exe, &source.start, &source.args)) } else { None };
                     if kept.launch != launch || kept.title != game.name {
                         kept.launch = launch;
                         kept.title.clone_from(&game.name);
@@ -395,6 +427,22 @@ fn send_one(shared: &Shared, dir: &Path, source: &Source, name: &str) -> Result<
         return Ok(false);
     }
     let on_deck = deck_copy::parse_listing(&remote.listing()?).remove(name).unwrap_or_default();
+    // Before any file of a playable copy changes, its tile stops playing it, and that is saved
+    // first: if Fit or the PC stops halfway, the tile streams until the update is finished.
+    let local = deck_copy::local(&source.folder)?;
+    if !deck_copy::plan(&local, &on_deck).done() {
+        let mut list = wanted(dir);
+        if let Some(kept) = list.get_mut(&source.key)
+            && (kept.launch.is_some() || !kept.updating)
+        {
+            kept.updating = true;
+            let had_tile = kept.launch.take().is_some();
+            save(dir, &list)?;
+            if had_tile && retile(files.as_ref(), &home, &user, &list)? {
+                restart_steam(shared);
+            }
+        }
+    }
     let free = remote.free()?;
     let started = std::time::Instant::now();
     let mut last = std::time::Instant::now();
@@ -427,6 +475,7 @@ fn send_one(shared: &Shared, dir: &Path, source: &Source, name: &str) -> Result<
     // Every file is there and checked: the copy can play.
     let mut kept_games = wanted(dir);
     if let Some(kept) = kept_games.get_mut(&source.key) {
+        kept.updating = false;
         kept.launch = Some(deck_copy::launch(&home, name, &source.exe, &source.start, &source.args));
         kept.title.clone_from(&source.title);
     }
@@ -538,4 +587,41 @@ pub fn remove(shared: &Shared, dir: &Path, key: &str) -> Result<()> {
         "The copy is gone and the space is free again. Its tile streams from the PC again, or is gone if the game does not stream.",
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+
+    fn kept(name: &str) -> Kept {
+        Kept { name: name.into(), ..Kept::default() }
+    }
+
+    #[test]
+    fn a_folder_left_by_an_interrupted_removal_is_an_orphan() {
+        let list = BTreeMap::from([("k1".to_owned(), kept("Hades")), ("k2".to_owned(), kept("Celeste"))]);
+        let on_deck = ["Hades".to_owned(), "Old Game".to_owned(), "Celeste".to_owned()];
+        assert_eq!(orphans(on_deck.iter(), &list), vec!["Old Game".to_owned()]);
+        assert_eq!(orphans(on_deck.iter(), &BTreeMap::new()).len(), 3, "nothing kept: every folder goes");
+    }
+
+    #[test]
+    fn a_half_done_update_never_plays_even_when_every_file_is_there() {
+        assert!(playable(true, false));
+        assert!(!playable(true, true), "Fit stopped mid-update: old and new files mixed");
+        assert!(!playable(false, false));
+    }
+
+    #[test]
+    fn the_updating_mark_survives_a_restart_and_old_files_still_load() {
+        let dir = std::env::temp_dir().join(format!("fit-kept-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join(FILE), r#"{"old":"Hades","new":{"name":"Celeste","title":"Celeste","launch":null,"updating":true}}"#).unwrap();
+        let list = wanted(&dir);
+        assert_eq!(list["old"], kept("Hades"));
+        assert!(list["new"].updating);
+        save(&dir, &list).unwrap();
+        assert_eq!(wanted(&dir), list);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
