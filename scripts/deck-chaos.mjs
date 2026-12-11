@@ -244,19 +244,29 @@ await scenario("Two things at once: a second send and a Deck sync are refused wh
   return `second send: ${second.err} · sync: ${sync.err}`;
 });
 
+/** Closes Fit gracefully (never a force kill). Returns a function that starts it again for this run. */
+function closeFit() {
+  const fitExe = execSync(`pwsh -NoProfile -Command "(Get-Process 'Fit Steam Importer').Path"`, { encoding: "utf8" }).trim();
+  const closeScript = join(import.meta.dirname, "close-fit.ps1");
+  execSync(`pwsh -NoProfile -Command ". '${closeScript}'; Close-Fit -Process (Get-Process 'Fit Steam Importer')"`, { stdio: "ignore" });
+  return async () => {
+    execSync(`pwsh -NoProfile -Command "Remove-Item Env:SSH_AUTH_SOCK -ErrorAction SilentlyContinue; $env:FIT_NO_AUTO_SYNC='1'; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333 --remote-debugging-address=127.0.0.1'; Start-Process '${fitExe}'"`, { stdio: "ignore" });
+    await sleep(8000);
+    await connect();
+  };
+}
+/** Shortcuts on the Deck that start this game's copy. */
+const tilesOnCopy = () => Number(ssh(`strings ~/.local/share/Steam/userdata/*/config/shortcuts.vdf | grep -cF ${q("/Games/Fit/" + NAME + "/")} || true`).trim());
+
 await scenario("Fit closes mid copy, starts again and resumes", async () => {
   ssh(D + "rm -f " + q(big));
   await send(async (c) => {
     if (c.done > 60 * MB) return "stop";
   });
-  const fitExe = execSync(`pwsh -NoProfile -Command "(Get-Process 'Fit Steam Importer').Path"`, { encoding: "utf8" }).trim();
-  const closeScript = join(import.meta.dirname, "close-fit.ps1");
-  execSync(`pwsh -NoProfile -Command ". '${closeScript}'; Close-Fit -Process (Get-Process 'Fit Steam Importer')"`, { stdio: "ignore" });
+  const start = closeFit();
   await sleep(3000);
   const part = Number(ssh(D + "stat -c %s " + q(big + ".fit-part") + " 2>/dev/null || echo 0").trim());
-  execSync(`pwsh -NoProfile -Command "Remove-Item Env:SSH_AUTH_SOCK -ErrorAction SilentlyContinue; $env:FIT_NO_AUTO_SYNC='1'; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS='--remote-debugging-port=9333 --remote-debugging-address=127.0.0.1'; Start-Process '${fitExe}'"`, { stdio: "ignore" });
-  await sleep(8000);
-  await connect();
+  await start();
   const again = await send();
   expect(again.state?.state === "synced", JSON.stringify(again));
   expect(part > 30 * MB, "no part kept after Fit closed (" + part + ")");
@@ -275,6 +285,51 @@ await scenario("Same-size silent corruption on the Deck (content changed, size a
   const p = verify([medium]);
   expect(!p.length, p.join("; "));
   return `quick check said ${quick} (expected: it cannot see this); Verify found 1 damaged file and repaired it`;
+});
+
+await scenario("Fit closes mid update: the tile never starts a half-updated game", async () => {
+  expect(tilesOnCopy() === 1, "before the update the copy has " + tilesOnCopy() + " tile(s)");
+  // The game changes on the PC: a whole file to send again.
+  const fd = execSync(`pwsh -NoProfile -Command "$f=[IO.File]::Open('${join(PC, big)}','Open','ReadWrite'); $f.Position=4096; $b=[byte[]]::new(16); (New-Object Random).NextBytes($b); $f.Write($b,0,16); $f.Close()"`);
+  void fd;
+  let awake = "";
+  await send(async (c) => {
+    if (c.done > 60 * MB) {
+      awake = ssh("systemctl --user is-active fit-copying || true").trim();
+      return "stop";
+    }
+  });
+  const during = tilesOnCopy();
+  const start = closeFit();
+  await sleep(3000);
+  const closed = tilesOnCopy();
+  await start();
+  const checked = await check();
+  const afterCheck = tilesOnCopy();
+  expect(awake === "active", "the Deck was not kept awake during the copy: " + awake);
+  expect(during === 0 && closed === 0 && afterCheck === 0, `tiles on the copy: during ${during}, after close ${closed}, after restart ${afterCheck}`);
+  const again = await send();
+  expect(again.state?.state === "synced", JSON.stringify(again));
+  expect(tilesOnCopy() === 1, "after the update the tile is not back");
+  const p = verify([big]);
+  expect(!p.length, p.join("; "));
+  return `sleep lock ${awake}; no tile while half updated (state after restart: ${checked?.state}); tile back after the update`;
+});
+
+await scenario("A folder left by an interrupted removal is deleted on the next check", async () => {
+  ssh('mkdir -p "$HOME/Games/Fit/Fit Chaos Leftover/data" && head -c 3000000 /dev/urandom > "$HOME/Games/Fit/Fit Chaos Leftover/data/x.pak"');
+  await check();
+  const left = ssh('[ -e "$HOME/Games/Fit/Fit Chaos Leftover" ] && echo there || echo gone').trim();
+  const kept = ssh(D + "echo ok").trim();
+  expect(left === "gone", "the leftover folder is still there");
+  expect(kept === "ok", "the kept copy was removed too");
+});
+
+await scenario("The sleep lock ends by itself after the copy", async () => {
+  for (let i = 0; i < 20 && ssh("systemctl --user is-active fit-copying || true").trim() === "active"; i++) await sleep(10000);
+  const state = ssh("systemctl --user is-active fit-copying || true").trim();
+  expect(state !== "active", "the Deck is still kept awake 3 minutes after the copy");
+  return state;
 });
 
 console.log("\n# Summary");

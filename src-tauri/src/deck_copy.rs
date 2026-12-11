@@ -483,10 +483,11 @@ pub fn compat(config: &str, appid: u32) -> Option<String> {
 /// away, and never keeps the Deck awake for good. Starting it again while it runs does nothing.
 pub fn keep_awake_script() -> String {
     // `[G]` keeps the watch from finding its own command line (see `deck::GAME_RUNNING`).
-    let watch = "idle=0; while [ $idle -lt 120 ]; do sleep 10; if pgrep -f '[G]ames/Fit/' >/dev/null; then idle=0; else idle=$((idle+10)); fi; done";
+    // `$$` because systemd expands `$name` in a unit's command line before the shell sees it.
+    let watch = "idle=0; while [ $$idle -lt 120 ]; do sleep 10; if pgrep -f '[G]ames/Fit/' >/dev/null; then idle=0; else idle=$$((idle+10)); fi; done";
+    let quoted = format!("'{}'", watch.replace('\'', "'\\''"));
     format!(
-        "systemctl --user is-active --quiet fit-copying || systemd-run --user --quiet --collect -u fit-copying systemd-inhibit --what=sleep:idle --who='Fit Steam Importer' --why='Copying a game from the PC' --mode=block sh -c {} >/dev/null 2>&1; systemctl --user is-active --quiet fit-copying && echo awake || echo no",
-        crate::deck::sh(watch)
+        "systemctl --user is-active --quiet fit-copying || systemd-run --user --quiet --collect -u fit-copying systemd-inhibit --what=sleep:idle --who='Fit Steam Importer' --why='Copying a game from the PC' --mode=block sh -c {quoted} >/dev/null 2>&1; systemctl --user is-active --quiet fit-copying && echo awake || echo no"
     )
 }
 
@@ -1141,6 +1142,7 @@ mod tests {
         assert!(script.contains("systemd-run --user") && script.contains("--what=sleep:idle"));
         assert!(script.contains("-lt 120"), "it ends two minutes after the copy stops");
         assert!(script.contains("[G]ames/Fit/") && !script.contains("'Games/Fit/"), "the watch must not match itself");
+        assert!(script.contains("$$idle") && !script.contains("/idle=0"), "systemd must not expand the loop's variable, and it is not a path");
     }
 
     #[test]
