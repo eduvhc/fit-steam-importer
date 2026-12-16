@@ -10,9 +10,9 @@
   },
   "devDependencies": {
     "@tauri-apps/api": "2.13.0",
-    "@tauri-apps/cli": "^2.13.0",
+    "@tauri-apps/cli": "^2.13.1",
     "axe-core": "^4.14.1",
-    "playwright": "^1.65.2",
+    "playwright": "^1.66.0",
     "typescript": "7.0.2"
   }
 }
