@@ -68,7 +68,7 @@ jobs:
           if (-not $match.Success) { throw "CHANGELOG.md has no section for $version. Move the Unreleased notes under ## [$version] first." }
           $body = $match.Groups[1].Value.Trim()
           "body<<FIT_NOTES`n$body`nFIT_NOTES" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         if: steps.existing.outputs.skip != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
