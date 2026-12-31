@@ -19,9 +19,9 @@ pub struct Backend {
 
 impl Backend {
     pub fn real() -> Result<Self> {
-        let vault: Arc<dyn system::Vault> = Arc::new(system::WindowsVault);
+        let vault: Arc<dyn system::Vault> = Arc::new(system::HostVault);
         Ok(Self {
-            steam: Arc::new(system::RegistrySteam),
+            steam: Arc::new(system::HostSteam),
             web: Arc::new(system::HttpWeb::new()?),
             vibepollo: Arc::new(system::StoredVibepollo { vault: vault.clone() }),
             vault,

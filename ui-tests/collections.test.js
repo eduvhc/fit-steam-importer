@@ -59,9 +59,13 @@ test("Delete collection is a labelled red text item with readable contrast", () 
   const css = readFileSync(new URL("../ui/style.css", import.meta.url), "utf8");
   assert.match(html, /<button role="menuitem" data-action="delete" class="group-start delete-collection">Delete collection<\/button>/);
   assert.equal(model.DELETE_LABEL, "Delete collection");
-  const menu = css.match(/#game-menu, #collection-menu \{[^}]*background: (#[0-9a-f]{6})/)[1];
-  const red = css.match(/#collection-menu \.delete-collection \{ color: (#[0-9a-f]{6})/)[1];
-  assert.ok(model.contrast(red, menu) >= 4.5, "contrast " + model.contrast(red, menu));
+  const theme = readFileSync(new URL("../ui/shell/theme.css", import.meta.url), "utf8");
+  assert.match(css, /#collection-menu \.delete-collection \{ color: var\(--bad\)/);
+  for (const [, colors] of theme.matchAll(/:root(?:\[data-theme="light"\])?\s*\{([^}]*)\}/g)) {
+    const menu = colors.match(/--panel: (#[0-9a-f]{6})/)[1];
+    const red = colors.match(/--bad: (#[0-9a-f]{6})/)[1];
+    assert.ok(model.contrast(red, menu) >= 4.5, "contrast " + model.contrast(red, menu));
+  }
   const hover = css.match(/#collection-menu \.delete-collection:is\(:hover, :focus-visible\) \{ background: (#[0-9a-f]{6}); color: (#[0-9a-f]{6})/);
   assert.ok(model.contrast(hover[2], hover[1]) >= 4.5);
   assert.doesNotMatch(html, /collection-dialog|data-collection-kind|chip-builder|Dynamic/);

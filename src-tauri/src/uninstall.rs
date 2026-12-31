@@ -333,7 +333,14 @@ fn recycle(path: &Path) -> Result<()> {
 
 #[cfg(not(windows))]
 fn recycle(path: &Path) -> Result<()> {
-    Err(format!("The Recycle Bin is not available for {}.", path.display()).into())
+    #[cfg(target_os = "macos")]
+    let status = std::process::Command::new("osascript")
+        .args(["-e", "on run argv", "-e", "tell application \"Finder\" to delete (POSIX file (item 1 of argv) as alias)", "-e", "end run", "--"])
+        .arg(path)
+        .status()?;
+    #[cfg(not(target_os = "macos"))]
+    let status = std::process::Command::new("gio").args(["trash", "--"]).arg(path).status()?;
+    if status.success() { Ok(()) } else { Err(format!("Could not move {} to Trash.", path.display()).into()) }
 }
 
 pub struct Actions<'a> {
@@ -356,7 +363,7 @@ pub fn running_image(processes: &dyn Processes, folder: &Path) -> Result<Option<
         .follow_links(false)
         .into_iter()
         .filter_map(std::result::Result::ok)
-        .filter(|entry| entry.file_type().is_file() && entry.path().extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")))
+        .filter(|entry| entry.file_type().is_file() && (entry.path().extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) || crate::catalog::executable(entry.path())))
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .collect();
     images.sort();

@@ -2,7 +2,7 @@
 
 A collection is your own group of games, such as *Open world* or *Play with friends*. It holds exactly the games you put in it, in the order you choose.
 
-![Dragging a cover onto a collection](media/features/collections.png)
+![A collection of games for local multiplayer](media/features/collections.png)
 
 ## Make a collection
 

@@ -32,7 +32,7 @@ pub(crate) async fn vibepollo_sign_in(username: String, password: String, state:
     blocking(move || {
         vibepollo::Api::sign_in(vibepollo::Api::BASE, &username, &password)?;
         credentials::save(&username, &password)?;
-        event(&shared, "info", None, "Signed in to Vibepollo", format!("Saved in Windows Credential Manager as {username}."));
+        event(&shared, "info", None, "Signed in to Vibepollo", format!("Saved in the system credential store as {username}."));
         if let Some(root) = shared.lock().ok().and_then(|running| running.root.clone()) {
             mark_vibepollo(&Backend::real()?, &root, &shared);
         }
@@ -44,7 +44,7 @@ pub(crate) async fn vibepollo_sign_in(username: String, password: String, state:
 #[tauri::command]
 pub(crate) fn vibepollo_sign_out(state: State<'_, Shared>) -> Result<()> {
     credentials::delete()?;
-    event(&state, "info", None, "Signed out of Vibepollo", "The saved sign-in was removed from Windows Credential Manager.");
+    event(&state, "info", None, "Signed out of Vibepollo", "The saved sign-in was removed from the system credential store.");
     Ok(())
 }
 

@@ -98,13 +98,14 @@ test("steps offer the next action and put removals last as danger", async () => 
 
 test("arrow keys move through the cover grid by row and column", async () => {
   const { gridStep } = await import("../ui/home-model.js");
-  const boxes = [0, 1, 2, 3, 4, 5, 6].map((index) => ({ left: (index % 3) * 100, top: Math.floor(index / 3) * 200 }));
-  assert.equal(gridStep(boxes, 0, "ArrowRight"), 1);
-  assert.equal(gridStep(boxes, 0, "ArrowLeft"), 0);
-  assert.equal(gridStep(boxes, 1, "ArrowDown"), 4);
-  assert.equal(gridStep(boxes, 5, "ArrowDown"), 6);
-  assert.equal(gridStep(boxes, 4, "ArrowUp"), 1);
-  assert.equal(gridStep(boxes, 6, "ArrowDown"), 6);
+  assert.equal(gridStep(5000, 1, 4998, "ArrowDown"), 4999);
+  assert.equal(gridStep(5000, 8, 4992, "ArrowUp"), 4984);
+  assert.equal(gridStep(7, 3, 0, "ArrowRight"), 1);
+  assert.equal(gridStep(7, 3, 0, "ArrowLeft"), 0);
+  assert.equal(gridStep(7, 3, 1, "ArrowDown"), 4);
+  assert.equal(gridStep(7, 3, 5, "ArrowDown"), 6);
+  assert.equal(gridStep(7, 3, 4, "ArrowUp"), 1);
+  assert.equal(gridStep(7, 3, 6, "ArrowDown"), 6);
 });
 
 test("a game removed from Vibepollo but still on the Deck says it leaves on the next sync", () => {

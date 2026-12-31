@@ -100,7 +100,7 @@ byId("deck-setup-save").onclick = (event) =>
     }
     await invoke("deck_save_password", { password: field.value });
     field.value = "";
-    result = { ok: true, message: "Password saved in Windows Credential Manager." };
+    result = { ok: true, message: "Password saved in the system credential store." };
   });
 
 byId("deck-setup-test").onclick = (event) =>
@@ -123,7 +123,7 @@ byId("deck-setup-trust").onclick = (event) =>
 byId("deck-setup-forget").onclick = (event) =>
   busy(event.currentTarget, async () => {
     await invoke("deck_forget_password");
-    result = { ok: true, message: "Password removed from Windows Credential Manager." };
+    result = { ok: true, message: "Password removed from the system credential store." };
   });
 
 byId("deck-setup-agent").onclick = (event) =>

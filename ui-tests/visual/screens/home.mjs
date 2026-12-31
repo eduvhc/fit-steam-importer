@@ -115,22 +115,23 @@ export default async function ({ page, snap, width, height }) {
     const titlebar = document.querySelector(".titlebar").getBoundingClientRect();
     const inBar = (id) => document.getElementById(id).closest(".titlebar") !== null;
     const shown = (id) => document.getElementById(id).getClientRects().length > 0;
-    const firstTile = document.querySelector("#shelves .tile, #attention-banner:not([hidden])").getBoundingClientRect();
-    return { height: Math.round(titlebar.height), tools: ["collapse", "home-search", "open-events", "open-settings"].every(inBar) && !document.querySelector("#home-filter-select, #all-actions, #edit-collection, .titlebar .more-dots"), search: shown("home-search"), compact: shown("search-compact"), gap: Math.round(firstTile.top - titlebar.bottom), strip: !!document.querySelector(".sidebar-head, #home-head") };
+    const firstTile = document.querySelector(".library-tools").getBoundingClientRect();
+    return { height: Math.round(titlebar.height), tools: ["collapse", "home-search"].every(inBar) && ["open-events", "open-settings"].every((id) => document.getElementById(id).closest("#sidebar-tools")) && !document.querySelector("#home-filter-select, #all-actions, #edit-collection, .titlebar .more-dots"), search: shown("home-search"), compact: shown("search-compact"), gap: Math.round(firstTile.top - titlebar.bottom), strip: !!document.querySelector(".sidebar-head, #home-head") };
   });
-  if (bar.height > 44 || !bar.tools || bar.strip || bar.gap > 24 || bar.search === bar.compact || (width < 700) !== bar.compact) problems.push(`${width}x${height} title bar toolbar: ${JSON.stringify(bar)}`);
+  if (bar.height !== 52 || !bar.tools || bar.strip || bar.gap > 24 || bar.search === bar.compact || (width < 700) !== bar.compact) problems.push(`${width}x${height} title bar toolbar: ${JSON.stringify(bar)}`);
   const aligned = async (label) => {
     const edges = await page.evaluate(() => {
       const left = (selector) => document.querySelector(selector)?.getBoundingClientRect().left;
-      return { search: left(".title-search"), cover: left("#shelves .tile"), banner: left("#attention-banner:not([hidden])") };
+      return { search: left(".title-search"), cover: left("#shelves .tile"), heading: left("#scope-name"), strip: document.querySelector(".library-tools").getBoundingClientRect().right, banner: document.querySelector("#attention-banner:not([hidden])")?.getBoundingClientRect() };
     });
-    if (Math.abs(edges.search - edges.cover) > 1 || (edges.banner != null && Math.abs(edges.banner - edges.cover) > 1)) problems.push(`${width}x${height} ${label}: search ${edges.search} is not aligned with the first cover ${edges.cover} (banner ${edges.banner})`);
+    if (Math.abs(edges.search - edges.cover) > 1 || Math.abs(edges.heading - edges.cover) > 1 || (edges.banner && (edges.banner.left < edges.cover - 1 || edges.banner.right > edges.strip + 1))) problems.push(`${width}x${height} ${label}: search ${edges.search} is not aligned with the first cover ${edges.cover} (heading ${edges.heading})`);
   };
   await aligned("sidebar shown");
   await page.click("#collapse");
   await page.waitForTimeout(100);
   if (await page.evaluate(() => document.getElementById("sidebar").getClientRects().length > 0)) problems.push(`${width}x${height} the sidebar toggle did not hide the sidebar`);
   await aligned("sidebar hidden");
+  for (const id of ["open-events", "open-settings"]) if (!(await page.locator("#compact-tools #" + id).isVisible())) problems.push("Missing compact action " + id);
   await snap("sidebar-hidden");
   await page.click("#collapse");
   await page.click(width < 700 ? "#search-compact" : "#open-palette");
@@ -155,7 +156,9 @@ export default async function ({ page, snap, width, height }) {
   await page.press("#home-search", "Enter");
   await page.waitForTimeout(100);
   if (await page.evaluate(() => document.getElementById("game-view").hidden || !/Hades/.test(document.querySelector("#game-view h1, #game-view .hero")?.textContent || ""))) problems.push(`${width}x${height} Enter in search did not open the first match`);
-  await page.fill("#home-search", "portal");
+  await page.locator("#home-search").selectText();
+  await page.keyboard.type("portal");
+  if (!await page.locator("#home-search:focus").count() || await page.inputValue("#home-search") !== "portal") problems.push("typing from a game lost search focus");
   await page.waitForTimeout(100);
   if (await page.evaluate(() => document.getElementById("grid-view").hidden)) problems.push(`${width}x${height} typing in search on a game page did not return to the grid`);
   await page.press("#home-search", "Escape");

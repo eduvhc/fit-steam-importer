@@ -69,22 +69,22 @@ pub(crate) fn settings_open_location(kind: String, state: State<'_, Shared>) -> 
         let running = state.lock().text()?;
         (running.data_dir.clone().ok_or("The app data folder is not ready.")?, running.root.clone().unwrap_or_else(|| PathBuf::from(settings::current().games_folder)))
     };
-    let (program, path) = match kind.as_str() {
-        "covers" => ("explorer.exe", root.join("_covers")),
-        "games" => ("explorer.exe", root),
-        "data" => ("explorer.exe", dir),
-        "log" => ("notepad.exe", dir.join("debug.log")),
+    let (editor, path) = match kind.as_str() {
+        "covers" => (false, root.join("_covers")),
+        "games" => (false, root),
+        "data" => (false, dir),
+        "log" => (true, dir.join("debug.log")),
         "readme" => {
             let file = dir.join("README.md");
             system::write_bytes(&file, include_str!("../../../README.md")).text()?;
-            ("notepad.exe", file)
+            (true, file)
         }
         _ => return Err("Unknown location.".into()),
     };
     if !path.exists() {
         return Err(format!("{} does not exist yet.", path.display()).into());
     }
-    std::process::Command::new(program).arg(path).spawn().map(|_| ()).text()
+    crate::platform::open(&path, editor)
 }
 
 /// This area's commands, routed here by their name prefix (see `commands::handler`).

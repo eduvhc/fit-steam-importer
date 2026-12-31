@@ -150,22 +150,14 @@ export function badgeLegend(list) {
   return list.length ? list.map((item) => item.label).join(" · ") : READY_EVERYWHERE;
 }
 
-/** Which tile an arrow key moves to. @param {{ top: number, left: number }[]} boxes @param {number} from @param {string} key */
-export function gridStep(boxes, from, key) {
-  const here = boxes[from];
-  if (!here) return from;
-  if (key === "ArrowRight") return Math.min(boxes.length - 1, from + 1);
+/** @param {number} count @param {number} columns @param {number} from @param {string} key */
+export function gridStep(count, columns, from, key) {
+  if (from < 0 || from >= count || columns < 1) return from;
+  if (key === "ArrowRight") return Math.min(count - 1, from + 1);
   if (key === "ArrowLeft") return Math.max(0, from - 1);
-  const down = key === "ArrowDown";
-  const rows = boxes.map((box) => box.top).filter((top) => (down ? top > here.top + 1 : top < here.top - 1));
-  if (!rows.length) return from;
-  const row = down ? Math.min(...rows) : Math.max(...rows);
-  let best = from;
-  let distance = Infinity;
-  boxes.forEach((box, index) => {
-    if (Math.abs(box.top - row) > 1) return;
-    const gap = Math.abs(box.left - here.left);
-    if (gap < distance) [best, distance] = [index, gap];
-  });
-  return best;
+  if (key === "ArrowUp" && from >= columns) return from - columns;
+  if (key === "ArrowDown" && Math.floor(from / columns) + 1 < Math.ceil(count / columns)) {
+    return Math.min(count - 1, from + columns);
+  }
+  return from;
 }

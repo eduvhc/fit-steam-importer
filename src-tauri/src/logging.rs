@@ -14,6 +14,9 @@ const KEEP: usize = 7;
 /// Starts the file log. Does nothing when the folder is not available or a logger is already set.
 pub fn install() {
     let Some(folder) = crate::crashlog::folder() else { return };
+    if std::fs::create_dir_all(&folder).is_err() {
+        return;
+    }
     let Ok(appender) = tracing_appender::rolling::RollingFileAppender::builder()
         .rotation(tracing_appender::rolling::Rotation::DAILY)
         .filename_prefix(PREFIX)

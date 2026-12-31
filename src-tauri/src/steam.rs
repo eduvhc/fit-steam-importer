@@ -1,5 +1,6 @@
 use crate::Text;
 use crate::{Game, Result};
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 use std::{
     fs,
@@ -7,6 +8,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
 };
+#[cfg(windows)]
 use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
 const EMPTY: &[u8] = b"\0shortcuts\0\x08\x08";
@@ -252,11 +254,14 @@ fn remove_record(original: &[u8], game: &Game) -> Result<Vec<u8>> {
 }
 
 pub fn display_path(path: &Path) -> PathBuf {
-    let fallback = PathBuf::from(path.to_string_lossy().replace('/', "\\"));
+    let fallback = if cfg!(windows) { PathBuf::from(path.to_string_lossy().replace('/', "\\")) } else { path.to_owned() };
     fs::canonicalize(&fallback).ok().and_then(|real| real.to_str().map(|text| PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text)))).unwrap_or(fallback)
 }
 
 pub fn clean_path(path: &Path) -> String {
+    if !cfg!(windows) && path.is_absolute() {
+        return path.to_string_lossy().into_owned();
+    }
     path.to_string_lossy().trim_start_matches(r"\\?\").replace('/', "\\").to_lowercase()
 }
 
@@ -296,10 +301,16 @@ fn append_record(data: &mut Vec<u8>, index: u32, game: &Game) {
 
 impl Steam {
     pub fn locate() -> Result<Self> {
-        let user = RegKey::predef(HKEY_CURRENT_USER);
-        let steam = user.open_subkey(r"Software\Valve\Steam").map_err(|_| "Windows Steam is not installed for this user.")?;
-        let root = display_path(Path::new(&steam.get_value::<String, _>("SteamPath").text()?));
-        let account: u32 = steam.open_subkey("ActiveProcess").and_then(|key| key.get_value("ActiveUser")).unwrap_or(0);
+        #[cfg(not(windows))]
+        let (root, account) = (crate::platform::steam_root()?, 0_u32);
+        #[cfg(windows)]
+        let (root, account) = {
+            let user = RegKey::predef(HKEY_CURRENT_USER);
+            let steam = user.open_subkey(r"Software\Valve\Steam").map_err(|_| "Windows Steam is not installed for this user.")?;
+            let root = display_path(Path::new(&steam.get_value::<String, _>("SteamPath").text()?));
+            let account: u32 = steam.open_subkey("ActiveProcess").and_then(|key| key.get_value("ActiveUser")).unwrap_or(0);
+            (root, account)
+        };
         let account = if account != 0 {
             account
         } else {
@@ -327,7 +338,7 @@ impl Steam {
         if !config.is_dir() {
             return Err("Steam account config folder was not found.".into());
         }
-        Ok(Self { root, shortcuts: config.join("shortcuts.vdf"), processes: std::sync::Arc::new(crate::system::WindowsProcesses) })
+        Ok(Self { root, shortcuts: config.join("shortcuts.vdf"), processes: std::sync::Arc::new(crate::system::HostProcesses) })
     }
 
     pub fn at(root: PathBuf, account: u32, processes: std::sync::Arc<dyn crate::system::Processes>) -> Self {
@@ -358,7 +369,7 @@ impl Steam {
         if pids.iter().any(|pid| running.contains(pid)) {
             return Err("Steam is tracking a running game. Close it before importing.".into());
         }
-        self.processes.start(&self.root.join("steam.exe"), &["-shutdown"])?;
+        self.processes.start(&crate::platform::steam_program(&self.root), &["-shutdown"])?;
         for _ in 0..28 {
             if !self.running()? {
                 return Ok(());
@@ -369,13 +380,16 @@ impl Steam {
     }
 
     pub fn restart(&self) -> Result<()> {
-        self.processes.start(&self.root.join("steam.exe"), &[])
+        self.processes.start(&crate::platform::steam_program(&self.root), &[])
     }
 
     fn save_shortcuts(&self, original: &[u8], data: &[u8]) -> Result<()> {
         let config = self.shortcuts.parent().ok_or("Missing Steam config folder.")?;
         if self.running()? || self.raw()? != original {
             return Err("Steam changed before saving. Retry with Steam closed.".into());
+        }
+        if self.shortcuts.metadata().is_ok_and(|m| m.permissions().readonly()) {
+            return Err("Steam shortcuts are read-only. Check the file permissions.".into());
         }
         if self.shortcuts.is_file() {
             crate::system::write_bytes(config.join("shortcuts.vdf.pre-fit-import.bak"), original).text()?;
@@ -541,8 +555,13 @@ impl Steam {
 }
 
 pub fn hidden(executable: impl AsRef<std::ffi::OsStr>) -> Command {
-    let mut process = Command::new(executable);
-    process.creation_flags(0x0800_0000);
+    let process = Command::new(executable);
+    #[cfg(windows)]
+    let process = {
+        let mut process = process;
+        process.creation_flags(0x0800_0000);
+        process
+    };
     process
 }
 
@@ -589,7 +608,7 @@ mod library_tests {
     fn manifests_list_installed_games_only() {
         let library = Path::new(r"D:\SteamLibrary");
         let game = "\"AppState\"\n{\n\t\"appid\"\t\t\"1874880\"\n\t\"name\"\t\t\"Arma Reforger\"\n\t\"StateFlags\"\t\t\"4\"\n\t\"installdir\"\t\t\"Arma Reforger\"\n}";
-        assert_eq!(parse_manifest(game, library), Some(LibraryApp { id: 1_874_880, name: "Arma Reforger".into(), install_dir: library.join(r"steamapps\common\Arma Reforger") }));
+        assert_eq!(parse_manifest(game, library), Some(LibraryApp { id: 1_874_880, name: "Arma Reforger".into(), install_dir: library.join("steamapps/common/Arma Reforger") }));
         assert_eq!(parse_manifest(&game.replace("\"4\"", "\"1026\""), library), None);
         assert_eq!(parse_manifest(&game.replace("Arma Reforger\"\n\t\"State", "Steamworks Common Redistributables\"\n\t\"State"), library), None);
     }
@@ -626,6 +645,7 @@ mod cache_tests {
     use super::*;
 
     #[test]
+    #[cfg(windows)]
     fn display_paths_use_backslashes_and_real_casing() {
         let folder = tempfile::tempdir().unwrap();
         fs::create_dir(folder.path().join("Steam")).unwrap();
@@ -639,13 +659,13 @@ mod cache_tests {
     fn library_cover_finds_hashed_cache_folders() {
         let root = tempfile::tempdir().unwrap();
         let steam = Steam { root: root.path().to_owned(), shortcuts: root.path().join("shortcuts.vdf"), processes: std::sync::Arc::new(crate::fakes::FakeProcesses::default()) };
-        let hashed = root.path().join(r"appcache\librarycache\42\5efba891");
+        let hashed = root.path().join("appcache/librarycache/42/5efba891");
         fs::create_dir_all(&hashed).unwrap();
         assert_eq!(steam.library_cover(42), None);
         fs::write(hashed.join("library_capsule.jpg"), "x").unwrap();
         assert_eq!(steam.library_cover(42), Some(hashed.join("library_capsule.jpg")));
-        fs::write(root.path().join(r"appcache\librarycache\42\library_600x900.jpg"), "x").unwrap();
-        assert_eq!(steam.library_cover(42), Some(root.path().join(r"appcache\librarycache\42\library_600x900.jpg")));
+        fs::write(root.path().join("appcache/librarycache/42/library_600x900.jpg"), "x").unwrap();
+        assert_eq!(steam.library_cover(42), Some(root.path().join("appcache/librarycache/42/library_600x900.jpg")));
     }
 }
 

@@ -43,6 +43,10 @@ impl Processes for FakeProcesses {
 
     fn start(&self, program: &Path, args: &[&str]) -> Result<()> {
         let image = program.file_name().map_or_default(|name| name.to_string_lossy().to_ascii_lowercase());
+        let image = match image.as_str() {
+            "steam" | "steam.sh" | "steam_osx" => "steam.exe".into(),
+            _ => image,
+        };
         locked(&self.started).push(format!("{image} {}", args.join(" ")).trim().to_owned());
         let mut running = locked(&self.running);
         if args.contains(&"-shutdown") {

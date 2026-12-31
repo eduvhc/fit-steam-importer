@@ -1,10 +1,10 @@
 # Notes for coding agents
 
-Fit Steam Importer is a Windows app: Tauri 2, a Rust backend in `src-tauri/src` and plain JavaScript modules in `ui`. The full technical reference is [docs/developers.md](docs/developers.md); this page is the short version, plus the traps that cost time before.
+Fit Steam Importer is a desktop app with Tauri 2, a Rust backend in `src-tauri/src` and plain JavaScript modules in `ui`. The full technical reference is [docs/developers.md](docs/developers.md); this page is the short version, plus the traps that cost time before.
 
 ## Rules
 
-- Windows only. Use PowerShell 7 (`pwsh`) for the scripts, not Windows PowerShell 5 or Git Bash.
+- Windows builds and releases use PowerShell 7 (`pwsh`) for the scripts. On Linux and macOS follow [Desktop builds](docs/developers.md#desktop-builds). Keep host integration in `src-tauri/src/platform`. Deck commands always target SteamOS.
 - Never put private data in the repo, tests, logs you paste or screenshots: IP addresses, Steam IDs, user names, emails, keys, passwords. The repo is public.
 - Never print or read the updater signing key or Deck credentials. The user types their own.
 - Never force-kill Fit (`Stop-Process`, `taskkill /F`). Close it with `scripts\close-fit.ps1` (`Close-Fit`), which sends WM_CLOSE and refuses while Fit is busy.

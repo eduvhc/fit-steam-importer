@@ -123,7 +123,7 @@ pub(crate) fn uninstall_game(key: String, leftovers: Vec<PathBuf>, state: State<
             let forget = |game: &Game| forget_game(game, dir.as_deref());
             let deck = |_: &Game| deck_now(&backend, &others, &root, dir.as_deref());
             let actions = uninstall::Actions {
-                processes: &system::WindowsProcesses,
+                processes: &system::HostProcesses,
                 trash: &uninstall::SystemTrash,
                 remove_steam: &remove_steam,
                 remove_vibepollo: &remove_vibepollo,

@@ -18,23 +18,24 @@ export function size(count) {
  * @returns {null | {state: string, title: string, detail: string, progress: number | null, actions: {id: string, label: string, danger?: boolean}[]}}
  */
 export function copyView(game, { deckEnabled }) {
-  if (!game || !deckEnabled || game.app_id != null || !game.target) return null;
+  if (!game || !deckEnabled || game.app_id != null || !game.target || !/\.exe$/i.test(game.target)) return null;
   const copy = game.deck_copy;
   const free = copy?.free ? " · " + size(copy.free) + " free on the Deck" : "";
   if (!copy)
     return {
       state: "none",
-      title: "Play it on the Deck itself",
-      detail: "Copy the game to the Deck so it plays without the PC. Fit checks the space first and keeps the copy up to date.",
+      title: "Offline play",
+      detail: "Keep a local copy on your Steam Deck.",
       progress: null,
       actions: [{ id: "send", label: "Send to Deck" }],
     };
   switch (copy.state) {
     case "copying": {
-      const progress = copy.pending ? Math.min(1, copy.done / copy.pending) : 0;
+      const progress = copy.pending > 0 ? Math.max(0, Math.min(1, (copy.done || 0) / copy.pending)) : 0;
+      const checking = progress === 1 || (copy.note || "").startsWith("Checking");
       return {
         state: "copying",
-        title: copy.done ? "Copying to the Deck · " + Math.floor(progress * 100) + "%" : (copy.note || "").startsWith("Checking") ? "Checking the copy" : "Getting ready to copy",
+        title: checking ? "Checking the copy" : copy.done ? "Copying to the Deck · " + Math.floor(progress * 100) + "%" : "Getting ready to copy",
         detail: copy.done ? size(copy.done) + " of " + size(copy.pending) + (copy.note ? " · " + copy.note : "") : copy.note || "Checking what the Deck already has",
         progress,
         actions: [{ id: "stop", label: "Stop" }],
@@ -61,7 +62,7 @@ export function copyView(game, { deckEnabled }) {
     case "failed":
       return { state: "failed", title: "The copy stopped", detail: copy.note, progress: null, actions: [{ id: "send", label: "Try again" }, { id: "remove", label: "Remove from Deck", danger: true }] };
     case "waiting":
-      return { state: "waiting", title: "Waiting for the Deck", detail: copy.note, progress: null, actions: [{ id: "remove", label: "Remove from Deck", danger: true }] };
+      return { state: "waiting", title: "Waiting for the Deck", detail: copy.note, progress: null, actions: [{ id: "send", label: "Try again" }, { id: "remove", label: "Remove from Deck", danger: true }] };
     default:
       return { state: "checking", title: "Checking the copy on the Deck", detail: "", progress: null, actions: [] };
   }

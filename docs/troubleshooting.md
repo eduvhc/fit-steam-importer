@@ -82,7 +82,7 @@ Steam only reads its game list when it starts. Turn on **Restart Steam automatic
 
 ## The Deck does not sync
 
-See [Steam Deck](steam-deck.md#something-went-wrong). Click **View sync steps** in recent activity to see the last run, with the reason it stopped.
+See [Steam Deck](steam-deck.md#something-went-wrong). Click **View sync steps** in recent activity to see the last run, with the reason it stopped. If **Send to Deck** stops or is waiting for the Deck, the game page shows the reason and a **Try again** button. Wake the Deck and check its connection before retrying.
 
 ## Undo a mistake
 

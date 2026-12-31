@@ -40,7 +40,7 @@ export const commands = {
 	/** Compares every file of a copy with the PC by checksum and repairs what differs. Returns how many were damaged. */
 	deckCopyVerify: (key: string, options?: InvokeOptions) => __TAURI_INVOKE<number>("deck_copy_verify", { key }, options),
 	deckSignIn: (options?: InvokeOptions) => __TAURI_INVOKE<DeckSignIn>("deck_sign_in", undefined, options),
-	/** Saves the password in Windows Credential Manager only, and signs in with it from now on. */
+	/** Saves the password in the system credential store only, and signs in with it from now on. */
 	deckSavePassword: (password: string, options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_save_password", { password }, options),
 	deckForgetPassword: (options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_forget_password", undefined, options),
 	deckUseAgent: (options?: InvokeOptions) => __TAURI_INVOKE<null>("deck_use_agent", undefined, options),

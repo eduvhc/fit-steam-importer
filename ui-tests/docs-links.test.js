@@ -14,7 +14,7 @@ const anchors = (file) => {
 };
 const targets = (text) => {
   const clean = text.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]*`/g, "");
-  return [...clean.matchAll(/\]\(([^)\s]+)\)/g), ...clean.matchAll(/(?:src|href)="([^"]+)"/g)].map((match) => match[1]);
+  return [...clean.matchAll(/\]\(([^)\s]+)\)/g), ...clean.matchAll(/(?:src|srcset|href)="([^"]+)"/g)].map((match) => match[1]);
 };
 
 test("every link and image in the README and docs resolves", () => {

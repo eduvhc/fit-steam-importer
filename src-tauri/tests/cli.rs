@@ -16,16 +16,18 @@ fn test_logs() -> std::path::PathBuf {
 }
 
 fn cli(args: &[&str], data: &std::path::Path) -> Run {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_fit-steam-importer"))
-        .arg("--cli")
-        .args(args)
-        .env("FIT_DATA_DIR", data)
-        .env("FIT_LOG_DIR", test_logs())
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("start the exe");
+    let mut command = Command::new(env!("CARGO_BIN_EXE_fit-steam-importer"));
+    #[cfg(unix)]
+    let steam = tempfile::tempdir().unwrap();
+    #[cfg(unix)]
+    {
+        std::fs::create_dir_all(steam.path().join("config")).unwrap();
+        std::fs::create_dir_all(steam.path().join("userdata/1/config/grid")).unwrap();
+        std::fs::write(steam.path().join("config/loginusers.vdf"), format!("\"{}\"\n\"MostRecent\" \"1\"\n", 76_561_197_960_265_728_u64 + 1)).unwrap();
+        command.env("FIT_STEAM_DIR", steam.path());
+    }
+    let mut child =
+        command.arg("--cli").args(args).env("FIT_DATA_DIR", data).env("FIT_LOG_DIR", test_logs()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().expect("start the exe");
     let mut stdout = child.stdout.take().expect("stdout");
     let mut stderr = child.stderr.take().expect("stderr");
     let out = std::thread::spawn(move || {

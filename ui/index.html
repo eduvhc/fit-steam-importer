@@ -4,16 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Fit Steam Importer</title>
+    <script src="shell/appearance.js"></script>
     <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="shell/theme.css" />
+    <link rel="stylesheet" href="shell/navigation.css" />
+    <link rel="stylesheet" href="library/library.css" />
+    <link rel="stylesheet" href="game/details.css" />
+    <link rel="stylesheet" href="preferences/settings.css" />
+    <link rel="stylesheet" href="deck-copy.css" />
+    <link rel="stylesheet" href="shell/responsive.css" />
+    <link rel="stylesheet" href="shell/focus.css" />
+    <link rel="stylesheet" href="shell/motion.css" />
     <script type="module" src="boot.js"></script>
   </head>
   <body>
     <header class="titlebar" data-tauri-drag-region>
       <div class="title-lead" data-tauri-drag-region>
         <div class="app-identity" data-tauri-drag-region>
-          <img src="assets/app.png" alt="" draggable="false" />
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 2h18l-2 5H3zm-2 8h14l-2 5H1zm-2 8h8l-2 5H1z"/></svg><span>Fit</span>
         </div>
-        <button id="collapse" class="title-icon sidebar-toggle" type="button" aria-label="Hide sidebar" aria-expanded="true" title="Hide sidebar"><span class="icon i-sidebar" aria-hidden="true"></span></button>
+        <button id="collapse" aria-controls="sidebar" class="title-icon sidebar-toggle" type="button" aria-label="Hide sidebar" aria-expanded="true" title="Hide sidebar"><span class="icon i-sidebar" aria-hidden="true"></span></button>
       </div>
       <div class="title-tools" role="search">
         <label class="title-search">
@@ -25,13 +35,7 @@
         <button id="search-compact" class="title-icon search-compact" type="button" aria-label="Search (Ctrl+K)" title="Search (Ctrl+K)"><span class="icon i-search search-icon" aria-hidden="true"></span></button>
       </div>
       <div class="titlebar-fill" data-tauri-drag-region></div>
-      <button id="deck-chip" class="title-icon status-chip" type="button" hidden></button>
-      <button id="open-events" class="title-icon events-button" aria-label="Recent activity" title="Recent activity" aria-expanded="false" aria-controls="events-drawer">
-        <span class="icon" aria-hidden="true"></span><span id="events-dot" class="events-dot" hidden></span>
-      </button>
-      <button id="open-settings" class="title-icon" aria-label="Settings" title="Settings">
-        <span class="icon i-settings" aria-hidden="true"></span>
-      </button>
+      <div id="compact-tools"></div>
       <div class="window-buttons" role="group" aria-label="Window controls">
         <button id="minimize" aria-label="Minimize" title="Minimize">
           <span class="icon i-min" aria-hidden="true"></span>
@@ -45,8 +49,20 @@
       </div>
     </header>
     <div class="shell">
+      <div id="nav-shade" aria-hidden="true" hidden></div>
       <aside id="sidebar">
         <nav id="game-index" class="collection-nav" aria-label="Collections"></nav>
+        <div id="sidebar-tools">
+          <nav id="app-tools" aria-label="App tools">
+            <button id="deck-chip" class="title-icon status-chip" type="button" hidden><span class="tool-label">Steam Deck</span></button>
+            <button id="open-events" class="title-icon events-button" aria-label="Recent activity" title="Recent activity" aria-expanded="false" aria-controls="events-drawer">
+              <span class="icon" aria-hidden="true"></span><span class="tool-label">Activity</span><span id="events-dot" class="events-dot" hidden></span>
+            </button>
+            <button id="open-settings" class="title-icon" aria-label="Settings" title="Settings">
+              <span class="icon i-settings" aria-hidden="true"></span><span class="tool-label">Settings</span>
+            </button>
+          </nav>
+        </div>
       </aside>
       <main>
         <section id="page-library" class="page">
@@ -58,39 +74,52 @@
           </section>
           <div id="game-view" hidden>
             <button id="back-to-grid" class="back-link" type="button">‹ <span id="back-label">All games</span></button>
-          <section class="hero" aria-labelledby="featured">
-            <img id="hero-image" hidden alt="" />
-            <div class="hero-copy">
-              <img id="game-logo" hidden alt="" />
-              <h1 id="featured">Your library</h1>
+            <section class="hero" aria-labelledby="featured">
+              <img id="hero-image" hidden alt="" />
+              <div class="hero-copy">
+                <img id="game-logo" hidden alt="" />
+                <h1 id="featured">Your library</h1>
+              </div>
+            </section>
+            <div class="game-summary">
+              <div class="action-info"><span id="hero-label">Library</span><strong id="game-name"></strong></div>
+              <button id="add-main" class="play">Add</button>
             </div>
-          </section>
-          <div class="action-bar">
-            <button id="add-main" class="play">Add</button>
-            <div class="action-info">
-              <span id="hero-label">Library</span>
-              <strong id="game-name"></strong>
-            </div>
-            <button id="change-artwork" class="text-button" type="button" hidden>Change artwork</button>
-            <button id="remove-open" class="text-button danger" type="button" hidden aria-haspopup="dialog">Remove…</button>
-          </div>
-          <section class="availability-block" aria-labelledby="availability-heading">
-            <h2 id="availability-heading" class="shelf-title">Where it's available</h2>
-            <ol id="availability" class="availability"></ol>
-            <div id="deck-copy" class="deck-copy" hidden></div>
             <div id="game-attention" class="game-attention callout" data-tone="warn" role="status" hidden></div>
-            <dl class="game-meta">
-              <div><dt>Source</dt><dd id="info-source">–</dd></div>
-              <div><dt>Location</dt><dd id="hero-detail"></dd></div>
-            </dl>
-          </section>
-          <section class="game-activity" aria-labelledby="activity-heading">
-            <h2 id="activity-heading" class="shelf-title">Recent history</h2>
-            <ol id="activity"></ol>
-          </section>
+            <div id="game-sections">
+              <div class="game-tabs" role="tablist" aria-label="Game details">
+                <button type="button" role="tab" id="tab-connections" aria-controls="game-connections" aria-selected="true">Connections</button>
+                <button type="button" role="tab" id="tab-files" aria-controls="game-files" aria-selected="false" tabindex="-1">Files &amp; artwork</button>
+                <button type="button" role="tab" id="tab-history" aria-controls="game-history" aria-selected="false" tabindex="-1">History</button>
+              </div>
+              <section id="game-connections" class="availability-block" role="tabpanel" aria-labelledby="tab-connections" tabindex="0">
+                <ol id="availability" class="availability"></ol>
+                <div id="deck-copy" class="deck-copy" hidden></div>
+              </section>
+              <section id="game-files" role="tabpanel" aria-labelledby="tab-files" tabindex="0" hidden>
+                <dl class="game-meta">
+                  <div><dt>Source</dt><dd id="info-source">–</dd></div>
+                  <div><dt>Location</dt><dd id="hero-detail"></dd></div>
+                </dl>
+                <div class="file-actions">
+                  <button id="change-artwork" class="text-button" type="button" hidden>Change artwork</button>
+                  <button id="remove-open" class="text-button danger" type="button" hidden aria-haspopup="dialog">Remove…</button>
+                </div>
+              </section>
+              <section id="game-history" class="game-activity" role="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
+                <ol id="activity"></ol>
+              </section>
+            </div>
           </div>
           <div id="grid-view">
-            <div id="attention-banner" class="attention-banner callout" data-tone="warn" role="status" hidden><span class="callout-icon" aria-hidden="true"></span><span id="attention-text"></span><button id="fix-all" type="button" class="callout-action">Fix all</button><button id="attention-dismiss" type="button" class="callout-dismiss" aria-label="Hide until something new needs attention" title="Hide">×</button></div>
+            <div class="library-tools">
+              <h1 id="scope-name">All games</h1><span id="scope-count"></span>
+              <div id="attention-banner" class="attention-banner callout" data-tone="warn" role="status" hidden><span class="callout-icon" aria-hidden="true"></span><span id="attention-text"></span><button id="fix-all" type="button" class="callout-action">Fix all</button><button id="attention-dismiss" type="button" class="callout-dismiss" aria-label="Hide until something new needs attention" title="Hide">×</button></div>
+              <div class="view-switch" role="group" aria-label="Library layout">
+                <button type="button" aria-label="Cover grid" title="Cover grid" data-view="grid" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 2h6v6H2zM12 2h6v6h-6zM2 12h6v6H2zM12 12h6v6h-6z"/></svg></button>
+                <button type="button" aria-label="List view" title="List view" data-view="list" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 4h1m4 0h11M2 10h1m4 0h11M2 16h1m4 0h11"/></svg></button>
+              </div>
+            </div>
           <div id="home-empty" class="home-empty" hidden><strong></strong><span></span></div>
             <div id="shelves"></div>
             <p id="empty">Looking for games…</p>
@@ -110,7 +139,7 @@
       ><button role="menuitem" data-action="admin">Remove administrator flag</button
       ><button role="menuitem" data-action="rename">Rename…</button
       ><button role="menuitem" data-action="artwork">Manage artwork…</button
-        ><button role="menuitem" data-action="explorer">Open in File Explorer</button
+        ><button role="menuitem" data-action="explorer">Open folder</button
       ><button role="menuitem" data-action="copy">Copy path</button
       ><button role="menuitem" data-action="executable">Select another executable…</button
       ><button role="menuitem" data-action="uninstall" class="danger-item">Uninstall…</button
@@ -212,7 +241,15 @@
           <button id="close-settings" class="icon-button small settings-close" aria-label="Close settings">×</button>
           <section class="settings-panel" data-panel="overview">
             <h3>Overview</h3>
-            <p class="panel-intro">Everything Fit needs, at a glance.</p>
+            <p class="panel-intro">Appearance, connections and startup.</p>
+            <fieldset id="appearance" class="appearance">
+              <legend>Appearance</legend>
+              <div class="scheme-options">
+                <label><input type="radio" name="appearance" value="system" /><span><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="3" width="16" height="11" rx="2"/><path d="M7 17h6m-3 0v-3"/></svg>System</span></label>
+                <label><input type="radio" name="appearance" value="light" /><span><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="4"/><path d="M10 1v2m0 14v2M1 10h2m14 0h2M4 4l1 1m10 10 1 1m0-12-1 1M5 15l-1 1"/></svg>Light</span></label>
+                <label><input type="radio" name="appearance" value="dark" /><span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 12A7.6 7.6 0 0 1 8 3a7.5 7.5 0 1 0 9 9Z"/></svg>Dark</span></label>
+              </div>
+            </fieldset>
             <div class="settings-group" data-section="status">
               <div id="overview-cards" class="status-cards"></div>
             </div>
@@ -499,7 +536,7 @@
               </div>
               <div class="setting stacked">
                 <span class="setting-name">Command line</span>
-                <p class="setting-note">"Fit Steam Importer.exe" --cli help lists the read-only checks.</p>
+                <p class="setting-note">The --cli help option lists the read-only checks.</p>
               </div>
             <h4>Icon credits</h4>
             <p class="setting-note">Interface icons come from Lucide (ISC licence); the README lists every icon and its owner.</p>
@@ -591,7 +628,7 @@
         </div>
         <div class="setting deck-setup-password-row">
           <label for="deck-setup-password" class="setting-name">Deck password</label>
-          <span class="setting-note">Kept only in Windows Credential Manager.</span>
+          <span class="setting-note">Kept only in the system credential store.</span>
           <div class="deck-setup-inline">
             <input id="deck-setup-password" type="password" autocomplete="off" spellcheck="false" />
             <button id="deck-setup-save" type="button">Save</button>
@@ -618,7 +655,7 @@
       <p id="palette-empty" class="palette-empty" hidden>Nothing matches.</p>
       <p class="palette-hint"><kbd>↑</kbd> <kbd>↓</kbd> to move · <kbd>Enter</kbd> to run · <kbd>Esc</kbd> to close</p>
     </dialog>
-    <div id="drop-overlay" class="drop-overlay" hidden><div class="drop-card"><span class="drop-plus" aria-hidden="true">+</span><strong>Add to library</strong><span>Drop a game folder or its .exe</span></div></div>
+    <div id="drop-overlay" class="drop-overlay" hidden><div class="drop-card"><span class="drop-plus" aria-hidden="true">+</span><strong>Add to library</strong><span>Drop a game folder or its executable</span></div></div>
     <dialog id="fix-all-dialog" class="deck-run" aria-labelledby="fix-all-heading">
       <header class="deck-run-header">
         <h2 id="fix-all-heading">Fix all</h2>
@@ -635,7 +672,7 @@
         <h2 id="sign-in-heading">Sign in to Vibepollo</h2>
         <p class="dialog-note">
           Use the user name and password of the Vibepollo web UI on this PC.
-          Fit keeps them in Windows Credential Manager.
+          Fit keeps them in the system credential store.
         </p>
         <label for="sign-in-user">User name</label
         ><input id="sign-in-user" required autocomplete="username" />

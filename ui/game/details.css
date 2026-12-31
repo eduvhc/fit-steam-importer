@@ -1,0 +1,53 @@
+.back-link { margin-top: 12px; }
+.hero { min-height: clamp(142px, 26vh, 320px); height: auto; margin: 14px var(--inset) 0; border-radius: 10px; background: #191922 var(--scene) center 48% / cover no-repeat; }
+.hero::before { content: ""; position: absolute; inset: 0; z-index: -2; background: inherit; filter: hue-rotate(var(--hue)) saturate(.82); }
+.hero::after { background: linear-gradient(24deg,#0b0c14ed,transparent 72%); }
+.hero-copy { padding: clamp(16px,2.4vw,36px); min-width: 0; }
+#featured { color: white; text-shadow: none; letter-spacing: -.035em; }
+#game-logo { max-height: 16vh; }
+.game-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 16px var(--inset) 0; }
+.game-summary .action-info { flex: 1; min-width: 0; }
+#hero-label { font-size: 14px; color: var(--muted); font-weight: 450; }
+#game-name:empty { display: none; }
+#add-main.play { box-shadow: none; min-width: 0; min-height: 36px; height: auto; padding: 9px 18px; border-radius: 7px; font-size: 14px; }
+#game-attention { margin: 12px var(--inset) 0; width: auto; }
+#game-attention .callout-icon { flex: 0 0 16px; }
+#add-main.play[data-tone=warn] { background: var(--bright); color: var(--page); }
+#game-sections { margin: 16px var(--inset) 32px; }
+.game-tabs { display: flex; gap: clamp(14px,2vw,32px); border-bottom: 1px solid var(--line); }
+.game-tabs button { padding: 12px 0; border-radius: 0; background: transparent; color: var(--muted); font-size: 14px; font-weight: 500; }
+.game-tabs button:hover:enabled { color: var(--bright); background: transparent; }
+.game-tabs [aria-selected=true] { color: var(--bright); box-shadow: inset 0 -2px var(--bright); font-weight: 600; }
+#game-sections [role=tabpanel] { background: transparent; padding: 6px 0; margin: 0; box-shadow: none; border: 0; }
+#availability { display: block; margin: 0; }
+#availability .step-row { margin: 0; opacity: 1; background: transparent; border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line); }
+#availability .step-head { gap: 14px; padding: 14px 6px; min-height: 58px; grid-template-columns: 24px minmax(0,1fr) auto 12px; }
+#availability .step-mark { color: var(--muted); background: none; width: 22px; }
+#availability .step-text { display: flex; align-items: baseline; gap: 15px; flex-wrap: wrap; }
+#availability .step-text strong { min-width: 148px; }
+#availability .step-text span { color: var(--muted); }
+#availability .step-head::after { content: ""; grid-column: 4; width: 6px; height: 6px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+#availability .step-head[aria-expanded=true]::after { transform: rotate(225deg); }
+#availability .deck-toggle { margin: 0 6px 0 16px; }
+#availability .step-panel { padding-left: 44px; }
+#game-files .game-meta { font-size: 14px; flex-direction: column; margin-top: 12px; gap: 18px; }
+#game-files .game-meta > div { gap: 16px; align-items: baseline; }
+#game-files dt { min-width: 72px; }
+#game-files dd { flex-wrap: wrap; color: var(--text); white-space: normal; }
+#hero-detail .location-path { overflow-wrap: anywhere; white-space: normal; }
+.file-actions { display: flex; align-items: center; border-top: 1px solid var(--line); padding-top: 16px; margin-top: 22px; gap: 8px; }
+#remove-open { margin-left: auto; }
+#activity:empty::after { content: "No activity for this game yet."; color: var(--muted); }
+#activity .entry { background: transparent; box-shadow: none; }
+@media (max-width: 920px) {
+  #availability .step-text { display: grid; gap: 3px; }
+  #availability .step-text strong { min-width: 0; }
+  #availability .step-head { gap: 8px; }
+  #availability .deck-toggle { margin-left: 4px; }
+}
+@media (max-width: 680px) {
+  .game-tabs button { font-size: 13px; }
+  .game-tabs { gap: 12px; }
+  #game-files .game-meta > div { display: grid; gap: 4px; }
+  #availability .step-state span:not(.icon) { display: none; }
+}

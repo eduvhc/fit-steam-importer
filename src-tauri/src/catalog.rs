@@ -8,13 +8,12 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::BTreeSet,
-    ffi::c_void,
     fs,
     io::Cursor,
-    os::windows::ffi::OsStrExt,
     path::{Path, PathBuf},
 };
 use walkdir::WalkDir;
+#[cfg(windows)]
 use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
 
 pub struct Catalog {
@@ -87,7 +86,14 @@ fn name(path: &Path) -> String {
     path.file_name().unwrap_or_default().to_string_lossy().into_owned()
 }
 
+#[cfg(not(windows))]
+fn version_title(_: &Path) -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
 fn version_title(path: &Path) -> Option<String> {
+    use std::{ffi::c_void, os::windows::ffi::OsStrExt};
     let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let mut unused = 0;
     let size = unsafe { GetFileVersionInfoSizeW(path.as_ptr(), &raw mut unused) };
@@ -142,8 +148,18 @@ fn blocked_folder(entry: &walkdir::DirEntry) -> bool {
         .contains(&folder.as_str())
 }
 
+#[cfg(windows)]
+fn native_launcher(_: &Path) -> bool {
+    false
+}
+#[cfg(unix)]
+fn native_launcher(path: &Path) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let extension = path.extension().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
+    matches!(extension.as_str(), "" | "sh" | "x86_64" | "bin" | "appimage") && path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+}
 pub(crate) fn executable(path: &Path) -> bool {
-    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
+    if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) && !native_launcher(path) {
         return false;
     }
     let stem = path.file_stem().unwrap_or_default().to_string_lossy().to_ascii_lowercase();
@@ -167,7 +183,8 @@ fn candidates(folder: &Path) -> Vec<Candidate> {
         let win64 = ARCH_64.contains(&parent.as_str());
         let arch = win64 || ARCH_OTHER.contains(&parent.as_str());
         let depth = entry.depth();
-        if depth > 1 && !shipping && !arch {
+        let bundle = cfg!(target_os = "macos") && parent == "macos" && p.ancestors().nth(2).and_then(Path::file_name).is_some_and(|part| part == "Contents");
+        if depth > 1 && !shipping && !arch && !bundle {
             continue;
         }
         let title = version_title(p);
@@ -236,11 +253,11 @@ fn install_roots(top: &Path, installed: &[Shortcut]) -> Vec<PathBuf> {
         return vec![top.to_owned()];
     }
     let mut nested = Vec::new();
-    let parent = clean_path(top) + "\\";
+    let parent = clean_path(top) + std::path::MAIN_SEPARATOR_STR;
     for row in installed {
         let target = clean_path(&row.target);
-        if let Some(part) = target.strip_prefix(&parent).and_then(|relative| relative.split_once('\\'))
-            && let Some(child) = children(top).into_iter().find(|child| name(child).eq_ignore_ascii_case(part.0) && !arch_folder(child))
+        if let Some(part) = target.strip_prefix(&parent).and_then(|relative| relative.split_once(std::path::MAIN_SEPARATOR))
+            && let Some(child) = children(top).into_iter().find(|child| (if cfg!(windows) { name(child).eq_ignore_ascii_case(part.0) } else { name(child) == part.0 }) && !arch_folder(child))
             && !nested.contains(&child)
         {
             nested.push(child);
@@ -292,7 +309,7 @@ fn useful_words(title: &str) -> BTreeSet<String> {
 
 impl Catalog {
     pub fn new() -> Result<Self> {
-        Ok(Self::with(std::sync::Arc::new(crate::system::HttpWeb::new()?)).with_vault(std::sync::Arc::new(crate::system::WindowsVault)))
+        Ok(Self::with(std::sync::Arc::new(crate::system::HttpWeb::new()?)).with_vault(std::sync::Arc::new(crate::system::HostVault)))
     }
 
     pub fn with(web: std::sync::Arc<dyn crate::system::Web>) -> Self {
@@ -372,7 +389,7 @@ impl Catalog {
         for top in game_folders(root) {
             for folder in install_roots(&top, installed) {
                 let folder_name = name(&folder);
-                let prefix = clean_path(&folder) + "\\";
+                let prefix = clean_path(&folder) + std::path::MAIN_SEPARATOR_STR;
                 let existing: Vec<_> = installed.iter().filter(|row| clean_path(&row.target).starts_with(&prefix) && row.target.is_file()).collect();
                 if !existing.is_empty() {
                     for row in existing {
@@ -701,14 +718,23 @@ pub fn dropped(root: &Path, path: &Path) -> Dropped {
         "missing"
     };
     let folder = if kind == "exe" { path.parent().unwrap_or(path).to_owned() } else { path.to_owned() };
-    let lower = |value: &Path| value.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
-    let (root_text, folder_text) = (lower(root), lower(&folder));
-    let inside = !root_text.is_empty() && folder_text.len() > root_text.len() && folder_text.starts_with(&(root_text.clone() + "\\"));
-    let top = if inside {
-        let rest = &folder.to_string_lossy().replace('/', "\\")[root_text.len() + 1..];
-        root.join(rest.split('\\').next().unwrap_or_default())
-    } else {
-        folder
+    #[cfg(windows)]
+    let (top, inside) = {
+        let lower = |value: &Path| value.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
+        let (root_text, folder_text) = (lower(root), lower(&folder));
+        let inside = !root_text.is_empty() && folder_text.len() > root_text.len() && folder_text.starts_with(&(root_text.clone() + "\\"));
+        let top = if inside {
+            let rest = &folder.to_string_lossy().replace('/', "\\")[root_text.len() + 1..];
+            root.join(rest.split('\\').next().unwrap_or_default())
+        } else {
+            folder
+        };
+        (top, inside)
+    };
+    #[cfg(not(windows))]
+    let (top, inside) = match folder.strip_prefix(root).ok().and_then(|path| path.components().next()) {
+        Some(std::path::Component::Normal(first)) => (root.join(first), true),
+        _ => (folder, false),
     };
     Dropped { kind, folder: top.to_string_lossy().into_owned(), exe: (kind == "exe").then(|| path.to_string_lossy().into_owned()), inside }
 }

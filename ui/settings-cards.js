@@ -135,7 +135,7 @@ export async function renderCards() {
       after: refresh,
     }),
   );
-  factList(byId("vibepollo-details"), [["Web UI address", info.vibepolloUrl || "–"], ["Password stored in", "Windows Credential Manager"]]);
+  factList(byId("vibepollo-details"), [["Web UI address", info.vibepolloUrl || "–"], ["Password stored in", "the system credential store"]]);
   factList(
     byId("steam-details"),
     info.steam

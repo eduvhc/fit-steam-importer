@@ -26,7 +26,7 @@ pub(crate) fn deck_sign_in(state: State<'_, Shared>) -> Result<DeckSignIn> {
     Ok(DeckSignIn { auth: settings::current().deck_auth, has_password: deck_ssh::has_password(), has_key: dir.join(deck_ssh::KEY_FILE).exists() })
 }
 
-/// Saves the password in Windows Credential Manager only, and signs in with it from now on.
+/// Saves the password in the system credential store only, and signs in with it from now on.
 #[tauri::command]
 pub(crate) fn deck_save_password(password: String, state: State<'_, Shared>) -> Result<()> {
     let dir = data_dir(&state)?;

@@ -114,7 +114,7 @@ pub fn data_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("FIT_DATA_DIR") {
         return Some(PathBuf::from(dir));
     }
-    std::env::var_os("LOCALAPPDATA").map(|dir| PathBuf::from(dir).join("local.fit.steamimporter"))
+    dirs::data_local_dir().map(|dir| dir.join("local.fit.steamimporter"))
 }
 
 pub fn main(args: &[String]) -> i32 {
@@ -244,7 +244,7 @@ fn uninstall_game(backend: &Backend, root: &Path, data: Option<&Path>, name: &st
     let forget = |game: &Game| crate::forget_game(game, data);
     let deck = |_: &Game| Ok("The next Deck sync removes it".to_owned());
     let actions = crate::uninstall::Actions {
-        processes: &crate::system::WindowsProcesses,
+        processes: &crate::system::HostProcesses,
         trash: &crate::uninstall::SystemTrash,
         remove_steam: &remove_steam,
         remove_vibepollo: &remove_vibepollo,
@@ -421,6 +421,7 @@ struct Check {
     detail: String,
 }
 
+#[cfg(windows)]
 fn webview2() -> Option<String> {
     use winreg::{
         RegKey,
@@ -442,6 +443,7 @@ pub fn doctor(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
         });
     };
     check("App data folder", data.filter(|dir| dir.is_dir()).map(|dir| dir.display().to_string()).ok_or_else(|| "Not created yet. Open Fit once.".into()));
+    #[cfg(windows)]
     check("WebView2 runtime", webview2().map(|version| format!("Version {version}")).ok_or_else(|| "Microsoft Edge WebView2 Runtime is not installed.".into()));
     check(
         "Games folder",
@@ -455,15 +457,21 @@ pub fn doctor(backend: &Backend, root: &Path, data: Option<&Path>) -> Report {
         located.as_ref().map_err(Clone::clone).and_then(crate::steam_grid).map(|grid| format!("{}{}", grid.display(), if grid.is_dir() { "" } else { " (created on first import)" })),
     );
     let signed_in = backend.vibepollo.signed_in();
-    check("Vibepollo sign-in", if signed_in { Ok("Saved in Windows Credential Manager".into()) } else { Err("Not signed in. Sign in under Settings → Integrations → Vibepollo.".into()) });
+    check("Vibepollo sign-in", if signed_in { Ok("Saved in the system credential store".into()) } else { Err("Not signed in. Sign in under Settings → Integrations → Vibepollo.".into()) });
     check(
         "Vibepollo web API",
         backend.vibepollo.connect().and_then(|mut api| vibepollo::apps(api.as_mut())).map(|apps| format!("{} · {} apps", vibepollo::Api::BASE, apps["apps"].as_array().map_or(0, Vec::len))),
     );
     check("SteamGridDB key", Ok(if backend.vault.load(credentials::SGDB).is_some() { "Saved".into() } else { "Not set (optional)".into() }));
     if settings.deck_enabled {
-        let ssh = std::env::var_os("SystemRoot").map(|root| PathBuf::from(root).join(r"System32\OpenSSH\ssh.exe")).filter(|path| path.is_file());
-        check("OpenSSH client", ssh.map(|path| path.display().to_string()).ok_or_else(|| "ssh.exe was not found. Add the OpenSSH Client optional feature.".into()));
+        check(
+            "OpenSSH client",
+            crate::steam::hidden(crate::platform::SSH)
+                .arg("-V")
+                .output()
+                .text()
+                .and_then(|out| if out.status.success() { Ok(String::from_utf8_lossy(&out.stderr).trim().to_owned()) } else { Err("Install the OpenSSH client.".into()) }),
+        );
         check("Steam Deck", crate::deck_files(backend).and_then(|files| deck::user_id(files.as_ref())).map(|user| format!("{}@{} · Steam account {user}", settings.deck_user, settings.deck_host)));
     }
     let ok = checks.iter().all(|check| check.ok);

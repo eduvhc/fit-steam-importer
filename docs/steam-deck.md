@@ -35,7 +35,7 @@ Already use an SSH agent, such as Bitwarden, with a key for the Deck? Choose **U
 
 The first time Fit connects, it remembers the Deck's identity (its host key). If that changes, for example after you reset the Deck, Fit stops and says so. If you know why it changed, click **Trust the new key**.
 
-When the Deck is connected, the Deck logo in the title bar has a green dot.
+When the Deck is connected, the Steam Deck indicator has a green dot.
 ## Sync
 
 Click **Sync now** on the Steam Deck card, or **Update the Deck now** in Ctrl+K. Fit shows each step: connecting, reading, planning, uploading artwork, writing and checking. Steam on the Deck restarts at the end, so the new games appear. If a game is running on the Deck, Fit waits.
@@ -44,7 +44,7 @@ With **Sync the Deck automatically** on (the default), Fit updates the Deck by i
 
 ## Send a game to the Deck
 
-Streaming needs the PC on. To play a game on the Deck by itself, open its page and choose **Send to Deck** under **Where it's available**. This works for games from your games folder; Steam games already install on the Deck through Steam.
+Streaming needs the PC on. To play a game on the Deck by itself, open its page and choose **Send to Deck** under **Connections**. Choose a Windows game with an `.exe` inside its folder. The Deck uses Proton to run it. Install Steam games on the Deck through Steam.
 
 - Fit checks the Deck's free space first and keeps 1 GB spare. If there is not enough room, it says how much more it needs and writes nothing.
 - The game goes to **Games/Fit** in the Deck's home folder, with Proton turned on.
@@ -57,7 +57,7 @@ Streaming needs the PC on. To play a game on the Deck by itself, open its page a
 - Fit never updates a copy while that game is running on the Deck. The page says so and the copy is updated once the game closes.
 - While a copy is under way, a second **Send to Deck** and a Deck sync wait their turn; Fit does one Deck job at a time.
 - **The Deck stays awake while it copies.** Fit holds a sleep lock on the Deck that ends by itself about two minutes after the copy stops, even if Fit or the PC stopped. You can still put the Deck to sleep with the power button; the copy continues when it wakes.
-- **If Fit or the PC stops midway**, nothing is lost or left broken. A copy carries on from where it stopped (automatically when automatic Deck updates are on). While a copy that already played is being updated, its tile streams instead, so it never starts a half-updated game. A removal that stopped before deleting the files is finished the next time Fit reaches the Deck. Fit owns **Games/Fit**, so don't keep other folders there.
+- **If Fit or the PC stops midway**, nothing is lost or left broken. A copy carries on from where it stopped (automatically when automatic Deck updates are on). While a copy that already played is being updated, its tile streams instead, so it never starts a half-updated game. A removal that stopped before deleting the files is finished the next time Fit reaches the Deck. Fit only finishes removals recorded on this computer. Each game folder is a mirror of its source, so keep extra files elsewhere and use one computer to manage each folder. After an interruption Fit checks files already on the Deck before finishing the copy.
 - **Remove from Deck** asks first, then deletes the copy and frees the space. The game's tile streams again, or goes if the game does not stream.
 
 ## Keep a game off the Deck
@@ -80,7 +80,7 @@ Fit adds two collections on the Deck, **PC · Steam** and **PC · Non-Steam**. Y
 - **SSH key unavailable:** you sign in with an SSH agent; unlock it (for example Bitwarden) and try again.
 - **Collections do not appear:** open Steam once in Desktop Mode, then sync again.
 - **Connection to the Deck dropped** (Send to Deck): what was copied is kept. Send again when the Deck is back, or leave it to Fit, which continues when the Deck comes online.
-- **Not fully copied yet:** a send stopped part way. **Update now** sends the rest.
+- **Not fully copied yet:** a send stopped part way. **Update now** sends the rest. If the Deck went offline, wake it and click **Try again** on the game page. A copy that needs checking is verified before it becomes playable.
 - **Not enough space on the Deck:** free space on the Deck or remove another copy. Fit says how much more it needs and keeps 1 GB spare.
 - **A copied game crashes on the Deck:** click **Verify** on its page.
 

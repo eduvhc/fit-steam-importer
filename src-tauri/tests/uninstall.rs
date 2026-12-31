@@ -104,11 +104,18 @@ fn guards_refuse_paths_outside_the_root_links_and_drive_roots() {
     assert!(uninstall::guard(&world.root, &world.root).unwrap_err().contains("is outside"));
     assert!(uninstall::guard(&world.root, &world.root.join("Hades").join("..").join("..").join("Roaming")).unwrap_err().contains("is outside"));
     assert!(uninstall::guard(&world.root, &world.root.join("Missing")).is_err());
+    #[cfg(unix)]
+    let drive = PathBuf::from("/");
+    #[cfg(windows)]
     let drive = PathBuf::from(std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into()) + "\\");
     assert!(uninstall::guard(&drive, &world.root.join("Hades")).unwrap_err().contains("drive root"));
     assert!(uninstall::guard(&world.root, &drive).is_err());
     let junction = world.root.join("Linked");
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(world.root.parent().expect("base").join("Roaming"), &junction).unwrap();
+    #[cfg(windows)]
     let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&junction).arg(world.root.parent().expect("base").join("Roaming")).output().expect("mklink");
+    #[cfg(windows)]
     assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
     assert!(uninstall::guard(&world.root, &junction).unwrap_err().contains("link or junction"));
     let game = Game { folder: junction.clone(), ..world.game.clone() };
@@ -124,7 +131,8 @@ fn leftovers_match_exact_names_only_and_flag_saves() {
     let plan = uninstall::plan(&world.game, &context(&world)).expect("plan");
     assert_eq!(plan.items[0].bytes, 5000);
     let base = world.root.parent().expect("base");
-    let mut found: Vec<(String, bool)> = plan.leftovers.iter().map(|item| (item.path.as_ref().expect("path").strip_prefix(base).expect("inside").display().to_string(), item.save)).collect();
+    let mut found: Vec<(String, bool)> =
+        plan.leftovers.iter().map(|item| (item.path.as_ref().expect("path").strip_prefix(base).expect("inside").display().to_string().replace('/', "\\"), item.save)).collect();
     found.sort();
     assert_eq!(
         found,

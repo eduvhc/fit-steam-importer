@@ -1,0 +1,30 @@
+/* Keep motion local to the entering surface. Never stagger the library tiles. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes panel-enter {
+    from { opacity: .65; transform: translateY(5px); }
+  }
+  @keyframes drawer-enter {
+    from { opacity: .6; transform: translateX(-14px); }
+  }
+  @keyframes shade-enter {
+    from { opacity: 0; }
+  }
+  #game-sections [role=tabpanel]:not([hidden]), .settings-panel:not([hidden]),
+  #events-drawer:not([hidden]), .step-panel:not([hidden]), .advanced-section[open] > :not(summary) {
+    animation: panel-enter 160ms var(--ease);
+  }
+  #game-menu:not([hidden]), #collection-menu:not([hidden]) { animation: shade-enter 110ms ease-out; }
+  .drawer-open #sidebar { animation: drawer-enter 180ms var(--ease); }
+  #nav-shade:not([hidden]), dialog[open]::backdrop { animation: shade-enter 150ms ease-out; }
+  body, .titlebar, .title-lead, #sidebar, main, #settings-dialog, .settings-nav, .settings-body {
+    transition: background-color 155ms ease-out;
+  }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  #grid-view[data-layout=grid] .tile .art { transition: filter 160ms var(--ease), transform 110ms ease-out; }
+  #grid-view[data-layout=grid] .tile:hover .art { filter: brightness(1.075); }
+  #grid-view[data-layout=grid] .tile:active .art { transform: scale(.985); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .deck-copy-bar::-webkit-progress-value { transition: none; }
+}

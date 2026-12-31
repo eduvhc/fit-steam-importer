@@ -20,12 +20,16 @@ test("every state says what is happening and offers the next step", () => {
   assert.match(copying.detail, /512 MB of 2\.0 GB · 40 MB\/s/);
   assert.deepEqual(copying.actions.map((action) => action.id), ["stop"]);
   assert.equal(view({ state: "copying", done: 0, pending: 0, note: "" }).title, "Getting ready to copy");
+  const checking = view({ state: "copying", pending: 300, done: 300, note: "Checking every file" });
+  assert.equal(checking.title, "Checking the copy");
+  assert.equal(copyView({ ...game, target: "/games/Playable.x86_64" }, on), null);
   const synced = view({ state: "synced", total: 12 * 1024 ** 3, free: 40 * 1024 ** 3, pending: 0, done: 0, note: "" });
   assert.equal(synced.detail, "12.0 GB · 40.0 GB free on the Deck");
   assert.deepEqual(synced.actions.map((action) => action.id), ["verify", "remove"]);
   assert.deepEqual(view({ state: "outdated", pending: 3000, note: "Changed on the PC" }).actions.map((action) => action.id), ["send", "remove"]);
   assert.deepEqual(view({ state: "failed", note: "The Deck ran out of space." }).actions.map((action) => action.id), ["send", "remove"]);
   assert.equal(view({ state: "waiting", note: "The Deck is offline." }).detail, "The Deck is offline.");
+  assert.deepEqual(view({ state: "waiting", note: "The Deck is offline." }).actions.map((action) => action.id), ["send", "remove"]);
   assert.equal(view({ state: "missing", note: "gone" }).actions[0].id, "remove");
 });
 

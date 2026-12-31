@@ -38,6 +38,11 @@ const timings = await perfPage.evaluate(async () => {
   const idle = await measure(() => {});
   const net = async (action) => Math.max(0, Math.round(((await measure(action)) - idle) * 10) / 10);
   return {
+    "grid arrow": await net(() => {
+      const tile = document.querySelector("#shelves .tile");
+      tile.focus();
+      tile.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    }),
     "game update": await net((run) => delta({ payload: { seq: ++seq, upsert: [{ name: "Fake game 001 " + run, app_id: 5001, vibepollo: run % 2 ? "added" : "synced" }] } })),
     "new activity": await net((run) => delta({ payload: { seq: ++seq, append: [{ kind: "ok", message: "Pushed " + run, time: Math.floor(Date.now() / 1000), detail: "" }] } })),
     "sidebar filter": await net((run) => {
@@ -48,11 +53,7 @@ const timings = await perfPage.evaluate(async () => {
       box.value = run % 2 ? "Fake game 1" : "";
       box.dispatchEvent(new Event("input"));
     }),
-    "search one key": await net((run) => {
-      const box = document.getElementById("home-search");
-      box.value = run % 2 ? "Fake game 12" : "Fake game 1";
-      box.dispatchEvent(new Event("input"));
-    }),
+
     "search one key": await net((run) => {
       const box = document.getElementById("home-search");
       box.value = run % 2 ? "Fake game 12" : "Fake game 1";
@@ -94,7 +95,7 @@ const scrolling = await perfPage.evaluate(async () => {
 await perfPage.close();
 console.log(`perf (${PERF_GAMES} games, 50 collections) first covers: ${firstCovers} ms, tiles in the DOM: ${domTiles}`);
 console.log(`perf (${PERF_GAMES} games) scrolling: ${scrolling.fps} fps, ${scrolling.longTasks} long task(s), longest ${scrolling.longest} ms, height ${scrolling.height}`);
-const BUDGETS = { "search one key": 50, "search typing": 50, "game update": 50, "new activity": 50, "sidebar filter": 100, "open a game": 100 };
+const BUDGETS = { "grid arrow": 35, "search one key": 50, "search typing": 50, "game update": 50, "new activity": 50, "sidebar filter": 100, "open a game": 100 };
 const slack = process.env.CI ? 3 : 1;
 for (const [name, ms] of Object.entries(timings)) {
   console.log(`perf (${PERF_GAMES} games) ${name}: ${ms} ms of work (two-frame wait removed)`);

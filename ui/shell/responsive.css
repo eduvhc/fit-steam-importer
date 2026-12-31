@@ -1,0 +1,40 @@
+.settings-panel .card-footer { margin: 12px 0 0; padding-inline: 0; min-width: 0; }
+#game-menu, #collection-menu { max-height: calc(100vh - 16px); max-width: calc(100vw - 16px); overflow-y: auto; }
+
+/* Keep the library at its full width while the collections drawer is open. */
+@media (max-width: 760px) {
+  body.collapsed, body.drawer-open { --sidebar-w: 0px; --lead-w: 84px; --inset: var(--gutter); }
+  .drawer-open .title-lead { padding: 0 0 0 14px; background: transparent; }
+  .drawer-open .app-identity span { display: none; }
+  .title-tools { margin-left: 10px; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  #nav-shade { position: fixed; inset: 52px 0 0; z-index: 6; background: var(--shade); }
+  .drawer-open #sidebar {
+    position: fixed; inset: 52px auto 0 0; z-index: 7;
+    width: min(252px, calc(100vw - 48px)); box-shadow: var(--shadow-2);
+  }
+  #sidebar-tools:empty { display: none; }
+  #sidebar .collection-nav { padding: 10px; overscroll-behavior: contain; }
+  #sidebar .nav-count { display: inline; }
+  #events-drawer { left: auto; right: 8px; width: min(390px, calc(100vw - 16px)); }
+}
+@media (max-width: 540px) {
+  .window-buttons button { width: 32px; }
+  .settings-body .setting { gap: 12px; }
+  .settings-panel .select-row { flex-direction: column; align-items: stretch; --control-w: 100%; gap: 7px; }
+  .settings-panel .select-row > .stepper { align-self: flex-start; }
+  .settings-panel .status-card { flex-wrap: wrap; }
+  .status-card .status-actions:not(:empty) { max-width: 100%; flex: 1 0 100%; flex-flow: row wrap; justify-content: flex-start; }
+  .settings-panel .button-row { flex-wrap: wrap; }
+  .settings-panel .button-row > span:first-child { flex-basis: 145px; }
+  .settings-body .select-row :is(input, select) { max-width: 100%; }
+  #shelves .grid { row-gap: 16px; }
+  [data-layout=list] #shelves .grid { row-gap: 0; }
+}
+@media (max-width: 420px) {
+  body.collapsed, body.drawer-open { --lead-w: 44px; }
+  .title-lead .app-identity { display: none; }
+  .title-tools { margin-left: 2px; }
+  #compact-tools .title-icon { margin-right: 1px; }
+  #scope-name { font-size: 22px; }
+}

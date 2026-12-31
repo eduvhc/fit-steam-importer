@@ -7,6 +7,10 @@ pub mod cli;
 pub mod clients;
 pub mod collections;
 pub mod commands;
+#[cfg(windows)]
+pub mod compatibility;
+#[cfg(not(windows))]
+#[path = "platform/compatibility.rs"]
 pub mod compatibility;
 pub mod copies;
 pub mod covers;
@@ -18,8 +22,13 @@ pub mod deck_ssh;
 pub mod fakes;
 pub mod history;
 pub mod jobs;
+#[cfg(windows)]
+pub mod launch;
+#[cfg(not(windows))]
+#[path = "platform/launch.rs"]
 pub mod launch;
 pub mod live;
+mod platform;
 pub mod report;
 pub mod settings;
 pub mod sgdb;
@@ -72,6 +81,7 @@ pub(crate) use commands::{artwork::*, collections::*, deck::*, library::*};
 pub use jobs::*;
 pub use state::*;
 
+#[cfg(windows)]
 fn focus_existing(identifier: &str, title: &str) -> bool {
     use windows_sys::Win32::{
         Foundation::{ERROR_ALREADY_EXISTS, GetLastError},
@@ -102,7 +112,12 @@ pub fn run() {
     crashlog::install();
     logging::install();
     let context = tauri::generate_context!();
-    let (identifier, title) = (context.config().identifier.clone(), context.config().product_name.clone().unwrap_or_default());
+    let identifier = context.config().identifier.clone();
+    #[cfg(windows)]
+    let title = context.config().product_name.clone().unwrap_or_default();
+    #[cfg(not(windows))]
+    let Some(_instance) = platform::instance(&identifier) else { return };
+    #[cfg(windows)]
     if focus_existing(&identifier, &title) {
         return;
     }

@@ -26,7 +26,7 @@ export default async function ({ browser }) {
     ["synced", { state: "synced", done: 0, pending: 0, total: 12 * GB, free: 36 * GB, note: "" }, ["Verify", "Remove from Deck"]],
     ["outdated", { state: "outdated", done: 0, pending: 310 * 1024 ** 2, total: 12 * GB, free: 36 * GB, note: "Changed on the PC" }, ["Update now", "Remove from Deck"]],
     ["failed", { state: "failed", done: 0, pending: 0, total: 12 * GB, free: 1 * GB, note: "Not enough space on the Deck for Copy Test. It needs 8.8 GB more and has 1.0 GB free (Fit keeps 1.0 GB spare)." }, ["Try again", "Remove from Deck"]],
-    ["waiting", { state: "waiting", done: 0, pending: 0, total: 12 * GB, free: 36 * GB, note: "The Deck is offline. The copy is checked again when it is back." }, ["Remove from Deck"]],
+    ["waiting", { state: "waiting", done: 0, pending: 0, total: 12 * GB, free: 36 * GB, note: "The Deck is offline. The copy is checked again when it is back." }, ["Try again", "Remove from Deck"]],
   ];
   for (const [name, copy, buttons] of states) {
     await show(copy);
@@ -39,6 +39,11 @@ export default async function ({ browser }) {
   }
   await show({ state: "copying", done: 6 * GB, pending: 12 * GB, total: 12 * GB, free: 48 * GB, note: "" });
   if (!(await box()).text.includes("50%")) problems.push("deck copy: a live progress update did not reach the page");
+  const bar = await page.locator("#deck-copy progress").elementHandle();
+  await page.focus("#deck-copy button");
+  await show({ state: "copying", done: 9 * GB, pending: 12 * GB, total: 12 * GB, free: 48 * GB, note: "" });
+  if (!await bar.evaluate((node) => node.isConnected && node.value === 0.75 && document.activeElement.matches("#deck-copy button")))
+    problems.push("deck copy: progress replaced the bar or lost keyboard focus");
   await show(null);
   await page.evaluate(() => (window.__calls = []));
   await page.click("#deck-copy button");

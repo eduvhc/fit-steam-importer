@@ -16,7 +16,6 @@
       "center": true,
       "decorations": false,
       "transparent": true,
-      "theme": "Dark",
       "windowEffects": { "effects": ["mica"] }
     }],
     "security": {

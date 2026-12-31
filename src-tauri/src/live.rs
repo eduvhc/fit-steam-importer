@@ -308,7 +308,7 @@ fn sense(app: &tauri::AppHandle, shared: &Shared, presence: &mut Presence, every
             continue;
         }
         let value = match field {
-            0 => crate::system::WindowsProcesses.is_running("steam.exe").unwrap_or(false),
+            0 => crate::system::HostProcesses.is_running("steam.exe").unwrap_or(false),
             1 => reachable("127.0.0.1", 47990, Duration::from_millis(400)),
             _ => reachable("store.steampowered.com", 443, Duration::from_millis(1500)),
         };

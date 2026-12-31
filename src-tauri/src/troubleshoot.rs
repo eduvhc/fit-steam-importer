@@ -58,6 +58,7 @@ pub fn items(deck_enabled: bool) -> Vec<Item> {
     if deck_enabled {
         list.extend(DECK.iter().cloned());
     }
+    #[cfg(windows)]
     list.push(Item { id: "updates", label: "Updates" });
     list
 }

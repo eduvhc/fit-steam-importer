@@ -1,4 +1,5 @@
 // @ts-nocheck -- not yet typed for strict checkJs; remove this line to opt the file in (see jsconfig.json).
+import { copyPath } from "./clipboard.js";
 import { toast, undoToast } from "./activity.js";
 import { withVibepollo } from "./account.js";
 import { settings } from "./settings.js";
@@ -85,12 +86,6 @@ function closeMenu(restoreFocus = false) {
   context = null;
 }
 
-async function copyPath(game) {
-  const path = game.target || game.folder;
-  await navigator.clipboard.writeText(path);
-  toast("Copied " + path);
-}
-
 async function rescan() {
   await invoke("library_job", { root: settings().gamesFolder, action: "scan", restart: false });
 }
@@ -100,7 +95,7 @@ async function chooseExecutable(game) {
     options: {
       title: "Select an executable for " + game.name,
       defaultPath: game.target || game.folder,
-      filters: [{ name: "Game executables", extensions: ["exe"] }],
+      filters: /Windows/.test(navigator.userAgent) ? [{ name: "Game executables", extensions: ["exe"] }] : [],
       directory: false,
       multiple: false,
     },

@@ -3,9 +3,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { audit, axeFindings, base, checkLayout, chromium, hoverOut, hoverPairs, mock, out, problems, server, shots, sizes } from "./harness.mjs";
+import appearance from "./screens/appearance.mjs";
 import zoom from "./screens/zoom.mjs";
+import responsive from "./screens/responsive.mjs";
 import perf from "./perf.mjs";
 import attention from "./screens/attention.mjs";
+import clipboard from "./screens/clipboard.mjs";
 import deckCopy from "./screens/deck-copy.mjs";
 import alignment from "./screens/alignment.mjs";
 import home from "./screens/home.mjs";
@@ -38,10 +41,13 @@ for (const [width, height] of sizes) {
   for (const screen of SCREENS) await screen({ page, snap, width, height });
   await page.close();
 }
+await appearance({ browser });
 await zoom({ browser });
 await attention({ browser });
+await clipboard({ browser });
 await deckCopy({ browser });
 await alignment({ browser });
+await responsive({ browser });
 await perf({ browser });
 problems.push(...axeFindings.values());
 console.log(`axe: ${axeFindings.size} serious or critical finding(s)`);

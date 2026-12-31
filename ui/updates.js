@@ -77,5 +77,5 @@ export async function checkForUpdates({ quiet = false } = {}) {
 }
 
 export function checkOnStart() {
-  if (dueForCheck(localStorage.getItem(CHECKED))) setTimeout(() => checkForUpdates({ quiet: true }), 5000);
+  if (/Windows/.test(navigator.userAgent) && dueForCheck(localStorage.getItem(CHECKED))) setTimeout(() => checkForUpdates({ quiet: true }), 5000);
 }

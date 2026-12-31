@@ -21,12 +21,15 @@ use tokio::{
 const PASSWORD: &str = "correct horse battery staple";
 
 fn bash() -> Option<PathBuf> {
+    #[cfg(unix)]
+    let candidates = [Some(PathBuf::from("/bin/bash"))];
+    #[cfg(windows)]
     let candidates = [std::env::var_os("FIT_TEST_BASH").map(PathBuf::from), Some(r"C:\Program Files\Git\bin\bash.exe".into()), Some(r"C:\Program Files\Git\usr\bin\bash.exe".into())];
     candidates.into_iter().flatten().find(|path| path.exists())
 }
 
 fn tools() -> Option<PathBuf> {
-    let ssh = std::process::Command::new("ssh.exe").arg("-V").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
+    let ssh = std::process::Command::new(if cfg!(windows) { "ssh.exe" } else { "ssh" }).arg("-V").stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|status| status.success());
     if !ssh {
         eprintln!("skipped: ssh.exe is not installed");
         return None;
@@ -39,7 +42,8 @@ fn tools() -> Option<PathBuf> {
 }
 
 fn keygen(path: &Path) {
-    let status = std::process::Command::new("ssh-keygen.exe").args(["-q", "-t", "ed25519", "-N", ""]).arg("-f").arg(path).stdin(Stdio::null()).status().unwrap();
+    let status =
+        std::process::Command::new(if cfg!(windows) { "ssh-keygen.exe" } else { "ssh-keygen" }).args(["-q", "-t", "ed25519", "-N", ""]).arg("-f").arg(path).stdin(Stdio::null()).status().unwrap();
     assert!(status.success());
 }
 
@@ -138,7 +142,7 @@ fn start(password: Option<&str>) -> Option<Fixture> {
     let bash = tools()?;
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path().join("home");
-    let data = dir.path().join("data");
+    let data = dir.path().join("app data");
     std::fs::create_dir_all(home.join(".ssh")).unwrap();
     std::fs::create_dir_all(&data).unwrap();
     keygen(&dir.path().join("host_key"));
@@ -162,23 +166,46 @@ fn connection(fixture: &Fixture, auth: Auth) -> Connection {
     let mut connection = Connection::new("deck", "127.0.0.1", auth, Some(&fixture.data)).unwrap();
     connection.port = fixture.port;
     connection.askpass = PathBuf::from(env!("CARGO_BIN_EXE_fit-steam-importer"));
+    #[cfg(unix)]
+    if let Auth::Password(target) = &connection.auth {
+        use std::os::unix::fs::PermissionsExt;
+        // A headless test runner has no login keyring. Use the fixture password only.
+        connection.askpass = fixture.home.join("askpass");
+        let answer = if target == "test-correct" { PASSWORD } else { "wrong" };
+        std::fs::write(&connection.askpass, format!("#!/bin/sh\necho '{answer}'\n")).unwrap();
+        std::fs::set_permissions(&connection.askpass, std::fs::Permissions::from_mode(0o700)).unwrap();
+    }
     connection.connect_timeout = 5;
     connection.command_timeout = Duration::from_secs(60);
     connection
 }
 
 /// A Credential Manager entry for one test, removed again when the test ends.
-struct Secret(String);
+struct Secret {
+    name: String,
+    #[cfg(windows)]
+    _guard: std::sync::MutexGuard<'static, ()>,
+}
 impl Secret {
+    #[cfg(unix)]
     fn new(password: &str) -> Self {
-        let name = format!("Fit Steam Importer/Test-{}-{}", std::process::id(), fit::deck::appid(&format!("{:?}", std::time::Instant::now())));
+        Self { name: if password == PASSWORD { "test-correct" } else { "test-wrong" }.into() }
+    }
+    #[cfg(windows)]
+    fn new(password: &str) -> Self {
+        // Keep real Windows askpass processes using the login vault isolated from one another.
+        static VAULT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let guard = VAULT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let name = format!("Fit Steam Importer/Test-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         fit::credentials::save_to(&name, "deck", password).expect("Credential Manager");
-        Secret(name)
+        Secret { name, _guard: guard }
     }
 }
+#[cfg(windows)]
 impl Drop for Secret {
     fn drop(&mut self) {
-        let _ = fit::credentials::delete_from(&self.0);
+        let _ = fit::credentials::delete_from(&self.name);
     }
 }
 
@@ -190,19 +217,24 @@ fn text(bytes: Vec<u8>) -> String {
 fn password_sign_in_runs_commands_and_passes_stdin() {
     let Some(deck) = start(Some(PASSWORD)) else { return };
     let secret = Secret::new(PASSWORD);
-    let ssh = connection(&deck, Auth::Password(secret.0.clone()));
+    let ssh = connection(&deck, Auth::Password(secret.name.clone()));
     assert_eq!(text(ssh.run("echo hello from the deck", &[]).unwrap()), "hello from the deck");
     assert_eq!(text(ssh.run("cat > note.txt && cat note.txt", b"written through stdin").unwrap()), "written through stdin");
     assert_eq!(std::fs::read_to_string(deck.home.join("note.txt")).unwrap(), "written through stdin");
-    let known = std::fs::read_to_string(deck.data.join(fit::deck_ssh::KNOWN_HOSTS)).unwrap();
-    assert!(known.contains(&format!("[127.0.0.1]:{}", deck.port)), "the host key is trusted on first use in Fit's own file");
+    // The host may be hashed by the system OpenSSH configuration.
+    let found = std::process::Command::new(if cfg!(windows) { "ssh-keygen.exe" } else { "ssh-keygen" })
+        .args(["-F", &format!("[127.0.0.1]:{}", deck.port), "-f"])
+        .arg(deck.data.join(fit::deck_ssh::KNOWN_HOSTS))
+        .output()
+        .unwrap();
+    assert!(found.status.success(), "the host key is trusted in Fit’s own file");
 }
 
 #[test]
 fn a_wrong_password_is_reported_plainly() {
     let Some(deck) = start(Some(PASSWORD)) else { return };
     let secret = Secret::new("not the password");
-    let error = connection(&deck, Auth::Password(secret.0.clone())).run("true", &[]).unwrap_err();
+    let error = connection(&deck, Auth::Password(secret.name.clone())).run("true", &[]).unwrap_err();
     assert!(error.contains("did not accept the password"), "{error}");
     let problem = fit::steps::friendly(&error);
     assert_eq!(problem.title, "Wrong Deck password");
@@ -233,7 +265,7 @@ fn key_sign_in_with_an_installed_key() {
 fn use_a_key_instead_installs_it_once_with_the_password_and_then_signs_in_with_it() {
     let Some(deck) = start(Some(PASSWORD)) else { return };
     let secret = Secret::new(PASSWORD);
-    let password = connection(&deck, Auth::Password(secret.0.clone()));
+    let password = connection(&deck, Auth::Password(secret.name.clone()));
     let key = deck.data.join(fit::deck_ssh::KEY_FILE);
     use_key(&password, &key).unwrap();
     use_key(&password, &key).unwrap();
@@ -254,7 +286,7 @@ fn a_changed_host_key_is_refused_until_trusted_again() {
     let known = deck.data.join(fit::deck_ssh::KNOWN_HOSTS);
     std::fs::write(&known, line).unwrap();
     let secret = Secret::new(PASSWORD);
-    let ssh = connection(&deck, Auth::Password(secret.0.clone()));
+    let ssh = connection(&deck, Auth::Password(secret.name.clone()));
     let error = ssh.run("true", &[]).unwrap_err();
     assert!(error.contains("host key changed"), "{error}");
     assert_eq!(fit::steps::friendly(&error).title, "The Deck's SSH host key changed");
@@ -298,17 +330,23 @@ fn a_closed_port_and_an_unknown_name_are_told_apart() {
     assert_eq!(fit::steps::friendly(&error).title, "Deck not found");
 }
 
+fn keyed_files(deck: &Fixture) -> fit::deck::Ssh {
+    let key = deck.data.join(fit::deck_ssh::KEY_FILE);
+    let public = fit::deck_ssh::ensure_key(&key).unwrap();
+    std::fs::write(deck.home.join(".ssh/authorized_keys"), format!("{public}\n")).unwrap();
+    fit::deck::Ssh::with(connection(deck, Auth::Key(key)))
+}
+
 #[test]
 fn deck_sync_commands_work_over_ssh_and_a_second_plan_is_empty() {
-    let Some(deck) = start(Some(PASSWORD)) else { return };
+    let Some(deck) = start(None) else { return };
     let config_dir = deck.home.join(".local/share/Steam/userdata/4242/config");
     std::fs::create_dir_all(&config_dir).unwrap();
     std::fs::write(config_dir.join("localconfig.vdf"), "\"UserLocalConfigStore\" {}").unwrap();
     let moonlight = deck.home.join(fit::deck::MOONLIGHT_CONF);
     std::fs::create_dir_all(moonlight.parent().unwrap()).unwrap();
     std::fs::write(&moonlight, "[hosts]\n1\\hostname=GAMING-PC\n").unwrap();
-    let secret = Secret::new(PASSWORD);
-    let files = fit::deck::Ssh::with(connection(&deck, Auth::Password(secret.0.clone())));
+    let files = keyed_files(&deck);
     let png = {
         let mut bytes = Vec::new();
         image::RgbImage::new(4, 6).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
@@ -324,4 +362,41 @@ fn deck_sync_commands_work_over_ssh_and_a_second_plan_is_empty() {
     assert!(!fit::deck::game_running(&files).unwrap());
     let plan = fit::deck::preview(&files, &wanted, &config).unwrap();
     assert_eq!((plan.added, plan.updated, plan.removed), (0, 0, 0));
+}
+
+// SteamOS uses GNU tar, find and sha256sum. The fixture runs those same tools on Linux and Git Bash.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn sends_a_game_over_openssh_and_retries_only_the_changes() {
+    use fit::deck_copy::{self, Deck as _, SshRemote};
+    let Some(deck) = start(None) else { return };
+    let files = keyed_files(&deck);
+    let remote = SshRemote::new(&files);
+    let source = tempfile::tempdir().unwrap();
+    let game = "Hero's Journey";
+    let name = "árvore do mar.pak";
+    let target = deck.home.join(deck_copy::ROOT).join(game);
+    std::fs::write(source.path().join(name), b"first").unwrap();
+    std::fs::write(source.path().join("game.exe"), b"MZ").unwrap();
+    let send = || {
+        let listing = deck_copy::parse_listing(&remote.listing().unwrap()).remove(game).unwrap_or_default();
+        deck_copy::send(&remote, source.path(), game, game, &listing, &mut |_, _| Ok(())).unwrap()
+    };
+    assert_eq!(send(), 7);
+    assert_eq!(send(), 0);
+    std::fs::write(source.path().join(name), b"replacement").unwrap();
+    assert_eq!(send(), 11);
+    assert_eq!(std::fs::read(target.join(name)).unwrap(), b"replacement");
+    assert_eq!(std::fs::read(target.join("game.exe")).unwrap(), b"MZ");
+    // Exercise the resumable wire protocol without a multi-gigabyte fixture.
+    let item = deck_copy::Entry { size: 9, mtime: 1_700_000_000 };
+    std::fs::write(target.join("level.pak.fit-part"), b"abcOLD").unwrap();
+    remote
+        .append(game, "level.pak", 3, item, &mut |out| {
+            out.write_all(b"defghi")?;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(std::fs::read(target.join("level.pak")).unwrap(), b"abcdefghi");
+    assert!(!target.join("level.pak.fit-part").exists());
 }

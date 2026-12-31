@@ -352,6 +352,7 @@ async function refreshChecks(page, size) {
   await page.evaluate(() => import("./library.js").then((module) => module.openGame("D:\\Games\\Hades\\Hades.exe")));
   await page.waitForTimeout(100);
   if (await page.locator(".action-bar .more-dots, #more-actions, .split-arrow").count()) fail("the game page still has an overflow button");
+  await page.click("#tab-files");
   await page.click("#remove-open");
   await page.waitForTimeout(100);
   const choices = await page.evaluate(() => (document.getElementById("remove-dialog").open ? [...document.querySelectorAll("#remove-choices button")].map((button) => button.textContent) : null));

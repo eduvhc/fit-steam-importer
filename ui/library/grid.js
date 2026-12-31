@@ -9,7 +9,7 @@ import { blankCovers } from "../fix-all.js";
 import { state, selection, key, view, shell, userScope, selectedGames } from "./state.js";
 import { choose, selectAll } from "./selection.js";
 import { wireTileDrag } from "./drag.js";
-import { hueOf, initialOf } from "./cover.js";
+import { setScene } from "./cover.js";
 
 function describe(game) {
   return (game.app_id == null ? "Non-Steam game" : "Steam game") + " · " + STATUS_LABELS[statusState(game)] + " · " + summary(game);
@@ -59,8 +59,7 @@ function placeholder(art, game) {
   name.append(title, find);
   art.prepend(name);
   art.dataset.placeholder = "true";
-  art.dataset.initial = initialOf(game.name);
-  art.style.setProperty("--hue", String(hueOf(game.name)));
+  setScene(art, game.name);
 }
 
 function isBlank(image) {
@@ -102,6 +101,7 @@ export function tileFor(game) {
     image.alt = "";
     image.loading = "lazy";
     image.decoding = "async";
+    image.onerror = () => { image.remove(); placeholder(art, game); };
     image.onload = () => {
       if (!isBlank(image)) return blankCovers.delete(key(game));
       blankCovers.add(key(game));
@@ -117,7 +117,11 @@ export function tileFor(game) {
   title.onmouseenter = () => {
     title.title = title.scrollHeight > title.clientHeight + 1 || title.scrollWidth > title.clientWidth + 1 ? game.name : "";
   };
-  button.append(art, title, spoken);
+  const info = document.createElement("span");
+  info.className = "list-info";
+  info.textContent = game.app_id != null ? "Steam" : "Non-Steam";
+  info.setAttribute("aria-hidden", "true");
+  button.append(art, title, info, spoken);
   wire(button, game);
   item.append(button);
   return item;
@@ -181,9 +185,12 @@ document.addEventListener("keydown", (event) => {
   if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
   const tile = event.target.closest?.(".grid .tile");
   if (!tile) return;
-  const tiles = [...tile.closest(".grid").querySelectorAll(".tile")];
-  const next = gridStep(tiles.map((item) => item.getBoundingClientRect()), tiles.indexOf(tile), event.key);
-  if (next === tiles.indexOf(tile)) return;
+  const list = tile.closest(".grid");
+  // Read the resolved tracks once, even when most covers are off screen.
+  const columns = getComputedStyle(list).gridTemplateColumns.trim().split(/\s+/).length;
+  const from = Array.prototype.indexOf.call(list.children, tile.closest("li"));
+  const next = gridStep(list.children.length, columns, from, event.key);
+  if (next === from) return;
   event.preventDefault();
-  tiles[next].focus();
+  list.children[next].querySelector(".tile").focus();
 });

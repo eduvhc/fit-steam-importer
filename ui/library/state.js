@@ -26,13 +26,12 @@ let used = new Set();
 
 export function beginPass() { used = new Set(); }
 
-/** A node for `game` in `scope`, rebuilt only when the game or a setting it shows changed. */
-/** @template T @param {string} scope @param {import("../bindings").Game} game @param {(game: import("../bindings").Game) => T} make @returns {T} */
-export function cached(scope, game, make) {
-  const id = scope + "|" + key(game);
+/** A tile for `game`, rebuilt only when the game or a setting it shows changed. */
+/** @template T @param {import("../bindings").Game} game @param {(game: import("../bindings").Game) => T} make @returns {T} */
+export function cached(game, make) {
+  const id = key(game);
   const current = settings();
   const signature = JSON.stringify(game) + "|" + current.coverSize + "|" + current.deckEnabled + "|" + current.showBadges;
-  used.add(id);
   const hit = nodes.get(id);
   if (hit && hit.signature === signature) return hit.node;
   const node = make(game);
@@ -57,9 +56,9 @@ export function reconcile(parent, children) {
   });
 }
 
-/** Drops cached nodes the last pass did not use. */
-export function prune() {
-  for (const id of nodes.keys()) if (!used.has(id)) nodes.delete(id);
+/** Retain filtered tiles until the game leaves the library. @param {Set<string>} libraryKeys */
+export function prune(libraryKeys) {
+  for (const id of nodes.keys()) if (!libraryKeys.has(id)) nodes.delete(id);
   for (const id of shells.keys()) if (!used.has("shell|" + id)) shells.delete(id);
 }
 
@@ -75,7 +74,7 @@ export function scopes() {
   const kinds = (steamFirst ? [...KINDS].reverse() : KINDS).map((item) => ({ ...item, user: null }));
   const mine = collectionsView().collections.map((collection) => {
     const members = new Set(collection.members);
-    return { id: collection.id, title: collection.name, user: collection, test: (/** @type {import("../bindings").Game} */ game) => members.has(key(game)) };
+    return { id: collection.id, title: collection.name, user: collection, members, test: (/** @type {import("../bindings").Game} */ game) => members.has(key(game)) };
   });
   return [...kinds, ...mine];
 }

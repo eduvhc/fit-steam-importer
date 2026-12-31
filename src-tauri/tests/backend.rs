@@ -32,7 +32,7 @@ fn rebase(bytes: &[u8], root: &Path) -> Vec<u8> {
             out.extend_from_slice(&to);
             index += from.len();
         } else {
-            out.push(bytes[index]);
+            out.push(if bytes[index] == b'\\' { std::path::MAIN_SEPARATOR as u8 } else { bytes[index] });
             index += 1;
         }
     }

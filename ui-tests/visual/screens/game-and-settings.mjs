@@ -21,6 +21,7 @@ export default async function ({ page, snap, width, height }) {
     const item = [...document.querySelectorAll("#toasts .toast")].at(-1);
     if (!item) return "no toast";
     const box = item.getBoundingClientRect();
+    if (box.height > 100) return "stretched notification";
     const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
     return item.contains(hit) ? "ok" : "covered by " + (hit?.id || hit?.className || hit?.tagName);
   });

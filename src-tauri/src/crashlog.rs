@@ -12,7 +12,7 @@ pub fn folder() -> Option<PathBuf> {
     if let Some(folder) = std::env::var_os("FIT_LOG_DIR") {
         return Some(PathBuf::from(folder));
     }
-    std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("local.fit.steamimporter").join("logs"))
+    crate::cli::data_dir().map(|base| base.join("logs"))
 }
 
 pub fn install() {

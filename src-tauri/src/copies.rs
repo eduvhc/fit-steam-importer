@@ -35,7 +35,7 @@ pub struct Kept {
 }
 
 /// Folders in ~/Games/Fit that no kept game owns: left when Fit stopped between forgetting a copy
-/// and deleting its files. Fit owns that folder, so they are removed.
+/// and deleting its files. Another host may own one, so only retry confirmed removals.
 pub fn orphans<'a>(on_deck: impl Iterator<Item = &'a String>, list: &BTreeMap<String, Kept>) -> Vec<String> {
     on_deck.filter(|name| !list.values().any(|kept| &kept.name == *name)).cloned().collect()
 }
@@ -45,17 +45,22 @@ pub fn playable(complete: bool, updating: bool) -> bool {
     complete && !updating
 }
 
-/// Deletes leftover folders (see `orphans`). Never while a send runs.
-fn clean_orphans(shared: &Shared, remote: &SshRemote, listing: &BTreeMap<String, deck_copy::Remote>, list: &BTreeMap<String, Kept>) {
-    if SENDING.load(Ordering::SeqCst) {
+const REMOVAL: &str = "deck-removal.json";
+
+// A fresh install has no local inventory. Never treat that as permission to erase a Deck.
+fn finish_removal(shared: &Shared, dir: &Path, remote: &SshRemote, list: &BTreeMap<String, Kept>) {
+    let file = dir.join(REMOVAL);
+    let Some(name) = fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<String>(&bytes).ok()) else { return };
+    let Ok(_active) = steps::Active::claim() else { return };
+    let pending = !orphans(std::iter::once(&name), list).is_empty();
+    if pending && !matches!(remote.running(&name, 0), Ok(false)) {
         return;
     }
-    for name in orphans(listing.keys(), list) {
-        match remote.remove_game(&name) {
-            Ok(()) => log(shared, format!("Removed {name} from the Deck: a copy Fit no longer keeps, left by an interrupted removal")),
-            Err(error) => log(shared, format!("Could not remove the leftover copy {name} from the Deck: {error}")),
-        }
+    if pending && let Err(error) = remote.remove_game(&name) {
+        log(shared, format!("Could not finish removing {name}: {error}"));
+        return;
     }
+    let _ = fs::remove_file(file);
 }
 
 #[derive(serde::Deserialize)]
@@ -197,6 +202,15 @@ fn set(shared: &Shared, key: &str, state: CopyState) {
     }
 }
 
+// Copy errors are shown on the game page, which has no separate Details view.
+fn copy_error(error: &str) -> String {
+    let problem = steps::friendly(error);
+    if matches!(problem.title.as_str(), "The Deck command failed" | "The step failed") || error.starts_with("Not enough space on the Deck") {
+        return error.to_owned();
+    }
+    format!("{}. {}", problem.title, problem.hint)
+}
+
 fn get(shared: &Shared, key: &str) -> CopyState {
     shared.lock().ok().and_then(|running| running.copies.get(key).cloned()).unwrap_or_default()
 }
@@ -222,9 +236,12 @@ pub fn source(game: &Game) -> Result<Source> {
     if game.target.as_os_str().is_empty() || game.folder.as_os_str().is_empty() {
         return Err(format!("Choose the executable of {} first.", game.name).into());
     }
+    if !game.target.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
+        return Err("Only Windows games can be sent to the Deck with Proton.".into());
+    }
     let exe = game.target.strip_prefix(&game.folder).map_err(|_| format!("{} starts from outside its folder, so it cannot be copied on its own.", game.name))?;
-    let start = game.cwd.strip_prefix(&game.folder).map_or_default(|path| path.to_string_lossy().replace('\\', "/"));
-    Ok(Source { key: game.key(), title: game.name.clone(), folder: game.folder.clone(), exe: exe.to_string_lossy().replace('\\', "/"), start, args: game.args.join(" ") })
+    let start = game.cwd.strip_prefix(&game.folder).map_or_else(|_| Ok(String::new()), deck_copy::relative_name)?;
+    Ok(Source { key: game.key(), title: game.name.clone(), folder: game.folder.clone(), exe: deck_copy::relative_name(exe)?, start, args: game.args.join(" ") })
 }
 
 fn game_of(shared: &Shared, key: &str) -> Option<Game> {
@@ -241,15 +258,13 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
             running.copies.clear();
         }
         // Once per start (and when the tile setting changes), so tiles of removed copies go too.
-        if TILED.load(Ordering::SeqCst) != tile_mode()
+        if (dir.join(REMOVAL).is_file() || TILED.load(Ordering::SeqCst) != tile_mode())
             && !SENDING.load(Ordering::SeqCst)
             && let Ok(files) = Backend::real().and_then(|backend| deck_files(&backend))
         {
             retile_if_needed(shared, files.as_ref(), &list, false);
             let remote = SshRemote::new(files.as_ref());
-            if let Ok(bytes) = remote.listing() {
-                clean_orphans(shared, &remote, &deck_copy::parse_listing(&bytes), &list);
-            }
+            finish_removal(shared, dir, &remote, &list);
         }
         return;
     }
@@ -261,7 +276,7 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
         let files = deck_files(&backend)?;
         let remote = SshRemote::new(files.as_ref());
         let listing = deck_copy::parse_listing(&remote.listing()?);
-        clean_orphans(shared, &remote, &listing, &list);
+        finish_removal(shared, dir, &remote, &list);
         let free = remote.free()?;
         let home = remote.home()?;
         let mut behind = Vec::new();
@@ -280,7 +295,7 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
                 Ok(local) => {
                     let plan = deck_copy::plan(&local, &on_deck);
                     let base = CopyState { total: plan.total, pending: plan.to_send, done: 0, free, ..CopyState::default() };
-                    let complete = local.keys().all(|rel| on_deck.files.contains_key(rel)) && on_deck.parts.is_empty();
+                    let complete = !local.is_empty() && local.keys().all(|rel| on_deck.files.contains_key(rel)) && on_deck.parts.is_empty();
                     let kept = list.get_mut(key).expect("listed above");
                     // A complete copy plays, even an older version; a half copy or half update never does.
                     let launch = if playable(complete, kept.updating) { source(&game).ok().map(|source| deck_copy::launch(&home, name, &source.exe, &source.start, &source.args)) } else { None };
@@ -289,21 +304,29 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
                         kept.title.clone_from(&game.name);
                         copies_changed = true;
                     }
-                    if plan.done() {
+                    if local.is_empty() {
+                        state("failed", "The game folder is empty.", &base)
+                    } else if plan.done() && !kept.updating {
                         state("synced", "", &base)
                     } else {
                         behind.push(key.clone());
-                        state(
-                            "outdated",
-                            if on_deck.bytes() == 0 {
-                                "Not copied yet"
-                            } else if complete {
-                                "Changed on the PC"
-                            } else {
-                                "Not fully copied yet"
-                            },
-                            &base,
-                        )
+                        if before.state == "failed" {
+                            state("failed", before.note, &base)
+                        } else {
+                            state(
+                                "outdated",
+                                if plan.done() {
+                                    "Copy needs checking"
+                                } else if on_deck.bytes() == 0 {
+                                    "Not copied yet"
+                                } else if complete {
+                                    "Changed on the PC"
+                                } else {
+                                    "Not fully copied yet"
+                                },
+                                &base,
+                            )
+                        }
                     }
                 }
                 Err(error) => state("failed", error.to_string(), &before),
@@ -328,14 +351,14 @@ pub fn check(shared: &Shared, dir: &Path, resume: bool) {
         }
         Ok(_) => {}
         Err(_) if SENDING.load(Ordering::SeqCst) => {}
-        Err(error) => offline(shared, &plain_error(&error.to_string())),
+        Err(error) => offline(shared, &copy_error(&error)),
     }
 }
 
 /// Marks every copy as waiting, keeping what was last known, when the Deck cannot be reached.
 pub fn offline(shared: &Shared, note: &str) {
     if let Ok(mut running) = shared.lock() {
-        for copy in running.copies.values_mut().filter(|copy| copy.state != "copying") {
+        for copy in running.copies.values_mut().filter(|copy| copy.state != "copying" && copy.state != "failed") {
             copy.state = "waiting".into();
             copy.note = note.into();
         }
@@ -362,6 +385,9 @@ pub fn start_send(shared: Shared, dir: PathBuf, keys: Vec<String>) -> Result<()>
         };
         let source = source(&game)?;
         let name = deck_copy::folder_name(&source.folder)?;
+        if list.iter().any(|(other, kept)| other != key && kept.name == name) {
+            return Err(format!("Another game already uses the Deck folder {name}. Choose a different game folder.").into());
+        }
         let kept = list.entry(key.clone()).or_default();
         if kept.name != name {
             *kept = Kept::default();
@@ -381,16 +407,18 @@ pub fn start_send(shared: Shared, dir: PathBuf, keys: Vec<String>) -> Result<()>
     std::thread::spawn(move || {
         let _active = active;
         let mut restart = false;
-        for source in &sources {
+        for (index, source) in sources.iter().enumerate() {
             let name = list[&source.key].name.clone();
             match send_one(&shared, &dir, source, &name) {
                 Ok(changed) => restart |= changed,
                 Err(error) if error == steps::CANCELLED => {
-                    set(&shared, &source.key, state("outdated", "Stopped. What was copied is kept and the rest is sent next time.", &get(&shared, &source.key)));
+                    for pending in &sources[index..] {
+                        set(&shared, &pending.key, state("outdated", "Stopped. What was copied is kept and the rest is sent next time.", &get(&shared, &pending.key)));
+                    }
                     break;
                 }
                 Err(error) => {
-                    let text = plain_error(&error.to_string());
+                    let text = copy_error(&error);
                     set(&shared, &source.key, state("failed", text.clone(), &get(&shared, &source.key)));
                     event(
                         &shared,
@@ -426,10 +454,32 @@ fn send_one(shared: &Shared, dir: &Path, source: &Source, name: &str) -> Result<
         set(shared, &source.key, state("waiting", format!("{} is running on the Deck. Fit updates it when it closes.", source.title), &get(shared, &source.key)));
         return Ok(false);
     }
-    let on_deck = deck_copy::parse_listing(&remote.listing()?).remove(name).unwrap_or_default();
+    let mut on_deck = deck_copy::parse_listing(&remote.listing()?).remove(name).unwrap_or_default();
+    let free = remote.free()?;
+    // The Deck stays awake while it copies or checks files; the lock ends by itself afterwards.
+    match files.shell(&deck_copy::keep_awake_script()) {
+        Ok(out) if out.trim() == "awake" => {}
+        Ok(_) | Err(_) => log(shared, "Could not keep the Deck awake while copying; if it sleeps, the copy continues when it wakes".to_owned()),
+    }
     // Before any file of a playable copy changes, its tile stops playing it, and that is saved
     // first: if Fit or the PC stops halfway, the tile streams until the update is finished.
     let local = deck_copy::local(&source.folder)?;
+    if !local.contains_key(&source.exe) {
+        return Err("The launcher is missing or is a link. Choose a file inside the game folder.".into());
+    }
+    let plan = deck_copy::plan(&local, &on_deck);
+    if !plan.done() {
+        deck_copy::check_space(&plan, free, &source.title)?;
+    }
+    if wanted(dir).get(&source.key).is_some_and(|kept| kept.updating) {
+        // A disconnect may have happened between any two files, before the final hash pass.
+        set(shared, &source.key, state("copying", "Checking every file on the Deck against the PC", &get(shared, &source.key)));
+        let rels = deck_copy::retained(&local, &on_deck);
+        let bad = deck_copy::verify(&remote, &source.folder, name, &rels, &deck_copy::Hashes::new())?;
+        for rel in bad {
+            on_deck.files.remove(&rel);
+        }
+    }
     if !deck_copy::plan(&local, &on_deck).done() {
         let mut list = wanted(dir);
         if let Some(kept) = list.get_mut(&source.key)
@@ -442,12 +492,6 @@ fn send_one(shared: &Shared, dir: &Path, source: &Source, name: &str) -> Result<
                 restart_steam(shared);
             }
         }
-    }
-    let free = remote.free()?;
-    // The Deck stays awake while it copies; the lock ends by itself afterwards.
-    match files.shell(&deck_copy::keep_awake_script()) {
-        Ok(out) if out.trim() == "awake" => {}
-        Ok(_) | Err(_) => log(shared, "Could not keep the Deck awake while copying; if it sleeps, the copy continues when it wakes".to_owned()),
     }
     let started = std::time::Instant::now();
     let mut last = std::time::Instant::now();
@@ -522,7 +566,7 @@ fn restart_steam(shared: &Shared) {
 }
 
 /// Reads every file of a copy on the Deck and compares it with the PC by SHA-256. Files that differ
-/// are deleted on the Deck and sent again. Catches damage the quick check cannot see (same size and time).
+/// are queued for repair. Catches damage the quick check cannot see (same size and time).
 pub fn verify_all(shared: &Shared, dir: &Path, key: &str) -> Result<usize> {
     if SENDING.load(Ordering::SeqCst) {
         return Err("Wait for the copy that is running to finish first.".into());
@@ -536,8 +580,31 @@ pub fn verify_all(shared: &Shared, dir: &Path, key: &str) -> Result<usize> {
         let backend = Backend::real()?;
         let files = deck_files(&backend)?;
         let remote = SshRemote::new(files.as_ref());
-        let rels: Vec<String> = deck_copy::local(&game.folder)?.into_keys().collect();
-        deck_copy::verify(&remote, &game.folder, &name, &rels, &deck_copy::Hashes::new())
+        let local = deck_copy::local(&game.folder)?;
+        if local.is_empty() {
+            return Err("The game folder is empty.".into());
+        }
+        if remote.running(&name, deck::appid(&game.name))? {
+            return Err("Close the game on the Deck before checking it.".into());
+        }
+        let listing = deck_copy::parse_listing(&remote.listing()?).remove(&name).unwrap_or_default();
+        let (present, mut missing): (Vec<_>, Vec<_>) = local.into_keys().partition(|rel| listing.files.contains_key(rel));
+        missing.extend(deck_copy::differences(&remote, &game.folder, &name, &present, &deck_copy::Hashes::new())?);
+        if steps::cancel_flag().load(Ordering::SeqCst) {
+            return Err(steps::CANCELLED.into());
+        }
+        if !missing.is_empty() {
+            // Repair through the same restart-safe path as an interrupted send.
+            let mut list = wanted(dir);
+            let kept = list.get_mut(key).ok_or("The copy is no longer tracked.")?;
+            kept.updating = true;
+            kept.launch = None;
+            save(dir, &list)?;
+            if retile(files.as_ref(), &remote.home()?, &deck::user_id(files.as_ref())?, &list)? {
+                restart_steam(shared);
+            }
+        }
+        Ok(missing)
     })();
     match result {
         Ok(bad) if bad.is_empty() => {
@@ -546,13 +613,13 @@ pub fn verify_all(shared: &Shared, dir: &Path, key: &str) -> Result<usize> {
             Ok(0)
         }
         Ok(bad) => {
-            event(shared, "warning", Some(&game), format!("{} files of {} were damaged on the Deck", bad.len(), game.name), format!("They were removed and are sent again now: {}", bad.join(", ")));
+            event(shared, "warning", Some(&game), format!("{} files of {} were damaged on the Deck", bad.len(), game.name), format!("Queued for repair: {}", bad.join(", ")));
             set(shared, key, state("outdated", "Damaged files found, sending them again", &before));
             start_send(shared.clone(), dir.to_owned(), vec![key.to_owned()])?;
             Ok(bad.len())
         }
         Err(error) => {
-            set(shared, key, state("failed", plain_error(&error.to_string()), &before));
+            set(shared, key, state("failed", copy_error(&error), &before));
             Err(error)
         }
     }
@@ -573,11 +640,16 @@ pub fn remove(shared: &Shared, dir: &Path, key: &str) -> Result<()> {
     let home = remote.home()?;
     let user = deck::user_id(files.as_ref())?;
     let title = game_of(shared, key).map_or_else(|| if kept.title.is_empty() { name.clone() } else { kept.title.clone() }, |game| game.name);
+    if remote.running(&name, deck::appid(&title))? {
+        return Err("Close the game on the Deck before removing it.".into());
+    }
     // The tile first, so it never points at a folder that is gone: it streams again, or goes.
     list.remove(key);
     let changed = retile(files.as_ref(), &home, &user, &list)?;
+    system::write_atomic(&dir.join(REMOVAL), &serde_json::to_vec(&name).text()?)?;
     save(dir, &list)?;
     remote.remove_game(&name)?;
+    let _ = fs::remove_file(dir.join(REMOVAL));
     if let Ok(mut running) = shared.lock() {
         running.copies.remove(key);
     }
@@ -603,11 +675,20 @@ mod recovery_tests {
     }
 
     #[test]
+    fn copy_errors_keep_the_reason_visible_on_the_game_page() {
+        let error = "The Deck command failed: tar: game.exe: Cannot open: File exists";
+        assert_eq!(copy_error(error), error);
+        let error = "Not enough space on the Deck for Game. It needs 8 GB more.";
+        assert_eq!(copy_error(error), error);
+        assert!(copy_error("The Steam Deck did not answer within 120 seconds.").contains("Deck asleep or offline"));
+    }
+
+    #[test]
     fn a_folder_left_by_an_interrupted_removal_is_an_orphan() {
         let list = BTreeMap::from([("k1".to_owned(), kept("Hades")), ("k2".to_owned(), kept("Celeste"))]);
         let on_deck = ["Hades".to_owned(), "Old Game".to_owned(), "Celeste".to_owned()];
         assert_eq!(orphans(on_deck.iter(), &list), vec!["Old Game".to_owned()]);
-        assert_eq!(orphans(on_deck.iter(), &BTreeMap::new()).len(), 3, "nothing kept: every folder goes");
+        assert_eq!(orphans(on_deck.iter(), &BTreeMap::new()).len(), 3, "untracked folders may belong to another computer");
     }
 
     #[test]

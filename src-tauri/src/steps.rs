@@ -160,7 +160,10 @@ pub fn friendly(error: &str) -> Problem {
     } else if has(&["timed out", "did not answer", "no route", "not reachable", "network is unreachable", "connection reset", "connection closed"]) {
         ("Deck asleep or offline", "Wake the Steam Deck, keep it on the same network as this PC, and check its address in Settings → Integrations.")
     } else if has(&["openssh could not start"]) {
-        ("OpenSSH client missing", "Add the OpenSSH Client optional feature in Windows Settings → System → Optional features.")
+        (
+            "OpenSSH client missing",
+            if cfg!(windows) { "Add the OpenSSH Client optional feature in Windows Settings → System → Optional features." } else { "Install OpenSSH and make sure ssh is on your PATH." },
+        )
     } else if has(&["no signed-in steam account"]) {
         ("No Steam account on the Deck", "Sign in to Steam on the Deck once, then try again.")
     } else if has(&["moonlight"]) {

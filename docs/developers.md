@@ -2,6 +2,26 @@
 
 This page is the technical reference: how Fit is built, every option, the command line, the tests and the build. For everyday use, start with [Getting started](getting-started.md). Coding agents (and people in a hurry) can start with [AGENTS.md](../AGENTS.md): how to start, develop and release, and the traps.
 
+## Desktop builds
+
+Windows is the release platform. Linux and macOS builds are experimental. The CI matrix builds and tests the Rust app on all three platforms. The Linux and macOS jobs do not publish installers. The web interface ships in `ui/` and needs no bundler.
+
+- **Windows** — Use the PowerShell build and test scripts below.
+- **Ubuntu 24.04** — Use a graphical session with WebKitGTK 4.1. Install `build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev openssh-client libsecret-tools xdg-utils`. Saving credentials requires an unlocked Secret Service keyring.
+- **macOS** — Install the Xcode command line tools. Fit uses the system WebKit, OpenSSH and Keychain.
+
+With rustup and the repository toolchain, run these commands from the repository root on Linux or macOS.
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml
+cargo build --release --locked --manifest-path src-tauri/Cargo.toml
+./src-tauri/target/release/fit-steam-importer
+```
+
+For frontend tests, run `npm ci` and use the test scripts in `package.json`. Headless WSL can run the Rust tests. Opening the desktop window requires a working graphical session. SSH tests use disposable local servers. The full copy fixture emulates SteamOS with GNU tools on Linux and Windows.
+
+Host helpers in `platform/` handle paths, process inspection, credentials and opening files. On Unix the default folder is `~/Games`. Set `FIT_STEAM_DIR` to a custom Steam root containing `config/loginusers.vdf` if discovery fails. Native programs need execute permission. Running Windows games locally requires Wine on Unix. Send to Deck targets Windows executables for Proton. Quit Steam manually when prompted on Unix. The built-in updater and Windows installer remain specific to Windows.
+
 ## How it fits together
 
 ```mermaid
@@ -15,7 +35,7 @@ flowchart LR
 ```
 
 
-Fit is a Windows Tauri app for adding installed PC games to Steam as non-Steam shortcuts. The importer, jobs and watchers are written in Rust. The window is plain HTML, CSS and JavaScript modules in Tauri's WebView.
+Fit is a Tauri desktop app for adding installed PC games to Steam as non-Steam shortcuts. The importer, jobs and watchers are written in Rust. The window is plain HTML, CSS and JavaScript modules in Tauri's WebView.
 
 ## Use
 
@@ -60,19 +80,19 @@ Vibepollo changes:
 
 ## Library, selection and actions
 
-The window is the app itself: no tabs, just the game grid. The sidebar lists **All games**, **Non-Steam games**, **Steam games** and, under **Collections**, your own collections, each with a count. Clicking one shows its games in the grid. The sidebar toggle in the title bar hides the sidebar completely. The sidebar does not repeat the game list.
+The sidebar filters the library by source or collection. The grid and list share selection state and keyboard controls. The view and sidebar preferences use local storage.
 
-The title bar is the toolbar, on one 40 px row in the Windows 11 style: the app icon, the sidebar toggle, the search box, then the Steam Deck chip, the clock, the gear and the window buttons. The sidebar rows (All games, Non-Steam games, Steam games and your collections) are the filters; there is no separate filter menu. The search box's left edge lines up with the first cover, the back link and the game page text: they all use the same content inset (`--inset` in style.css, the sidebar width plus `--gutter`, or wide enough to clear the icon and toggle when the sidebar is hidden). Search works everywhere: typing filters the current grid (from a game page it goes back to the grid, inside a collection it searches that collection), **Enter** opens the first match, **↓** moves into the grid and **Esc** clears it. Its **Ctrl K** button opens the command palette. Below 700 px the search box folds into a magnifier button that opens the palette. Empty parts of the title bar drag the window, and double-clicking them maximises it. The grid starts right under the title bar. On Windows 11 the title bar and sidebar sit on a Mica backdrop (the window is transparent with Tauri's `mica` window effect); in a browser or without Mica they are solid dark.
+The 52 px title bar holds the Fit mark, sidebar toggle and search. Steam Deck, Activity and Settings use one navigation element. The navigation module moves it into the title bar when the sidebar collapses. Ctrl+K or Command+K opens the palette.
 
-Clicking a cover opens its game page; **‹ All games** (or the collection name), Escape or a sidebar entry goes back to the grid. The game page shows **Where it's available** as three steps: PC Steam, Vibepollo and Steam Deck, each marked Done, Next, Waiting or Off with a short reason. The Steam Deck step holds the **Sync to Steam Deck** switch. Source (games folder or Steam library) and the game's location are listed below the steps, then the game's last five history entries.
+Opening a cover shows the game page. Connections holds Steam, streaming and Deck actions. Files & artwork holds the path and removal choices. History lists recent events. Switch tabs with Left, Right, Home or End. Escape returns to the library.
 
-Ctrl+click adds or removes a game from the selection without leaving the grid, Shift+click selects a range, and Ctrl+A selects every game in the grid. The game page has two split buttons. **Add** offers Add to Steam (non-Steam games only), Add to Vibepollo and Add to both. **Remove** offers the same three for removal. Both act on the current selection, and options that cannot apply are disabled. Steam library games can never be added to or removed from Steam. Removals happen at once and offer **Undo** (see below). Right-click a cover for the same options; with several selected, it acts on all of them.
+Ctrl+click adds or removes a game from the selection without leaving the grid, Shift+click selects a range, and Ctrl+A selects every game in the grid. Right-click the selected games for bulk actions.
 
 The bar along the bottom appears only while something runs. It shows the current operation, a progress bar and "N of M"; click it to open recent activity.
 
 ## Settings
 
-Every option lives in **Settings** (the gear at the top right) and is saved to `%LOCALAPPDATA%\local.fit.steamimporter\settings.json`; the file format is unchanged. Settings has four pages plus an **About & logs** link. Most people only need **Overview**; the defaults work, and each page keeps its rarely touched options in its own collapsed **Advanced** section at the bottom. Every option has a one-line description in the app.
+Open Settings from the sidebar or the compact toolbar. The five pages are Overview, Library, Streaming, Steam Deck and About & logs. Appearance is stored locally in `fit.appearance`. The operating system preference takes effect in System mode. Backend preferences stay in `settings.json`.
 
 - **Overview**: one status card each for PC Steam, Streaming (Vibepollo), Steam Deck, Artwork (SteamGridDB) and the Games folder. Each card has an icon, a chip (**Connected**, **Needs attention** or **Off**) and one line. A card has a button (**Fix**, **Sign in** or **Connect**) only when something is missing. Below the cards are three switches: Scan when Fit starts, Sync the Deck automatically and Restart Steam automatically. Overview has no Advanced section.
 - **Library**: games folder (Browse…, Scan now), Sort games by, Cover size, and the SteamGridDB card with the key field (Test, and a red **Remove key** text button). Its collapsed **Advanced** section holds:
@@ -123,9 +143,9 @@ Moonlight caches box art per app and does not re-download it on its own. Vibepol
 
 ## Recent activity
 
-There is no Activity page. The clock button in the title bar opens a slim **Recent activity** drawer. A red dot on the button means something failed since you last looked. The drawer lists the latest 15 entries, with failures from the last week first; **Show all** lists the whole history (up to 200 entries, newest first). While something runs, a progress row sits at the top. Escape, × or the clock button closes it.
+There is no Activity page. The Activity button opens a slim **Recent activity** drawer. A red dot on the button means something failed since you last looked. The drawer lists the latest 15 entries, with failures from the last week first; **Show all** lists the whole history (up to 200 entries, newest first). While something runs, a progress row sits at the top. Escape, × or the clock button closes it.
 
-Every entry has an area: **game** for something that happened to one game, or a system area (Steam Deck, Vibepollo, Steam, collections, covers, or Fit itself). Game entries show the game's cover. System entries show a coloured icon tile for their area instead, never an empty cover. Each entry has a one-line summary, a relative time (hover for the exact time) and the technical text behind **Details**. Quick actions appear where they help: **Open game**, **View sync steps** (opens the last Deck step panel), **Retry sync** after a failed or cancelled Deck sync, and **Retry** after a Vibepollo error. Entries saved by older versions in activity.json have no area; Fit infers it from the entry's game, kind and message when it loads them, so the file stays compatible. Each game page shows that game's last five entries under **Recent history**. Keep history, Clear history and the technical log live in **Settings → About & logs**. A failure that repeats shows one notification with a ×count instead of a pile.
+Every entry has an area: **game** for something that happened to one game, or a system area (Steam Deck, Vibepollo, Steam, collections, covers, or Fit itself). Game entries show the game's cover. System entries show a coloured icon tile for their area instead, never an empty cover. Each entry has a one-line summary, a relative time (hover for the exact time) and the technical text behind **Details**. Quick actions appear where they help: **Open game**, **View sync steps** (opens the last Deck step panel), **Retry sync** after a failed or cancelled Deck sync, and **Retry** after a Vibepollo error. Entries saved by older versions in activity.json have no area; Fit infers it from the entry's game, kind and message when it loads them, so the file stays compatible. Each game page shows that game's last five entries under **History**. Keep history, Clear history and the technical log live in **Settings → About & logs**. A failure that repeats shows one notification with a ×count instead of a pile.
 
 While Steam restarts it has no signed-in account for a moment. A rescan in that window keeps the current library on screen, shows **Waiting for Steam…** in the footer and retries after 2, 4, 8 and then every 15 seconds for about two and a half minutes before reporting an error.
 
@@ -152,7 +172,7 @@ On covers without artwork the game's name sits at the bottom over a dark fade, a
 - **Drag and drop**: drop a game folder or its .exe onto the window. A full-window **Add to library** overlay appears while you drag (only for files, so dragging covers into collections is unaffected). The WebView does not reveal where a dropped item lives, so Fit looks for it by name in the games folder (`inspect_drop`). A folder that is there but not in the library yet is scanned first; then the usual add runs for whatever is missing (Add to Steam, Stream to TV & Deck, or both, with the usual cover lookup), and the game page opens. A game that is already set up just opens; one without a clear .exe asks you to choose it. Anything that is not in the games folder is refused unless you confirm: Fit then asks you to pick it, adds its folder to **Games from other folders** and scans it. Other files are refused with a short note.
 - **First start**: Fit checks Steam, Vibepollo, the Deck and the games folder (the same checks as the cards on **Settings → Overview**). If a required one is missing, it opens **Troubleshoot**, which is also in **Settings → About & logs**, in search and in Ctrl+K.
 - **Ctrl+K** opens a command palette that works without the mouse. Type to search games and actions with fuzzy matching (letters in order; word starts and prefixes rank higher, so *mgs* finds METAL GEAR SOLID). Actions: Update the Deck now, Fix all, Scan the games folder, Open Activity, Troubleshoot, Report a problem, each Settings page and every single setting. ↑/↓ (and Page Up/Down) move, Enter runs, Esc or Ctrl+K closes. Choosing a game opens its page.
-- **Where it's available** marks each step with a check (done), a warning (not yet) or a grey dot (waiting or off). Click a step to see what it means and what you can do, for example Add to Vibepollo, Remove from Steam or Sync the Deck now.
+- **Connections** marks each step with a check (done), a warning (not yet) or a grey dot (waiting or off). Click a step to see what it means and what you can do, for example Add to Vibepollo, Remove from Steam or Sync the Deck now.
 - A **Needs attention** banner has its own **Fix** button. The title is capped at two lines, with the full name in its tooltip. **Location** shows the path with **Copy** and **Open folder**.
 - Notifications appear at the top centre, one line each, at most two at a time. Only things that just happened are shown; older events stay in recent activity. They close after about five seconds, errors stay until dismissed, and **Details** opens the drawer.
 - Cover badges show only exceptions: a warning, **Not in Steam**, **Not streaming** or **Not on the Deck yet**. A game that is everywhere has no badges and shows a **Ready everywhere** check on hover. Names wrap to two lines, with the full name as a tooltip when cut. Covers without artwork always show the name on the cover and a **Find artwork** action on hover; **Fix all** offers SteamGridDB art for them.
@@ -311,6 +331,10 @@ A close request always does one of two things. If nothing is running, or only a 
 
 ## Architecture
 
+At 760 CSS pixels and below, `ui/shell/navigation.js` uses an overlay without writing the desktop sidebar preference. Keep its breakpoint aligned with `ui/shell/responsive.css`. Keyboard focus and selection styles live in `ui/shell/focus.css`. The library animates one viewport per navigation in `ui/shell/motion.js`. Panel transitions in `motion.css` and the viewport both honor reduced motion.
+
+Desktop colours live in `ui/shell/theme.css`. The appearance script runs before the first paint. Library, game, navigation, transfer and settings styles live in their respective modules. The game header coordinates actions, while `ui/game/` handles tab navigation, connections and file operations. Browser tests exercise the theme switch, system changes, reload, keyboard navigation and compact windows.
+
 The backend is the `fit` library in **src-tauri/src**; **main.rs** only chooses between the window and `--cli`.
 
 - **lib.rs**: module list, the `Result` type, the `Text` trait (`.text()` turns any error into the plain message string every command returns), `blocking()` (runs a command off the UI thread), `now()`, single-instance focus and the Tauri builder with the command list.
@@ -381,7 +405,7 @@ Everything outside the app goes through traits in **src-tauri/src/system.rs**: `
 
 **ui-tests/store.test.js** covers the reducer for every delta type, stale deltas and optimistic rollback. **ui-tests/live.test.js** counts invoke calls: after 51 pushed changes the window has called `snapshot` exactly once and painted only a few times.
 
-The screenshot step also loads 500 fake games and measures the time from an interaction to the next painted frame (a pushed game change, new activity, a sidebar filter, typing in search, opening a game). It fails if the median of seven runs is over 100 ms.
+The responsive checks exercise widths from 360 to 1280 CSS pixels, including both sides of the drawer breakpoint. They check focus, selection, keyboard navigation, rapid view changes, reduced motion and expanded settings. The performance test loads 5,000 games and 50 collections. It measures scrolling and the median of seven interactions after subtracting the idle two-frame wait. See `ui-tests/visual/perf.mjs` for the individual time limits.
 
 **scripts\real-check.ps1** (optional) looks at the installed app with your real data. It closes Fit (gracefully, and gives up if Fit is busy), starts it once with WebView2 remote debugging on 127.0.0.1:9333 and automatic Deck sync turned off for that run, and connects Playwright to it (**ui-tests/visual/real-check.mjs**). It only navigates and takes screenshots of the home view, a game, every Settings page (each Advanced section also open) and the recent activity drawer; it clicks nothing that changes Steam, Vibepollo or the Deck. It reports page errors, clipped text and broken images, then restarts Fit normally without the debugging port. `-Out` sets the screenshot folder (default %TEMP%\fit-real-shots).
 
@@ -427,7 +451,7 @@ Fit changes Vibepollo through its web API on this PC (https://localhost:47990), 
 
 Settings → Steam Deck puts every Vibepollo game into the Deck's own Steam library, each as a non-Steam shortcut that streams it with Moonlight.
 
-- Fit connects with Windows OpenSSH (`ssh.exe`) to `deck@steamdeck.local` by default, with a key from your SSH agent, the Deck password or Fit's own key (see [Signing in to the Deck](#signing-in-to-the-deck)).
+- Fit connects with OpenSSH (`ssh.exe` on Windows) to `deck@steamdeck.local` by default, with a key from your SSH agent, the Deck password or Fit's own key (see [Signing in to the Deck](#signing-in-to-the-deck)).
 - Shortcuts are compared without the fields Steam maintains itself (`sortas`, `LastPlayTime`), so a plan right after a sync is empty; those fields are kept when Fit rewrites a shortcut. Games the skip rules keep off the Deck are saved in `deck-skipped.json` and shown as excluded, so they never count as a waiting change.
 - **Test connection** finds the Deck's signed-in Steam account (the newest `userdata/<id>/config/localconfig.vdf`) and the PC name Moonlight paired with (from Moonlight.conf in the `com.moonlight_stream.Moonlight` flatpak).
 - **Sync now** adds one shortcut per Vibepollo app, except Desktop and Steam Big Picture. Each shortcut runs `/usr/bin/flatpak run com.moonlight_stream.Moonlight stream "<PC>" "<exact Vibepollo title>" --quit-after`, plus resolution, frame rate and bitrate when set; otherwise Moonlight's saved settings apply. Shortcut IDs come from the title, so artwork and collections survive re-syncs.
@@ -442,11 +466,11 @@ Settings → Steam Deck puts every Vibepollo game into the Deck's own Steam libr
 - **Cancel** stops between steps, and between artwork files, never in the middle of a file write. Once shortcuts.vdf is being written, the run finishes on its own so the shortcuts and collections stay consistent, and the Cancel button is disabled.
 - The last run is kept in `deck-run.json` in the app data folder. **Last run** on the Steam Deck card, and **View sync steps** on Steam Deck entries in recent activity, open it again after the panel is closed.
 - The backend sends a `deck-run` Tauri event for the start, each step change and the end of a run. `deck_cancel` asks the run to stop and `deck_last_run` returns the last run.
-- The history records each sync with added, updated and removed counts. Game pages show the Steam Deck step under Where it's available.
+- The history records each sync with added, updated and removed counts. Game pages show the Steam Deck step under Connections.
 
 ### Send to Deck
 
-The engine is **deck_copy.rs**, synchronous and free of Tauri; **copies.rs** runs it for the app.
+**copies.rs** coordinates jobs and saved state. **deck_copy.rs** handles shortcuts. Inside **deck_copy/**, **manifest.rs** compares the file lists, **remote.rs** handles SteamOS commands, and **transfer.rs** runs and verifies the copy.
 
 - **Where it goes.** Each game goes to `~/Games/Fit/<folder name>` on the Deck. `deck-copies.json` in the app data folder keeps which games should have a copy (key → folder name), so the intent survives restarts. Live state lives in `Running.copies` and reaches the window as `Game.deck_copy` (`CopyState`: state, total, pending, done, free, note) through the normal delta pump.
 - **Plan.** Fit lists the PC folder and the Deck folder (one `find -printf '%P\0%s\0%T@\0'`, NUL separated, so any file name works) as path → size and modification time, equal within 2 seconds. `plan()` returns the small files to send, the big files with the offset to resume from, the files to delete and the bytes to send. `check_space` refuses before writing anything when the Deck would drop below 1 GB free.
@@ -455,7 +479,7 @@ The engine is **deck_copy.rs**, synchronous and free of Tauri; **copies.rs** run
 - **Compression.** lz4 and zstd were measured on a real Deck: game data is mostly packed already, and lz4 gave 11.6 to 12.3 MB/s against 12.0 to 12.1 MB/s plain on Hades, so the stream is not compressed.
 - **Tiles.** `deck-copies.json` keeps, per game key, the folder name, the title and `launch` (Exe, StartDir, LaunchOptions), which is set only while every file is on the Deck (after a send, or when a check finds the copy complete; files 1.1.0 wrote as plain names still load). `deck_copy::tiles` is the one place that decides the Deck's tiles, as a pure function with tests. With **Copied games on the Deck** on **One tile per game** (`deckCopyTile: "one"`, the default), a complete copy takes over the game's streaming tile (`DevkitGameID = fit-steam-importer`, app ID from the title): Exe, StartDir and LaunchOptions point at the copy and Proton is on, while artwork, collections and play time stay. The Deck sync gets the same launches through `Config.local`, so it keeps them. When the copy stops being complete, the tile gets Moonlight's command back and Proton is turned off (`uncompat`). A game that does not stream, and every copy on **A tile for each** (`"separate"`), gets its own tile (`DevkitGameID = fit-steam-importer-copy`, app ID `crc32("<quoted exe>" + title) | 0x80000000`) in **On the Deck**, with the streaming tile's artwork. Copy tiles of games no longer kept are removed. `copies::retile` applies this after a send, on Remove (before the files go, so no tile points at a missing folder), when a check changes a copy's completeness, once per start and when the setting changes. Steam on the Deck is restarted only when no game runs.
 - **Keeping the Deck awake.** `deck_copy::keep_awake_script` starts the user unit `fit-copying` (`systemd-run --user`, because logind refuses a sleep lock from a plain SSH session) running `systemd-inhibit --what=sleep:idle --mode=block`. The unit watches for processes working in `Games/Fit/` (pattern `[G]ames/Fit/`, so it never matches itself) and exits two minutes after the last one, so the lock never outlives the copy.
-- **Interrupted runs.** Every step is saved before the Deck changes, so the next check rebuilds the state. Before a playable copy's files change, `send_one` saves `updating: true` and clears `launch`, so the tile streams until the update finishes; `check` never sets `launch` while `updating` is set (`playable`). Remove saves the list before deleting the files; `check` deletes folders in `~/Games/Fit` that no kept game owns (`orphans`). Files on the Deck are written to `<file>.fit-tmp` and renamed; big files resume from `.fit-part`.
+- **Interrupted runs.** Every step is saved before the Deck changes, so the next check rebuilds the state. Before a playable copy's files change, `send_one` saves `updating: true` and clears `launch`, so the tile streams until the update finishes; `check` never sets `launch` while `updating` is set (`playable`). A pending removal is recorded in `deck-removal.json`. Recovery only removes that folder once it is unused and the game has stopped. Files on the Deck are written to `<file>.fit-tmp` and renamed; big files resume from `.fit-part`.
 - **Safety rules.** A copy never runs while its game runs on the Deck: `ps` is matched with `grep -F` against the app ID in Steam's launch line and against the copy's folder (with `/` or `\`, as Proton shows it); the patterns go in on standard input so the check never matches itself. Deck sync and Send to Deck share `steps::Active`, so only one Deck job runs at a time, and **Stop** uses the same cancel flag as the step panel. A background check never writes state while a send runs.
 - **Background checks.** The live Deck thread calls `copies::check` every 30 seconds while the Deck answers (three times less often while Fit is hidden). One listing covers every copy; a copy that is behind shows **Not copied yet**, **Not fully copied yet** or **Changed on the PC**, and is sent again automatically when **Sync the Deck automatically** is on. `FIT_NO_AUTO_SYNC=1` turns that off for a run.
 - **Tests.** `deck_copy` has unit tests on a fake Deck that can drop the link after any number of bytes: fresh copy, a dropped link resumes the big file, a power-cut part, a cut small file, changes and deletes on the PC, a damaged file caught by its checksum, a full Deck, cancel, odd file names and the running check. **scripts\deck-chaos.ps1** runs ten scenarios against a real Deck (see [Testing](#testing)).
@@ -465,7 +489,7 @@ The engine is **deck_copy.rs**, synchronous and free of Tauri; **copies.rs** run
 `deck_ssh.rs` runs OpenSSH (`ssh.exe`) for every Deck command. **Settings → Steam Deck → Set up connection** chooses how it signs in (`deckAuth`):
 
 - `agent` (default): a key from the SSH agent, with `BatchMode=yes`.
-- `password`: the password lives only in Windows Credential Manager (`Fit Steam Importer/Deck`). ssh.exe gets `SSH_ASKPASS` pointing at Fit itself with `SSH_ASKPASS_REQUIRE=force` and `FIT_ASKPASS=<credential name>`; Fit, started that way, prints the password to ssh and exits (`main.rs`). The password is never on a command line, in a setting, a file or the log, and askpass never answers a host-key question.
+- `password`: the password lives in the system credential store (`Fit Steam Importer/Deck`). OpenSSH gets `SSH_ASKPASS` pointing at Fit itself with `SSH_ASKPASS_REQUIRE=force` and `FIT_ASKPASS=<credential name>`; Fit, started that way, prints the password to ssh and exits (`main.rs`). The password is never on a command line, in a setting, a file or the log, and askpass never answers a host-key question.
 - `key`: Fit's own ed25519 key (`deck_ed25519` in the app data folder, made with `ssh-keygen`). **Use a key instead** installs the public key with the password once (idempotent, like `ssh-copy-id`), checks that the key signs in, then switches to it.
 
 Host keys are trusted on first use (`StrictHostKeyChecking=accept-new`) in Fit's own `deck_known_hosts`. A changed key fails with a plain message; **Trust the new key** removes the old entry with `ssh-keygen -R`. `explain()` turns ssh errors into one sentence (not found, refused, wrong password, key not accepted, host key changed, timeout) and `steps::friendly` gives each a title and a hint.
@@ -514,4 +538,8 @@ Fit's own app icon is an original mark: a white F beside a blue arrow dropping i
 
 ## README screenshots
 
-`npm run readme-shots` (scripts/readme-shots.mjs) rewrites docs/media/hero.png (framed, 2x) and every docs/media/features/*.png at 1280x800. It serves ui/ with a mocked `__TAURI__`. By default it shows 16 well-known games with their official Steam library art (`library_600x900.jpg` from Steam's public CDN), downloaded once into `fit-readme-art` in the system temp folder and never committed; the account, paths, collections and Deck (steamdeck.local) stay sample data. `npm run readme-shots:sample` uses invented games with the tinted-letter covers Fit draws itself, with no downloads. It never reads the real app, its data folder or the real-check screenshots; ui-tests/readme-shots.test.js fails if it does, or if it contacts any host other than Steam's CDN, and only in the real-art mode.
+Run `npm run readme-shots` to capture the current UI with Playwright. The README shows `docs/media/hero.png` in dark mode and `docs/media/features/library.png` in light mode. The other captures in `docs/media/features/` also illustrate the user guides.
+
+The script uses a sample account, folders, collections and Deck. It caches the public Steam covers and banner in `fit-readme-art` under the system temp directory. For an offline preview, `npm run readme-shots:sample` overwrites the same PNGs with fictional games and built in artwork. Run the default command again before publishing.
+
+On Windows, run `.\scripts\readme-gif.ps1` in PowerShell 7 to regenerate the PNGs and `docs/media/send-to-deck.gif`. The script records simulated progress events from the Connections panel and uses the Windows GIF encoder. No real device or game files are involved.

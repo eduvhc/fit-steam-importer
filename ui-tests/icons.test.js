@@ -52,21 +52,8 @@ test("every bundled SVG is clean, and the generic UI icons are Fluent", () => {
   for (const [, file] of css.matchAll(/url\("icons\/([^"]+)"\)/g)) assert.ok(fs.existsSync(new URL(file, dir)), file);
 });
 
-test("covers without art get a stable hue and a monogram", async () => {
-  const { hueOf, initialOf } = await import("../ui/library/cover.js");
-  assert.equal(hueOf("Portal"), hueOf("Portal"));
-  for (const name of ["a", "Game 1", "Ünïcode"]) assert.ok(hueOf(name) >= 185 && hueOf(name) < 255);
-  assert.equal(initialOf("  ötzi"), "Ö");
-  assert.equal(initialOf("!!!"), "");
-});
-
-test("cover tilt stays within 6 degrees and maps the sheen to the pointer", async () => {
-  globalThis.matchMedia ??= () => ({ matches: false });
-  const { tiltAt } = await import("../ui/library/tilt.js");
-  const box = { left: 0, top: 0, width: 100, height: 150 };
-  assert.deepEqual(tiltAt(box, 50, 75), { rotateX: -0, rotateY: 0, sheenX: 50, sheenY: 50 });
-  const corner = tiltAt(box, 500, -500);
-  assert.equal(corner.rotateY, 6);
-  assert.equal(corner.rotateX, 6);
-  assert.equal(corner.sheenX, 100);
+test("missing artwork uses a stable local scene", async () => {
+  const { sceneFor } = await import("../ui/library/cover.js");
+  assert.equal(sceneFor("Portal"), sceneFor("Portal"));
+  for (const name of ["a", "Game 1", "Ünïcode"]) assert.ok(fs.existsSync(new URL("../ui/assets/scenes/" + sceneFor(name) + ".svg", import.meta.url)));
 });

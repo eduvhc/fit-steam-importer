@@ -21,6 +21,7 @@ fn rules() -> &'static [(Regex, &'static str)] {
             (r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "<email>"),
             (r"(?i)\b(ssh-(ed25519|rsa)|ecdsa-sha2-[a-z0-9-]+)\s+[A-Za-z0-9+/=]{20,}", "$1 <key>"),
             (r"\b7656119\d{10}\b", "<steam-id>"),
+            (r"(/(?:Users|home)/)[^/\s]+", "${1}<user>"),
             (r"(?i)(userdata[\\/])\d+", "${1}<account>"),
             (r"(?i)\b([A-Z]:[\\/]+(Users|Documents and Settings)[\\/]+)[^\\/\s:*?<>|]+", "${1}<user>"),
             (r"(/(home|Users)/)[^/\s]+", "${1}<user>"),
@@ -175,6 +176,9 @@ pub fn open_link(url: &str) -> Result<()> {
     if !allowed_link(url) {
         return Err("Fit only opens its own GitHub pages.".into());
     }
+    #[cfg(not(windows))]
+    return std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(url).spawn().map(|_| ()).map_err(|error| format!("Could not open the browser: {error}").into());
+    #[cfg(windows)]
     std::process::Command::new("rundll32.exe").args(["url.dll,FileProtocolHandler", url]).spawn().map(|_| ()).map_err(|error| format!("Could not open the browser: {error}").into())
 }
 

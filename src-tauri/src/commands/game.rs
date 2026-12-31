@@ -4,7 +4,6 @@ use std::{
     fs,
     io::{ErrorKind, Write},
     path::{Path, PathBuf},
-    process::Command,
 };
 use tauri::{Manager, State};
 
@@ -35,8 +34,8 @@ pub fn game_open_folder(game: GameRef, state: State<'_, Shared>) -> Result<()> {
     if !directory.is_dir() {
         return Err("The game folder no longer exists.".into());
     }
-    Command::new("explorer.exe").arg(directory).spawn()?;
-    log(&state, format!("Opened in File Explorer · {}\n{}", game.name, directory.display()));
+    crate::platform::open(directory, false)?;
+    log(&state, format!("Opened folder · {}\n{}", game.name, directory.display()));
     Ok(())
 }
 
@@ -60,7 +59,7 @@ fn change_launcher(game: &Game, selected: &Path, restart: bool, state: &Shared) 
     let selected = selected.canonicalize()?;
     let relative = selected.strip_prefix(&folder).map_err(|_| "Choose an executable inside this game's folder.")?;
     if !selected.is_file() || !catalog::executable(&selected) {
-        return Err("Choose a game executable (.exe).".into());
+        return Err("Choose a game executable.".into());
     }
     let path = game.folder.join(relative);
     if path == game.target {
@@ -131,7 +130,7 @@ pub struct MenuState {
 #[tauri::command]
 pub fn game_menu_state(game: GameRef, app: tauri::AppHandle, state: State<'_, Shared>) -> Result<MenuState> {
     let game = lookup(&state, &game)?;
-    if !game.target.is_file() || !game.target.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
+    if !game.target.is_file() || !catalog::executable(&game.target) {
         return Ok(MenuState::default());
     }
     let (user_admin, machine_admin) = crate::compatibility::admin_flags(&game.target)?;

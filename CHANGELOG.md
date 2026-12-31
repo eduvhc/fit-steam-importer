@@ -4,6 +4,21 @@ All notable changes to Fit Steam Importer are listed here. The format follows [K
 
 ## [Unreleased]
 
+### Added
+
+- A compact collections drawer in narrow windows. Short navigation transitions follow the system setting for reduced motion.
+- A quieter desktop layout with System, Light and Dark appearance options in Settings. Each game now has separate Connections, Files & artwork and History tabs. Steam Deck, Activity and Settings move to the title bar when the sidebar is hidden.
+- A library toolbar with game counts, grid and list views, built-in artwork for missing covers and a dedicated transfer panel on the game page.
+- Experimental Linux and macOS builds with native windows, Steam discovery and system credential storage. The Windows installer and updater stay unchanged.
+
+### Fixed
+
+- Keyboard focus stays inside the control, even on clipped cover artwork. Returning to the library restores your place, and transfer updates preserve focus on Stop.
+- Copy path now offers a selected path for manual copying when clipboard access fails.
+- Send to Deck checks retained files on retry, accounts for temporary space and stops safely if verification fails. Recovery only completes removals recorded by this computer.
+
+- Send to Deck keeps the copy error visible and offers a retry even while the Deck is offline. A copy interrupted just before its final checks can finish and get its playable tile.
+
 ## [1.2.0] - 2026-12-11
 
 ### Added

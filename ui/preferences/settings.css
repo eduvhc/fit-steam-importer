@@ -1,0 +1,42 @@
+#settings-dialog { background: var(--panel); color: var(--text); box-shadow: var(--shadow-2); border: 1px solid var(--line); }
+.settings-nav { background: var(--sidebar); padding: 26px 14px 16px; border: 0; }
+.settings-nav h2 { font-size: 20px; font-weight: 630; color: var(--bright); letter-spacing: -.025em; }
+.settings-nav button { font-size: 14px; background: transparent; color: var(--muted); gap: 10px; }
+.settings-nav button:hover:enabled { background: var(--wash); color: var(--bright); }
+.settings-nav button[aria-current] { color: var(--bright); background: var(--selected); box-shadow: var(--shadow-1); }
+.settings-nav button[aria-current] .icon { color: var(--accent); }
+.settings-body { background: var(--panel); }
+.settings-panel h3 { font-size: 25px; letter-spacing: -.025em; line-height: 1.2; color: var(--bright); font-weight: 630; }
+.settings-panel .panel-intro { color: var(--muted); margin: 5px 0 20px; }
+.settings-panel .setting { background: none; box-shadow: none; border-radius: 0; border-color: var(--line); }
+#settings-dialog .setting-note { color: var(--muted); }
+#settings-dialog :is(select, input:not([type=checkbox],[type=radio],[type=range])) { border: 1px solid var(--stroke); background: var(--field); color: var(--text); }
+.appearance { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin: 0 0 18px; padding: 0; border: 0; min-width: 0; }
+.appearance legend { float: left; font-size: 14px; font-weight: 600; padding: 0; }
+.scheme-options { display: flex; gap: 2px; padding: 3px; background: var(--surface-2); border-radius: 8px; }
+.scheme-options label { position: relative; cursor: pointer; }
+.scheme-options input { position: absolute; inset: 0; height: 100%; width: 100%; opacity: 0; margin: 0; cursor: pointer; }
+.scheme-options span { display: flex; align-items: center; justify-content: center; gap: 7px; color: var(--muted); font-size: 13px; font-weight: 500; border-radius: 6px; padding: 7px 12px; }
+.scheme-options svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.scheme-options label:hover span { color: var(--bright); }
+.scheme-options input:checked + span { background: var(--panel); color: var(--bright); box-shadow: var(--shadow-1); }
+#overview-cards { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--line); }
+.settings-panel .status-card { padding: 14px 0; border-bottom: 1px solid var(--line); border-radius: 0; align-items: center; background: none; box-shadow: none; }
+.status-card .integration-icon { width: 26px; height: 26px; background: transparent; color: var(--muted); box-shadow: none; }
+.status-card .status-head h5 { font-size: 14px; }
+.status-card .status-head .state-chip { background: none; padding: 0; font-weight: 500; }
+.status-card .state-chip::before { width: 5px; height: 5px; }
+.status-line { margin-top: 2px; }
+.settings-panel .advanced-section { border-color: var(--line); }
+@media (max-width: 920px) {
+  .settings-nav { padding: 10px 12px; }
+  .settings-nav h2 { font-size: 17px; }
+  .settings-nav button { font-size: 13px; }
+  .settings-body .settings-panel { padding-top: 12px; }
+}
+@media (max-width: 640px) {
+  #settings-dialog .settings-nav button .icon { display: none; }
+  #settings-dialog .settings-nav button { padding-inline: 8px; }
+  .scheme-options span { padding-inline: 8px; }
+  .settings-panel .status-card { gap: 6px 10px; }
+}

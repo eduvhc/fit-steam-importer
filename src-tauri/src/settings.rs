@@ -104,7 +104,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             version: VERSION,
-            games_folder: r"D:\Games".into(),
+            games_folder: crate::platform::games(),
             scan_on_start: true,
             rescan_on_change: true,
             restart_idle_steam: true,
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn values_are_clamped_and_unknown_choices_reset() {
         let settings = Settings { games_folder: "  ".into(), window_timeout: 5, cover_size: 999, max_cover_kb: 1, history_length: 0, ..Settings::default() }.sanitized();
-        assert_eq!(settings.games_folder, r"D:\Games");
+        assert_eq!(settings.games_folder, crate::platform::games());
         assert_eq!((settings.window_timeout, settings.cover_size, settings.max_cover_kb, settings.history_length), (30, 260, 256, 20));
     }
 

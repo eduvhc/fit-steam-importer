@@ -21,12 +21,12 @@ async function locate(name, isDir) {
   const outside = await confirmAction(
     "Add a game from another folder?",
     name + " is not in your games folder (" + root + "). Pick it, and Fit will look in that folder for games from now on.",
-    isDir ? "Pick the folder" : "Pick the .exe",
+    isDir ? "Pick the folder" : "Pick the executable",
   );
   if (!outside) return null;
   const options = isDir
     ? { directory: true, multiple: false, title: "Where is " + name + "?" }
-    : { directory: false, multiple: false, title: "Where is " + name + "?", filters: [{ name: "Game", extensions: ["exe"] }] };
+    : { directory: false, multiple: false, title: "Where is " + name + "?", filters: /Windows/.test(navigator.userAgent) ? [{ name: "Game", extensions: ["exe"] }] : [] };
   const path = await invoke("plugin:dialog|open", { options });
   return typeof path === "string" ? invoke("library_inspect_drop", { path }) : null;
 }

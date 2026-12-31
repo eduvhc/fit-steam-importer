@@ -54,7 +54,20 @@ pub struct Connection {
 }
 
 pub fn valid_part(value: &str) -> bool {
-    !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c))
+    !value.is_empty() && !value.starts_with('-') && value.chars().all(|c| c.is_ascii_alphanumeric() || ".-_:".contains(c))
+}
+
+fn read_pipe(mut pipe: impl std::io::Read + Send + 'static) -> std::thread::JoinHandle<std::io::Result<Vec<u8>>> {
+    std::thread::spawn(move || {
+        let mut data = Vec::new();
+        pipe.read_to_end(&mut data)?;
+        Ok(data)
+    })
+}
+
+fn path_option(name: &str, path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    if raw.contains(char::is_whitespace) || raw.contains('"') { format!("{name}=\"{}\"", raw.replace('"', "\\\"")) } else { format!("{name}={raw}") }
 }
 
 impl Connection {
@@ -101,14 +114,14 @@ impl Connection {
         option("ServerAliveCountMax=3".into());
         option("StrictHostKeyChecking=accept-new".into());
         if let Some(file) = &self.known_hosts {
-            option(format!("UserKnownHostsFile={}", file.display()));
-            option("GlobalKnownHostsFile=NUL".into());
+            option(path_option("UserKnownHostsFile", file));
+            option(if cfg!(windows) { "GlobalKnownHostsFile=NUL" } else { "GlobalKnownHostsFile=/dev/null" }.into());
         }
         match &self.auth {
             Auth::Agent => option("BatchMode=yes".into()),
             Auth::Key(key) => {
                 option("BatchMode=yes".into());
-                option(format!("IdentityFile={}", key.display()));
+                option(path_option("IdentityFile", key));
                 option("IdentitiesOnly=yes".into());
                 option("IdentityAgent=none".into());
                 option("PreferredAuthentications=publickey".into());
@@ -141,27 +154,32 @@ impl Connection {
 
     /// Runs one shell command on the Deck, with `input` on its standard input.
     pub fn run(&self, script: &str, input: &[u8]) -> Result<Vec<u8>> {
-        let mut command = crate::steam::hidden("ssh.exe");
+        let mut command = crate::steam::hidden(crate::platform::SSH);
         command.args(self.args()).arg(self.target()).arg(script);
         for (key, value) in self.envs() {
             command.env(key, value);
         }
         let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| format!("OpenSSH could not start: {error}"))?;
-        let pid = child.id();
-        let (done, finished) = std::sync::mpsc::channel();
+        let mut stdin = child.stdin.take().ok_or("OpenSSH has no input.")?;
         let input = input.to_vec();
         std::thread::spawn(move || {
-            if let Some(mut stdin) = child.stdin.take() {
-                let _ = stdin.write_all(&input);
-            }
-            let _ = done.send(child.wait_with_output());
+            let _ = stdin.write_all(&input);
         });
-        let output = if let Ok(output) = finished.recv_timeout(self.command_timeout) {
-            output.text()?
-        } else {
-            let _ = crate::steam::hidden("taskkill.exe").args(["/F", "/T", "/PID", &pid.to_string()]).output();
-            return Err(format!("The Steam Deck did not answer within {} seconds.", self.command_timeout.as_secs()).into());
+        let stdout = read_pipe(child.stdout.take().ok_or("OpenSSH has no output.")?);
+        let stderr = read_pipe(child.stderr.take().ok_or("OpenSSH has no error stream.")?);
+        let start = std::time::Instant::now();
+        let status = loop {
+            if let Some(status) = child.try_wait()? {
+                break status;
+            }
+            if start.elapsed() >= self.command_timeout {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("The Steam Deck did not answer within {} seconds.", self.command_timeout.as_secs()).into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
         };
+        let output = std::process::Output { status, stdout: stdout.join().map_err(|_| "OpenSSH output stopped.")??, stderr: stderr.join().map_err(|_| "OpenSSH errors stopped.")?? };
         if output.status.success() {
             return Ok(output.stdout);
         }
@@ -171,24 +189,14 @@ impl Connection {
     /// There is no overall time limit (a copy can take an hour); a dead link is noticed by the
     /// keep-alive within about 15 seconds. Fast ciphers and no compression keep the link saturated.
     pub fn stream(&self, script: &str, feed: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<Vec<u8>> {
-        use std::io::Read;
-        let mut command = crate::steam::hidden("ssh.exe");
+        let mut command = crate::steam::hidden(crate::platform::SSH);
         command.args(self.args()).args(["-o", "Compression=no", "-c", "aes128-gcm@openssh.com,chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-ctr"]).arg(self.target()).arg(script);
         for (key, value) in self.envs() {
             command.env(key, value);
         }
         let mut child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|error| format!("OpenSSH could not start: {error}"))?;
-        let drain = |pipe: Option<Box<dyn Read + Send>>| {
-            std::thread::spawn(move || {
-                let mut bytes = Vec::new();
-                if let Some(mut pipe) = pipe {
-                    let _ = pipe.read_to_end(&mut bytes);
-                }
-                bytes
-            })
-        };
-        let stdout = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
-        let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<dyn Read + Send>));
+        let stdout = read_pipe(child.stdout.take().ok_or("OpenSSH has no output.")?);
+        let stderr = read_pipe(child.stderr.take().ok_or("OpenSSH has no error stream.")?);
         let written = match child.stdin.take() {
             Some(stdin) => {
                 let mut writer = std::io::BufWriter::with_capacity(1024 * 1024, stdin);
@@ -204,7 +212,7 @@ impl Connection {
             return written.map(|()| Vec::new());
         }
         let status = child.wait().map_err(|error| format!("OpenSSH stopped: {error}"))?;
-        let (out, err) = (stdout.join().unwrap_or_default(), stderr.join().unwrap_or_default());
+        let (out, err) = (stdout.join().map_err(|_| "OpenSSH output stopped.")??, stderr.join().map_err(|_| "OpenSSH errors stopped.")??);
         if status.success() && written.is_ok() {
             return Ok(out);
         }
@@ -291,7 +299,7 @@ pub fn ensure_key(key: &Path) -> Result<String> {
         if let Some(parent) = key.parent() {
             std::fs::create_dir_all(parent).text()?;
         }
-        let output = crate::steam::hidden("ssh-keygen.exe")
+        let output = crate::steam::hidden(crate::platform::KEYGEN)
             .args(["-q", "-t", "ed25519", "-N", "", "-C", "fit-steam-importer"])
             .arg("-f")
             .arg(key)
@@ -342,7 +350,7 @@ pub fn trust_new_key(known_hosts: &Path, host: &str, port: u16) -> Result<()> {
     }
     let name = if port == 22 { host.to_owned() } else { format!("[{host}]:{port}") };
     let output =
-        crate::steam::hidden("ssh-keygen.exe").arg("-R").arg(&name).arg("-f").arg(known_hosts).stdin(Stdio::null()).output().map_err(|error| format!("ssh-keygen could not start: {error}"))?;
+        crate::steam::hidden(crate::platform::KEYGEN).arg("-R").arg(&name).arg("-f").arg(known_hosts).stdin(Stdio::null()).output().map_err(|error| format!("ssh-keygen could not start: {error}"))?;
     if !output.status.success() {
         return Err(format!("Fit could not forget the old host key: {}", String::from_utf8_lossy(&output.stderr).trim()).into());
     }
@@ -375,7 +383,7 @@ mod tests {
     fn agent_sign_in_never_prompts() {
         let args = connection(Auth::Agent).args().join(" ");
         assert!(args.contains("BatchMode=yes") && args.contains("StrictHostKeyChecking=accept-new"));
-        assert!(args.contains(r"UserKnownHostsFile=C:\Data\deck_known_hosts"));
+        assert!(args.contains(&format!("UserKnownHostsFile={}", Path::new(r"C:\Data").join(KNOWN_HOSTS).display())));
         assert!(connection(Auth::Agent).envs().is_empty());
     }
 

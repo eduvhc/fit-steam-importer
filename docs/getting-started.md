@@ -4,6 +4,22 @@ Fit puts the PC games you already have into Steam, into your streaming app and o
 
 ![The library](media/features/library.png)
 
+The installer instructions below are for Windows. For experimental Linux and macOS builds, see [Desktop builds](developers.md#desktop-builds). The default games folder on those systems is `~/Games`.
+
+## Browse the library
+
+Choose **Settings → Overview → Appearance** to follow your system or pick **Light** or **Dark**. Fit remembers the appearance, sidebar and library view on this device.
+
+In a narrow window, the sidebar button opens collections over the library. Pick a collection or press Escape to close it. Widening the window restores your desktop layout. Use the arrow keys to move between games. A check mark shows a selection, while a ring shows where the keyboard will act. Press Enter to open a game and Escape to return. To skip transitions, enable reduced motion in your operating system.
+
+Use the grid and list buttons to change the library view. Open a game and choose a tab.
+
+- **Connections** shows Steam, streaming and Steam Deck status. Expand a row to see its actions. Use **Send to Deck** here for supported games.
+- **Files & artwork** shows the location. Choose **Copy** or **Open folder**. You can also change the cover or review removal options here.
+- **History** shows recent changes for this game.
+
+Right-click a game and choose **Copy path** to copy the executable path or, if unavailable, the folder.
+
 ## What you need
 
 - A Windows 10 or 11 PC with Steam installed and signed in.
@@ -44,7 +60,7 @@ You can run the checks again any time from **Settings → About & logs → Troub
 
 1. Find the game in the grid. Games that are not in Steam yet have a **Not in Steam** badge.
 2. Click the cover to open the game page.
-3. Click the big blue button. It always shows the next useful step, for example **Add to Steam**.
+3. Choose the suggested action, such as **Add to Steam**.
 4. If Fit is not sure which program starts the game, it asks you to pick it. If it wants to check the game really starts, it runs a **Test launch**: wait for the main menu, then confirm.
 
 When a game is set up everywhere it has no badges at all. Hover it to see **Ready everywhere**.
@@ -58,7 +74,7 @@ When several games need something, a slim **Needs attention** banner appears at 
 - **Search** sits in the title bar. Start typing anywhere in the grid. Press **Enter** to open the first match and **Esc** to clear.
 - **Ctrl+K** opens the command palette. Type part of a game, an action or a setting.
 - The **sidebar** lists all games, non-Steam games, Steam games and your [collections](collections.md).
-- The **clock** button opens recent activity. A red dot means something went wrong.
-- The **gear** opens Settings.
+- The **Activity** button opens recent activity. A red dot means something went wrong.
+- **Settings**, **Activity** and **Steam Deck** sit at the bottom of the sidebar. Collapse it to move them to the title bar.
 
 Next: [Streaming to your TV and Deck](streaming.md).

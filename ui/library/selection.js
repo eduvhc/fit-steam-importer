@@ -34,8 +34,10 @@ export function choose(game, event) {
 }
 
 export function paintSelection() {
-  for (const control of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".tile[data-key], .row[data-key], [role=option][data-key]")))
-    control.setAttribute("aria-selected", String(selection.has(control.dataset.key ?? "")));
+  for (const control of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll(".tile[data-key], .row[data-key], [role=option][data-key]"))) {
+    const selected = String(selection.has(control.dataset.key ?? ""));
+    if (control.getAttribute("aria-selected") !== selected) control.setAttribute("aria-selected", selected);
+  }
   const current = state.library.find((game) => key(game) === state.focus);
   renderHeader(current, selectedGames(), state.busy);
   renderActivity(state.events, current, state.library);

@@ -101,12 +101,12 @@ export default async function ({ page, snap, width, height }) {
     await delta({ status: { deckOnline: false } });
     await page.waitForTimeout(150);
     let seen = await state();
-    if (seen.chip !== "Deck offline" || seen.toasts.filter((text) => text === "Steam Deck went offline").length !== 1) problems.push("live: Deck offline " + JSON.stringify(seen));
+    if (seen.chip !== "Steam Deck offline" || seen.toasts.filter((text) => text === "Steam Deck went offline").length !== 1) problems.push("live: Deck offline " + JSON.stringify(seen));
     await snap("live-deck-offline", 50);
     await delta({ status: { deckOnline: true } });
     await page.waitForTimeout(150);
     seen = await state();
-    if (seen.chip !== "Deck online" || seen.toasts.filter((text) => text === "Steam Deck connected").length !== 1) problems.push("live: Deck online " + JSON.stringify(seen));
+    if (seen.chip !== "Steam Deck online" || seen.toasts.filter((text) => text === "Steam Deck connected").length !== 1) problems.push("live: Deck online " + JSON.stringify(seen));
     await delta({ status: { networkOnline: false, vibepolloUp: false } });
     await page.waitForTimeout(150);
     seen = await state();

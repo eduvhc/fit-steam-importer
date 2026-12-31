@@ -60,7 +60,7 @@ export const GAME_ACTIONS = [
   ["add-vibepollo", "Stream to TV & Deck"],
   ["test", "Test launch"],
   ["artwork", "Manage artwork…"],
-  ["explorer", "Open in File Explorer"],
+  ["explorer", "Open folder"],
   ["copy", "Copy path"],
   ["rename", "Rename…"],
   ["executable", "Select executable…"],

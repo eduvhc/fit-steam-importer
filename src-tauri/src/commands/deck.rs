@@ -23,7 +23,7 @@ pub(crate) fn deck_config() -> deck::Config {
 }
 
 pub(crate) fn deck_key(key: &str) -> String {
-    key.replace('/', "\\").to_lowercase()
+    if key.starts_with('/') { key.to_owned() } else { key.replace('/', "\\").to_lowercase() }
 }
 
 pub(crate) fn on_deck(keys: &std::collections::BTreeSet<String>, key: &str) -> bool {

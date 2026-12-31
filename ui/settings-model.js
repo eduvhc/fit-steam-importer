@@ -1,5 +1,5 @@
 export const PAGES = [
-  ["overview", "Overview", "status setup connected common"],
+  ["overview", "Overview", "status setup connected common appearance theme light dark system"],
   ["library", "Library", "games folder scan sort cover size artwork steamgriddb key covers launch test uninstall"],
   ["streaming", "Streaming", "vibepollo moonlight devices clients sign in web ui cover sync"],
   ["deck", "Steam Deck", "deck ssh address sync stream resolution collections remove"],

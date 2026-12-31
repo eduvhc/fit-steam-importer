@@ -78,9 +78,9 @@ pub trait Vault: Send + Sync {
     fn delete(&self, target: &str) -> Result<()>;
 }
 
-pub struct WindowsVault;
+pub struct HostVault;
 
-impl Vault for WindowsVault {
+impl Vault for HostVault {
     fn load(&self, target: &str) -> Option<(String, String)> {
         crate::credentials::load_from(target)
     }
@@ -98,8 +98,9 @@ pub trait Processes: Send + Sync {
     fn start(&self, program: &Path, args: &[&str]) -> Result<()>;
 }
 
-pub struct WindowsProcesses;
+pub struct HostProcesses;
 
+#[cfg(windows)]
 fn tasklist(filter: Option<&str>) -> Result<String> {
     let mut command = crate::steam::hidden("tasklist.exe");
     if let Some(filter) = filter {
@@ -112,12 +113,22 @@ fn tasklist(filter: Option<&str>) -> Result<String> {
     Ok(String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-impl Processes for WindowsProcesses {
+impl Processes for HostProcesses {
+    #[cfg(not(windows))]
+    fn is_running(&self, image: &str) -> Result<bool> {
+        crate::platform::processes::running(image)
+    }
+    #[cfg(not(windows))]
+    fn pids(&self) -> Result<Vec<String>> {
+        crate::platform::processes::pids()
+    }
+    #[cfg(windows)]
     fn is_running(&self, image: &str) -> Result<bool> {
         let wanted = format!("\"{}\"", image.to_ascii_lowercase());
         Ok(tasklist(Some(&format!("IMAGENAME eq {image}")))?.lines().any(|line| line.to_ascii_lowercase().starts_with(&wanted)))
     }
 
+    #[cfg(windows)]
     fn pids(&self) -> Result<Vec<String>> {
         Ok(tasklist(None)?.lines().filter_map(|line| line.split("\",\"").nth(1).map(str::to_owned)).collect())
     }
@@ -162,9 +173,9 @@ pub trait SteamFinder: Send + Sync {
     fn locate(&self) -> Result<crate::steam::Steam>;
 }
 
-pub struct RegistrySteam;
+pub struct HostSteam;
 
-impl SteamFinder for RegistrySteam {
+impl SteamFinder for HostSteam {
     fn locate(&self) -> Result<crate::steam::Steam> {
         crate::steam::Steam::locate()
     }

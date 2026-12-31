@@ -68,7 +68,7 @@ function paintChip(state) {
   const view = deckChip(state, settings());
   chip.hidden = !view;
   if (!view) return;
-  chip.setAttribute("aria-label", view.text);
+  chip.setAttribute("aria-label", view.text.replace(/\bDeck\b/, "Steam Deck"));
   chip.title = view.text + " · " + view.title;
   chip.dataset.tone = view.tone;
 }

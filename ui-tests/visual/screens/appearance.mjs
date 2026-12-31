@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { audit, base, checkLayout, mock, out, problems, shots } from "../harness.mjs";
+
+export default async function appearance({ browser }) {
+  const page = await browser.newPage({ viewport: { width: 1130, height: 780 }, colorScheme: "dark" });
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", (error) => problems.push("appearance: " + error.message));
+  await page.addInitScript(mock);
+  await page.goto(base);
+  await page.waitForSelector("#shelves .tile");
+  const theme = () => page.locator("html").getAttribute("data-theme");
+  const capture = async (label) => {
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(280);
+    const file = out + "/" + label + ".png";
+    await page.screenshot({ path: file });
+    shots.push(file);
+    problems.push(...(await page.evaluate(checkLayout)).map((item) => label + ": " + item));
+    await audit(page, label);
+  };
+  assert.equal(await theme(), "dark");
+  await capture("library-dark");
+  await page.click("#open-settings");
+  await capture("settings-dark");
+  await page.locator("input[name=appearance][value=light]").check();
+  assert.equal(await theme(), "light");
+  await capture("settings-light");
+  await page.reload();
+  await page.waitForSelector("#shelves .tile");
+  assert.equal(await theme(), "light");
+  await page.click("#shelves .tile[data-key$='Hades.exe']");
+  await page.click("#tab-connections");
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await page.locator("#game-files").isVisible());
+  assert.equal(await page.locator("#remove-open").isVisible(), true);
+  await capture("game-files-light");
+  await page.keyboard.press("ArrowRight");
+  assert.ok(await page.locator("#game-history").isVisible());
+  await page.keyboard.press("Home");
+  assert.ok(await page.locator("#game-connections").isVisible());
+  await page.click("#open-settings");
+  await page.locator("input[name=appearance][value=dark]").check();
+  assert.equal(await theme(), "dark");
+  await page.emulateMedia({ colorScheme: "light" });
+  assert.equal(await theme(), "dark");
+  await page.locator("input[name=appearance][value=system]").check();
+  assert.equal(await theme(), "light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.waitForSelector("html[data-theme=dark]");
+  await page.setViewportSize({ width: 550, height: 560 });
+  await capture("settings-compact-dark");
+  await page.click("#close-settings");
+  await capture("game-compact-dark");
+  await page.close();
+}
